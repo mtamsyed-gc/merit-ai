@@ -2,10 +2,10 @@
  "_note": "Structure-only copy of Merit's output contract (descriptions dropped: they name real cedants). Merit AI accepts only this version. A Merit release that changes the contract needs a change request here: re-run tools/pin_contract.py, re-run the tests.",
  "source_repo": "mtamsyed-gc/ete-dashboard",
  "source_path": "side_tools/merit/config/model_contract.json",
- "source_commit": "52da4ceea5d219508b5d5c589d09e6e29b2bc391",
- "source_sha256": "50ac4cffd2b8dbe21262e4b1a0aed05b328ca3674182236195b53e83ac2501af",
- "pinned_on": "2026-11-15",
- "version": "IP4-13",
- "sha256": "3c570f28c1887a4ad19e6dab4f36ad68f52f93edc1c2e55a428ad0e245f34eda",
+ "source_commit": "fc67bc615154baadb58cf4d666a47854d81185a0",
+ "source_sha256": "c6235acd1847606470128b8dd2be6118ba1cc945a2eeecb1e74df6c133859870",
+ "pinned_on": "2026-11-29",
+ "version": "IP4-14",
+ "sha256": "88ba19240714574e8b4cfcc56673ec761994e51d9f7d4028dd58addbf049f8f7",
  "file": "merit_model_contract.json"
 }

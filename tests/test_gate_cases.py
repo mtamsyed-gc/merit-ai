@@ -100,7 +100,9 @@ CASES = {
         ("table missing -> STOP", lambda r: _csv(r, "cf_selected").unlink(), "STOP"),
         ("manifest missing -> STOP", lambda r: [p.unlink() for p in (r / "csv").glob("run_manifest*.csv")], "STOP"),
         ("exceptions file lacks a contract column -> STOP", lambda r: _drop(r, "exceptions", "Message"), "STOP"),
-        ("stamped with the previous pin (IP4-11) -> STOP", lambda r: [_restamp(r, f, "IP4-11") for f in
+        ("stamped with the previous pin (IP4-13) -> STOP", lambda r: [_restamp(r, f, "IP4-13") for f in
+         ("run_manifest_premium.csv", "run_manifest_claims.csv")], "STOP"),
+        ("stamped with an older pin (IP4-11) -> STOP", lambda r: [_restamp(r, f, "IP4-11") for f in
          ("run_manifest_premium.csv", "run_manifest_claims.csv")], "STOP"),
         ("exceptions.csv lacks its premium amount (IP4-12) -> STOP",
          lambda r: _drop(r, "exceptions", "Gross Premium"), "STOP"),
@@ -108,6 +110,9 @@ CASES = {
          lambda r: _drop(r, "exceptions_claims", "Payer Share"), "STOP"),
         ("dim_life lacks an optional field column (IP4-12) -> STOP", lambda r: _drop(r, "dim_life", "Opt_3"), "STOP"),
         ("dim_life lacks the reinsured share (IP4-13) -> STOP", lambda r: _drop(r, "dim_life", "ReinsuredPct"), "STOP"),
+        ("fact_claims lacks the visit payer share (IP4-14) -> STOP",
+         lambda r: _drop(r, "fact_claims", "VisitPayerShare"), "STOP"),
+        ("visit payer share not a number -> STOP", lambda r: _set(r, "fact_claims", "VisitPayerShare", 0, "n/a"), "STOP"),
         ("reinsured share not a number -> STOP", lambda r: _set(r, "dim_life", "ReinsuredPct", 0, "100%"), "STOP"),
         ("ragged row -> STOP", lambda r: _ragged(r, "fact_member_month", f"1,2,3,{EID}"), "STOP"),
         ("empty file -> STOP", lambda r: _csv(r, "ultimates").write_text("", encoding="utf-8"), "STOP"),
