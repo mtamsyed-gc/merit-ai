@@ -19,6 +19,12 @@ def g1_1(ctx):
     th = control.threshold("G1.1")
     pin, _ = K.load_pin()
     issues = K.check_schema(ctx["run_dir"])
+    stamps = K.manifest_values(ctx["run_dir"]).get("contract_version", [])
+    values = sorted({v for _, v in stamps})
+    earlier = th.get("accepted_earlier", {}).get(values[0]) if len(values) == 1 else None
+    if earlier:                                # an accepted earlier version may lack the columns added since
+        absent = {(t, c) for t, cols in earlier["columns_absent"].items() for c in cols}
+        issues = [i for i in issues if not (i["kind"] == "missing_column" and (i["table"], i["column"]) in absent)]
     hard = [i for i in issues if i["kind"] != "extra_column"]
     extra = [i for i in issues if i["kind"] == "extra_column"]
     details = [dict(i) for i in hard + extra]
@@ -26,14 +32,17 @@ def g1_1(ctx):
         kinds = sorted({i["kind"].replace("_", " ") for i in hard})
         return Result("G1.1", fail_level("G1.1"), f"{len(hard)} contract problem(s): {', '.join(kinds)}",
                       value=len(hard), threshold=0, details=details)
-    stamps = K.manifest_values(ctx["run_dir"]).get("contract_version", [])
-    values = sorted({v for _, v in stamps})
     note = (f"{len(extra)} extra column(s) not in the contract (ignored)" if extra
             else "all contract tables and columns present")
     if len(values) > 1:
         return Result("G1.1", fail_level("G1.1"), f"the run's manifests carry conflicting contract versions "
                                                   f"({', '.join(values)})", value=values, threshold=pin["version"],
                       details=details + [{"file": f, "contract_version": v} for f, v in stamps])
+    if earlier:
+        return Result("G1.1", earlier["level"].upper(), f"run stamped contract {values[0]}, accepted beside "
+                                                        f"{pin['version']} (owner 2026-11-30); {note}; it lacks the "
+                                                        f"columns added since, which the pool leaves empty",
+                      value=values[0], threshold=pin["version"], details=details)
     if values and values[0] != pin["version"]:
         return Result("G1.1", fail_level("G1.1"), f"run stamped contract {values[0]}; this release accepts "
                                                   f"{pin['version']}", value=values[0], threshold=pin["version"],

@@ -1145,6 +1145,10 @@
     [
      "PayerShareExcess",
      "double"
+    ],
+    [
+     "VisitPayerShare",
+     "double"
     ]
    ],
    "grain": "claim line (reversals netted within ClaimID upstream or kept as lines; sums are additive)",
@@ -1389,6 +1393,10 @@
     ],
     [
      "PayerShareExcess",
+     "double"
+    ],
+    [
+     "VisitPayerShare",
      "double"
     ]
    ],
@@ -1704,5 +1712,5 @@
    "optional": true
   }
  },
- "version": "IP4-13"
+ "version": "IP4-14"
 }

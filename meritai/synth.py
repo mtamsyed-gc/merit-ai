@@ -541,6 +541,9 @@ def generate(out_dir, plant=None, seed=None, scale=0.1, stamp_contract=True, pro
             df["ScopeRule"] = ""
         fc["PayerShareCapped"] = fc["PayerShare"]
         fc["PayerShareExcess"] = 0.0
+        # Contract IP4-14 (Merit v10.9.0, TPA_RULES 137.1): the payer share of the line's visit. Each synthetic line
+        # is its own visit (CountFlag 1 per line, LargeFlag on the line's share), so the visit share is the line's.
+        fc["VisitPayerShare"] = fc["PayerShare"]
         # Contract IP4-12 optional fields and IP4-13 reinsured shares. A synthetic run maps no optional field (blank)
         # and has no RI policy or treaty tabs: Merit then writes 100% reinsured for the payer and no treaty share.
         for i in range(1, 6):
