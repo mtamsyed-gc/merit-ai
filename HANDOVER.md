@@ -83,12 +83,14 @@ since IP4-13 is additive: no table or column is removed or renamed.
 - **IP4-14 (Merit v10.9.0), visit payer share:** fact_claims and fact_claims_excluded gain a last column VisitPayerShare
   (double): the payer share of the line's visit (TPA, policy, member, provider, treatment date), rounded to cents, on
   every line of the visit. Merit's large-claim flag can now be set from it at a threshold of the user's choice.
-- **G1.1:** a run stamped IP4-13 or earlier (Merit v8.0.9 to v10.8.x) is now refused ("this release accepts IP4-14";
-  fail level Stop), as at each earlier re-pin. Re-run it on Merit v10.9.0 or later before pooling (Q14).
+- **G1.1:** a run stamped IP4-13 (Merit v8.0.9 to v10.8.x, e.g. the GC laptop's v10.7.3) is accepted as Info when its
+  schema matches the pin apart from VisitPayerShare (owner 2026-11-30 12:44 Dubai, Q14: "Do not refuse IP4-13 runs";
+  thresholds TH-1.2 `accepted_earlier`). IP4-12 and earlier are still refused (Stop).
 - **Synthetic runs:** stamped IP4-14; each synthetic claim line is its own visit (CountFlag 1 per line, LargeFlag on
   the line's share), so VisitPayerShare = PayerShare.
-- **Gate cases:** + "stamped with the previous pin (IP4-13)", "fact_claims lacks the visit payer share (IP4-14)",
-  "visit payer share not a number" (all Stop); the IP4-11 restamp case is kept.
+- **Gate cases:** + "stamped IP4-13, no visit payer share" (Info), "stamped IP4-13 and lacking another contract
+  column", "stamped IP4-12", "fact_claims lacks the visit payer share (IP4-14)", "visit payer share not a number"
+  (all Stop); the IP4-11 restamp case is kept. 6 of 6 suites pass after the Q14 change.
 - **Regression (2026-11-30 Dubai, cloud, Python 3.14.6, the pinned requirements.txt):** 6 of 6 suites pass (test_contract,
   test_control, test_gate_cases, test_gates, test_selftest, test_synth). Not run on the laptop.
 - The column is not on any pool list: P2 (not started) decides whether VisitPayerShare enters the pool.
@@ -171,12 +173,12 @@ Open questions for the owner (defaults in use):
 | Q10 | Merit change request bundle | (a) done in v7.3.2; nothing else open |
 | Q12 | Merit IP4-11 (2026-10-31): (a) a run stamped IP4-9 or IP4-10: re-run on Merit v7.7.0+ before pooling, or accept with a signed Flag? (b) should the pool see business a cedant's scope register EXCLUDEs (the *_excluded twins), or the CAP excess (PayerShareExcess), or only the main tables as written? | (a) G1.1 refuses them (Stop). (b) Main tables only |
 | Q13 | Merit IP4-13 (2026-11-15): (a) a run stamped IP4-11 or IP4-12: re-run on Merit v8.0.9+ before pooling, or accept with a signed Flag? (b) Opt_1..Opt_5 (raw cedant text): keep them out of the pool (proposed: not on the P2 allowed-column list), or allow named ones? (c) should the pool use the reinsured shares (ReinsuredPct, CededPct) at all, or stay on the 100% basis? | (a) G1.1 refuses them (Stop). (b) **DECIDED 2026-11-16: kept out of the pool** (not on the P2 allowed-column list; the export drops them). (c) Not used; open |
-| Q14 | Merit IP4-14 (2026-11-30): a run stamped IP4-13 (Merit v8.0.9 to v10.8.x): re-run on Merit v10.9.0+ before pooling, or accept with a signed Flag? (The GC laptop runs Merit v10.7.3, which stamps IP4-13: its runs are refused until it moves to v10.9.0 or later.) | G1.1 refuses them (Stop), as Q12 (a) and Q13 (a) |
+| Q14 | Merit IP4-14 (2026-11-30): a run stamped IP4-13 (Merit v8.0.9 to v10.8.x): re-run on Merit v10.9.0+ before pooling, or accept? | **DECIDED 2026-11-30 (owner): do not refuse.** G1.1 Info when only VisitPayerShare is missing (TH-1.2) |
 | Q11 | Merit v7.5.0 (IP4-9): (a) a Merit v7.4.0 run (IP4-8): re-run on v7.5.0 before pooling, or accept with a signed Flag? (b) BF lag-0 ultimates in monitoring: label them as assumption-based (Method "BF:"), or leave them with the other immature months? | (a) G1.1 refuses IP4-8 (Stop). (b) Treated as immature months, no label |
 
 ## Next step
 1. Done 2026-10-25 18:05: repository mtamsyed-gc/merit-ai created; main = e1c9429 (P1).
 2. Owner: run `launchers\00_Self_test.cmd` and `01_Run_tests.cmd` on the laptop after installing requirements.txt.
-3. Owner: answer Q2-Q5 (needed by Stream 2), Q6, Q7, Q9, Q11, Q12, Q13 (a) and (c), Q14. Q1, Q8, Q13 (b) decided 2026-11-16.
+3. Owner: answer Q2-Q5 (needed by Stream 2), Q6, Q7, Q9, Q11, Q12, Q13 (a) and (c). Q1, Q8, Q13 (b) decided 2026-11-16; Q14 decided 2026-11-30.
 4. P2 Pool v1: Stream 1 submission export + anonymisation (pool IDs, keyed hashes, allow-list) and Stream 2
    comparability, with G1.2, G1.3, G1.5-G1.8 and G2.1-G2.7 built and fail-on-purpose tested.

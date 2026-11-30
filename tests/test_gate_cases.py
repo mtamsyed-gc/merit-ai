@@ -100,7 +100,13 @@ CASES = {
         ("table missing -> STOP", lambda r: _csv(r, "cf_selected").unlink(), "STOP"),
         ("manifest missing -> STOP", lambda r: [p.unlink() for p in (r / "csv").glob("run_manifest*.csv")], "STOP"),
         ("exceptions file lacks a contract column -> STOP", lambda r: _drop(r, "exceptions", "Message"), "STOP"),
-        ("stamped with the previous pin (IP4-13) -> STOP", lambda r: [_restamp(r, f, "IP4-13") for f in
+        ("stamped with the previous pin (IP4-13), no visit payer share -> INFO (owner 2026-11-30, Q14)",
+         lambda r: [_restamp(r, f, "IP4-13") for f in ("run_manifest_premium.csv", "run_manifest_claims.csv")]
+         + [_drop(r, "fact_claims", "VisitPayerShare")], "INFO"),
+        ("stamped IP4-13 and lacking another contract column -> STOP",
+         lambda r: [_restamp(r, f, "IP4-13") for f in ("run_manifest_premium.csv", "run_manifest_claims.csv")]
+         + [_drop(r, "fact_claims", "VisitPayerShare"), _drop(r, "fact_claims", "PayerShare")], "STOP"),
+        ("stamped IP4-12 (not accepted) -> STOP", lambda r: [_restamp(r, f, "IP4-12") for f in
          ("run_manifest_premium.csv", "run_manifest_claims.csv")], "STOP"),
         ("stamped with an older pin (IP4-11) -> STOP", lambda r: [_restamp(r, f, "IP4-11") for f in
          ("run_manifest_premium.csv", "run_manifest_claims.csv")], "STOP"),
