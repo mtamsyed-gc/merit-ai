@@ -119,7 +119,9 @@ def variety_pool():
     """A synthetic pool whose six cedants each carry one planted condition for the Stream 2 checks:
     P001 clean (plus an earlier valuation), P002 a basis field not declared, P003 an invalid basis value, gender
     Not Available on 1 life in 8 and a mandatory-basic network, P004 another currency on 3 lives and an unknown
-    network on 1 life in 20, P005 an unknown network on 1 life in 5, two Bornhuetter-Ferguson months and two months with no development factor, P006 claims
+    network on 1 life in 20, P004 also an unknown relation on 1 life in 3; P005 an unknown network on 1 life in 5 and, on its first six ultimates
+    rows, two Bornhuetter-Ferguson months, two with no development factor, one with BF on the paid basis only and one
+    with a wording Merit does not write; P006 also as a paid-basis TPA (no reported-basis factors); P006 claims
     x 30 and no pharmacy provider type. Merit's match-rate Stop (E-CL-MATCHRATE, which G1.2 holds until G1.3 is built)
     is removed from the runs that carry it, so that all six enter. Returns (pool_dir, snapshot, base_dir, key file)."""
     from meritai import base, pool
@@ -137,11 +139,18 @@ def variety_pool():
         Gender=x["Gender"].where(~every(x, 8), "Not Available"),
         Network=x["Network"].where(~((x["TPA"] == "AAFIYA") & every(x, 5)), "Apn (Enhanced Ebp)")))
     edit_csv(runs["C04"], "dim_life", lambda x: x.assign(
-        Currency=x["Currency"].where(x.index >= 3, "SAR"), Network=x["Network"].where(~every(x, 20), "Platinum Plus")))
+        Currency=x["Currency"].where(x.index >= 3, "SAR"), Network=x["Network"].where(~every(x, 20), "Platinum Plus"),
+        Relation=x["Relation"].where(~every(x, 3), "TO BE MAPPED")))
     edit_csv(runs["C05"], "dim_life", lambda x: x.assign(Network=x["Network"].where(~every(x, 5), "Mystery Net")))
     edit_csv(runs["C05"], "ultimates", lambda x: x.assign(
-        Method=x["Method"].where(x.index >= 2, "BF: expected loss ratio x net earned premium (IBNR)")
-        .where(~x.index.isin([2, 3]), "No factors (CF = 1)")))
+        Method=x["Method"].where(x.index >= 2, "BF: expected loss ratio x net earned premium (IBNR and IBNP)")
+        .where(~x.index.isin([2, 3]), "No factors (CF = 1)")
+        .where(x.index != 4, "BF: expected loss ratio x net earned premium (IBNP; IBNR on factors)")
+        .where(x.index != 5, "A wording Merit does not write today")))
+    # C06 as a paid-basis TPA: Merit's wording for it, and no reported-basis (IBNR) factors in cf_selected
+    edit_csv(runs["C06"], "ultimates", lambda x: x.assign(
+        Method="IBNP-basis ultimate (no reported-date coverage: 03b paid basis)"))
+    edit_csv(runs["C06"], "cf_selected", lambda x: x[x["Basis"] != "IBNR"])
     edit_csv(runs["C06"], "fact_claims", _scale(["Claimed", "Approved", "PayerShare", "Paid", "OS", "UltimateAmount",
                                                  "UltimateAmount_IBNP", "VisitPayerShare"], 30))
     edit_csv(runs["C06"], "fact_claims", lambda x: x.assign(

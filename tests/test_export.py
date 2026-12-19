@@ -4,6 +4,8 @@ import json
 
 import duckdb
 import pandas as pd
+import shutil
+
 from helpers import BASIS, ROOT, copy_run, done, edit_csv, ok, pack, staged, test_keys, tmpdir
 
 from meritai import control, export
@@ -110,6 +112,66 @@ ok(man["contract_version"] == "IP4-15" and man["premium_workflow_version"] == "S
    "tags: contract version, workflow versions (proposed reading of 'Merit version'), market")
 ok("data_tier" not in man and "ingest_time" not in man, "no data tier (not defined) and no clock time in the files")
 
+# ---- raw text in a 'standard value' column never leaves the run (independent review, B1)
+COMPANY, PERSON = "Zenith Assurance Holdings", "Jordan Q Example"
+dirty = copy_run(d)
+edit_csv(dirty, "dim_life", lambda x: x.assign(
+    Network=x["Network"].where(x.index != 0, COMPANY + " Gold"), Relation=x["Relation"].where(x.index != 1, PERSON),
+    **{"Nationality Group": x["Nationality Group"].where(x.index != 2, PERSON), "Gender": x["Gender"].where(x.index != 3, COMPANY),
+       "NewRenewal": x["NewRenewal"].where(x.index != 4, PERSON), "AgeBand": x["AgeBand"].where(x.index != 5, COMPANY),
+       "PolicyTypeUsed": x["PolicyTypeUsed"].where(x.index != 6, COMPANY), "TPA": x["TPA"].where(x.index != 7, COMPANY)}))
+edit_csv(dirty, "fact_claims", lambda x: x.assign(
+    FOC=x["FOC"].where(x.index != 0, PERSON), FOB=x["FOB"].where(x.index != 1, COMPANY),
+    **{"Claim Type": x["Claim Type"].where(x.index != 2, COMPANY.upper()), "ICD Code": x["ICD Code"].where(x.index != 3, PERSON),
+       "Provider Type": x["Provider Type"].where(x.index != 4, COMPANY), "MatchTier": x["MatchTier"].where(x.index != 5, PERSON),
+       "ICD Chapter": x["ICD Chapter"].where(x.index != 6, PERSON), "Provider Region Group": x["Provider Region Group"].where(x.index != 7, COMPANY),
+       "ReportedMonth": x["ReportedMonth"].where(x.index != 8, x["ReportedMonth"].str[:8] + "17")}))
+edit_csv(dirty, "cf_selected", lambda x: x.assign(Source=x["Source"].where(x.index != 0, COMPANY)))
+edit_csv(dirty, "recon_premium", lambda x: pd.concat([x, pd.DataFrame([{"TPA": COMPANY, "Measure": "rows_in", "Value": "1"},
+                                                                       {"TPA": "NAS", "Measure": PERSON, "Value": "1"},
+                                                                       {"TPA": "NAS", "Measure": "FanDiff_EarnedLY_Net_x", "Value": ""}])]))
+edit_csv(dirty, "exceptions", lambda x: x.assign(TPA=COMPANY))
+edit_csv(dirty, "run_manifest_premium", lambda x: x.assign(Value=x["Value"].where(x["Key"] != "workflow", PERSON + " <p@example.com>")))
+shutil.copy(dirty / "csv" / "recon_premium.csv", dirty / "csv" / f"recon_{COMPANY}.csv")
+shutil.copy(dirty / "csv" / "exceptions.csv", dirty / "csv" / f"exceptions_{PERSON}.csv")
+cd = staged(dirty, keys)
+dd = cd["submission_dir"]
+text = "\n".join(p.name + "\n" + p.read_text(encoding="utf-8") for p in dd.glob("*.csv")) + "\n".join(p.name for p in dd.iterdir())
+for t in export.MAIN:
+    text += "\n" + con.execute(f"SELECT * FROM read_parquet('{dd}/{t}.parquet')").fetchdf().astype(str).to_csv(index=False)
+ok(not any(w.lower() in text.lower() for w in ("Zenith", "Holdings", "Jordan", "Example", "@")),
+   "a company or person name typed into any kept text column, recon TPA or measure, exceptions TPA, manifest value or file name does not reach the submission")
+dm = export.read_manifest(dd)
+ok(int(dm["unlisted_values"]) == 18 and dm["unlisted|dim_life|Network"] == "2" and dm["unlisted|fact_claims|FOC"] == "1"
+   and dm["recon_measures_left_out"] == "1" and dm["recon_files_left_out"] == "1" and dm["workflow"] == "invalid"
+   and dm["recon_values_not_numeric"] == "1", "what was held back is counted in the manifest (unlisted values, measures, files; a blank FanDiff)")
+tok_d = con.execute(f"SELECT \"TPA\" FROM read_parquet('{dd}/dim_life.parquet') WHERE \"LifeID\" = (SELECT \"LifeID\" FROM read_parquet('{dd}/dim_life.parquet') LIMIT 1 OFFSET 7)").fetchall()[0][0]
+rp = pd.read_csv(dd / "recon_premium.csv")
+ok(tok_d.startswith("Unlisted-") and len(tok_d) == 17 and tok_d in set(rp["TPA"]), "an unlisted value is the same token wherever it appears (an unknown TPA stays one TPA)")
+rm_ = con.execute(f"SELECT count(*) FILTER (WHERE day(\"ReportedMonth\") <> 1) FROM read_parquet('{dd}/fact_claims.parquet')").fetchall()[0][0]
+ok(rm_ == 0, "a day-level date in a month column is cut to its month")
+from meritai import gates as G
+G.built()
+ok(G.REGISTRY["G1.2"](cd).status == "STOP", "the blank FanDiff stops G1.2")
+two = copy_run(d)
+edit_csv(two, "dim_life", lambda x: x.assign(MasterCedantName=x["MasterCedantName"].where(x.index != 0, "Another Cedant (synthetic)")))
+try:
+    staged(two, keys)
+    ok(False, "a run that holds a second master cedant is refused")
+except export.ExportError:
+    ok(True, "a run that holds a second master cedant is refused")
+
+# ---- a run written as Parquet (typed columns) gives the same submission tables
+pqrun = copy_run(d)
+(pqrun / "parquet").mkdir()
+for t in export.MAIN:
+    con.execute(f"COPY (SELECT * FROM read_csv('{pqrun}/csv/{t}.csv', header = true)) TO '{pqrun}/parquet/{t}.parquet' (FORMAT PARQUET)")
+    (pqrun / "csv" / f"{t}.csv").unlink()
+cp = staged(pqrun, keys)["submission_dir"]
+same = all(con.execute(f"SELECT count(*) FROM (SELECT * EXCLUDE (submission_id) FROM read_parquet('{cp}/{t}.parquet') EXCEPT ALL "
+                       f"SELECT * EXCLUDE (submission_id) FROM read_parquet('{sub}/{t}.parquet'))").fetchall()[0][0] == 0 for t in export.MAIN)
+ok(same, "a run stored as Parquet with typed columns exports to the same rows as its CSV form")
+
 # ---- runs of accepted earlier contract versions
 r13 = copy_run(d)
 for f in ("run_manifest_premium", "run_manifest_claims"):
@@ -176,5 +238,7 @@ else:
         gates.built()
         r4, r5 = gates.REGISTRY["G1.4"](cs), gates.REGISTRY["G1.5"](cs)
         ok(r4.status == "PASS" and r5.status == "PASS", f"Merit's own sample: G1.4 {r4.status}, G1.5 {r5.status} on its submission")
+        r2 = gates.REGISTRY["G1.2"](cs)
+        print(f"  note Merit's own sample at G1.2: {r2.status} ({r2.message[:110]}); unlisted values: {export.read_manifest(sd)['unlisted_values']}")
 con.close()
 done("test_export")

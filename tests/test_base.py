@@ -90,8 +90,19 @@ m5 = M[(M.pool_id == "P005") & M["assumed"]]
 ok(len(m5) >= 1 and not m5["mature"].any() and m5["reason"].str.startswith("assumed loss ratio").all(),
    "P005: a Bornhuetter-Ferguson month is left out of calibration whatever its factor (proposed, R5)")
 n5 = M[(M.pool_id == "P005") & M["no_factor"]]
-ok(len(n5) >= 1 and n5["mature"].all() and n5["reason"].str.startswith("mature by default").all() and not M[M.pool_id == "P001"]["no_factor"].any(),
-   "P005: a month with no development factor counts as mature (CF = 1) and is marked as such (open, Q21)")
+ok(len(n5) >= 1 and not n5["mature"].any() and n5["reason"].eq("no development factor").all() and not M[M.pool_id == "P001"]["no_factor"].any(),
+   "P005: a month with no development factor from Merit is not counted as mature (default in use, Q21)")
+u5 = M[(M.pool_id == "P005") & M["unrecognised"]]
+ok(len(u5) >= 1 and not u5["mature"].any(), "P005: a method wording that is not recognised is left out and marked")
+src5 = pd.read_csv(d / "C05" / "04_Outputs" / "csv" / "ultimates.csv", dtype=str).iloc[4]
+r5 = M[(M.pool_id == "P005") & (M["TPA"] == src5["TPA"]) & (M["month"] == pd.Timestamp(src5["IncurredMonth"]))].iloc[0]
+ok(not r5["assumed"] or len(m5) > 2, "P005: BF on the paid basis only ('IBNR on factors') is not an assumed month for the pool's developed amount")
+m6 = M[M.pool_id == "P006"]
+u6 = pq(pl / next(s for s in snap["submissions"] if s["folder"] == snap["current"]["P006"])["path"] / "ultimates.parquet")
+j6 = m6.merge(u6.groupby(["TPA", "IncurredMonth"])["CF_Used"].min().reset_index(), left_on=["TPA", "month"], right_on=["TPA", "IncurredMonth"])
+ok((m6["factor_basis"] == "IBNP").all() and not m6["no_factor"].any() and (abs(j6["cf"] - j6["CF_Used"]) < 1e-12).all()
+   and (j6["mature"] == (j6["CF_Used"] >= thr)).all() and (~j6["mature"]).any(),
+   "P006 (paid-basis TPA): the factor is the one Merit applied (ultimates CF_Used), young months are not mature")
 x = E[E.pool_id == "P001"].merge(m1[["TPA", "month", "mature"]], on=["TPA", "month"], suffixes=("", "_m"))
 ok(len(x) == len(E[E.pool_id == "P001"]) and (x["mature"] == x["mature_m"]).all(), "every member-month carries its month's maturity")
 ok(C["mature"].notna().all() and set(C["in_experience"]) == {1}, "every claim line carries its incurred month's maturity")
@@ -135,14 +146,22 @@ ok((abs(j["top_share"] - j["max"] / j["sum"]) < 1e-9).all() and (j["cedants"] ==
 fs = pd.read_csv(out / "factor_status.csv")
 r = fs[(fs.pool_id == "P005") & (fs.factor == "network_tier")].iloc[0]
 ok(r["unmapped_status"] == "excluded from models" and abs(r["unmapped_share"] - un["Unmapped"] / un.sum()) < 1e-6, "P005 network tier: above 10% unmapped -> excluded from models")
-ok(set(fs[fs.unmapped_status == "no pool list"]["factor"]) == set(dims + ["provider_type", "icd_chapter"]) - {"regulator", "network_tier"},
-   "factors without a pool list are marked, not passed")
+r = fs[(fs.pool_id == "P004") & (fs.factor == "relation")].iloc[0]
+ok(r["unmapped_status"] == "excluded from models" and 0.25 < r["unmapped_share"] < 0.42 and "no pool list" not in set(fs["unmapped_status"]),
+   "P004 relation: a value outside the closed list left its run unlisted and is Unmapped here (every factor is measured)")
+ok(set(E[E.pool_id == "P004"]["relation"]) == {"Principal", "Dependant", "Unmapped"}, "no unlisted token and no raw text as a factor level")
 br = pd.read_csv(out / "basis_register.csv", keep_default_na=False).set_index("pool_id")
 ok(br.loc["P002", "premium_fees"] == "" and br.loc["P003", "claims_amount"] == "invalid" and br.loc["P004", "all_lives_aed_uae"] == "no"
    and br.loc["P001", "all_lives_aed_uae"] == "yes", "basis register: not declared, invalid, another currency")
 man = json.loads((out / "base_manifest.json").read_text(encoding="utf-8"))
-ok(man["snapshot_id"] == snap["snapshot_id"] and man["incomplete_gate"] and len(man["proposed_rules_in_use"]) == 6
-   and len(man["open_rules_not_applied"]) == 6, "the base manifest names the snapshot, the proposed rules in use and the open rules not applied")
+st = base.rules_by_status()
+ok(man["snapshot_id"] == snap["snapshot_id"] and man["incomplete_gate"] and man["proposed_rules_in_use"] == st["proposed"]
+   and man["open_rules"] == st["open"] and "pool.maturity.exclude_assumed_months" in st["proposed"] and "pool.vocabulary" in st["proposed"]
+   and "pool.g1_3" in st["open"] and "pool.basis.conversion" in st["open"],
+   "the base manifest lists the proposed and open rules as the control files mark them")
+S = pq(out / "dominance_shares.parquet")
+ok(abs(S["ly"].sum() - E["EarnedLY_Gross"].sum()) < 1e-6 and (abs(S.groupby(dims)["share"].sum() - 1) < 1e-9).all()
+   and len(S) == len(cells), "every cedant's share of every cell is recorded; shares of a cell add to 1")
 man2, _ = base.build(pl, snap["snapshot_id"])
 ok(man2["files"] == man["files"], "building again gives byte-identical base files")
 
@@ -157,5 +176,17 @@ try:
     ok(False, "base tables are not built over a snapshot whose files changed")
 except pool.PoolError:
     ok(True, "base tables are not built over a snapshot whose files changed")
+# ---- gate G2 stands between the pool and the base tables: a cedant G2 stops is left out and the tables rebuilt
+pl3 = tmpdir("meritai_pool_") / "p"
+shutil.copytree(pl, pl3)
+gm, gout, gruns = base.build_gated(pl3, snap["snapshot_id"])
+ge = pq(gout / "exposure.parquet", "DISTINCT pool_id")
+gc = pd.read_csv(gout / "comparability.csv")
+ok(gm["left_out"] == ["P002", "P003", "P004"] and sorted(ge["pool_id"]) == ["P001", "P005", "P006"],
+   "build_gated: the three cedants stopped at G2.2 are not in the base tables")
+ok(gm["g2"]["P002"] == "STOP" and gm["g2"]["P001"] == "FLAG" and len(gruns) == 6 and (gout / "G2.xlsx").exists(),
+   "build_gated: every cedant's G2 outcome is in the manifest, and the G2 report beside the tables")
+ok(set(gc["pool_id"]) == {"P001", "P005", "P006"} and gc[gc.metric == "premium_per_ly_gross"]["submissions"].eq(3).all(),
+   "build_gated: pool medians are formed without the stopped cedants")
 con.close()
 done("test_base")

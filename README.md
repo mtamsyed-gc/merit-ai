@@ -60,7 +60,8 @@ Allowed values are in `control/pool.json` under `basis`. Nothing is converted be
 standard basis is one of the open decisions in `HANDOVER.md`.
 
 What leaves a Merit run is exactly the list in `control/pool.json` (`tables`); the reasons for what stays behind are
-under `dropped`. Every rule there marked `proposed` or `open` is waiting for the owner.
+under `dropped`. A text value is kept only when it is on a closed list (`vocabulary`); any other value leaves as an
+`Unlisted-...` token and is counted in the submission manifest, so read those counts first on a new cedant. Every rule there marked `proposed` or `open` is waiting for the owner.
 
 ## Reading a gate report
 

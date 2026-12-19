@@ -1,6 +1,6 @@
 {
  "_note": "Pool vocabulary (D-1). Translates each submission's Merit standard values into one pool list per factor. Network tiers are a monitoring dimension placed by rate-table column position, not a burning-cost ranking. Values not found map to 'Unmapped' and are counted by G2.3; nothing is guessed. Entries marked status 'proposed' need the owner's confirmation before Stream 2 uses them on real data.",
- "version": "CW-1.2",
+ "version": "CW-1.3",
  "network": {
   "_decision": "D-1, tier map v1 2026-10-25; roll-up accepted 2026-10-25 16:35",
   "tiers": [
@@ -144,7 +144,20 @@
    "note": "Merit standard FOB values outside the six groups: Unmapped (G2.3) until the owner assigns them"
   },
   "status": "proposed",
-  "_open": "D-1 decided six groups; the group codes, labels and the FOB -> group map below are proposed by Claude from Merit's FOB list and need the owner's confirmation (HANDOVER Q2, Q3)."
+  "_open": "D-1 decided six groups; the group codes, labels and the FOB -> group map below are proposed by Claude from Merit's FOB list and need the owner's confirmation (HANDOVER Q2, Q3).",
+  "fob_values": [
+   "Alternative Medicine",
+   "Assistance",
+   "Dental",
+   "In-Patient",
+   "Maternity",
+   "Optical",
+   "Other",
+   "Out-Patient",
+   "Psychiatry",
+   "Wellness & Preventive"
+  ],
+  "_fob_values_note": "CW-1.3: Merit's standard FOB values in Merit's spelling (the mapped ones and the five outside the six groups); the closed list the export checks FOB against"
  },
  "segments": {
   "mandatory_basic": {

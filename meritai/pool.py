@@ -17,6 +17,7 @@ import csv
 import datetime as dt
 import hashlib
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -77,15 +78,26 @@ def check(run_dir, pool_dir, pool_id, keys_path, basis=None, signoffs=None, allo
     """Export a run to the pool's staging folder and run gate G1 on it. Nothing is loaded.
     Returns (summary or None, GateRun or None, reason): reason is set when the export itself refused the run."""
     pool_dir = Path(pool_dir)
+    if not re.fullmatch(r"P[0-9]{3,}", str(pool_id)):
+        return None, None, "a pool ID is P followed by three or more digits"
+    if pool_dir.resolve() in Path(keys_path).resolve().parents:
+        return None, None, "the key file sits inside the pool folder; keep it outside the pool and the repository"
     stage = pool_dir / "staging" / pool_id
     if stage.exists():
         shutil.rmtree(stage)
     try:
         summary = export.export(run_dir, stage, pool_id, keys_path, basis)
     except (export.ExportError, export.K.ReadError, export.K.ContractError) as e:
+        why = str(e)                                  # these messages are written here and carry no value of the run
+    except Exception as e:                            # anything else may quote raw content: only its kind is kept
+        why = f"the export could not finish ({type(e).__name__}); detail withheld because error messages can " \
+              f"contain raw file content"
+    else:
+        why = None
+    if why is not None:
         if stage.exists():
             shutil.rmtree(stage)
-        return None, None, str(e)
+        return None, None, why
     ctx = {"run_dir": Path(run_dir), "submission_dir": stage, "pool_dir": pool_dir, "submission": summary,
            "allowed_columns": export.allowed_columns(stage)}
     g = gates.run_gate("G1", ctx, summary["submission_id"], signoffs=signoffs or [], allow_incomplete=allow_incomplete)
@@ -108,7 +120,8 @@ def ingest(run_dir, pool_dir, pool_id, keys_path, basis=None, approved_by="", si
                 "folder": ""}
     folder = f"{summary['submission_id']}_{summary['submission_hash'][:8]}"
     stage = Path(summary["dir"])
-    gates.write_report([g], pool_dir / "gate_reports" / folder, "G1")
+    attempt = len(read_register(pool_dir)) + 1        # one report per attempt: a later attempt never overwrites it
+    gates.write_report([g], pool_dir / "gate_reports" / folder, f"G1_attempt_{attempt:04d}")
     ok = g.outcome == "PASS" or (allow_incomplete and g.outcome == "PASS (incomplete)")
     stops = [r.check_id for r in g.results if r.status == "STOP"]
     flags = [r.check_id for r in g.results if r.status == "FLAG" and not r.signed]
@@ -195,7 +208,15 @@ def load_snapshot(pool_dir, snapshot_id=None):
     p = d / f"{snapshot_id}.json"
     if not p.exists():
         raise PoolError(f"snapshot {snapshot_id} not found")
-    return json.loads(p.read_text(encoding="utf-8"))
+    snap = json.loads(p.read_text(encoding="utf-8"))
+    body = {"submissions": snap.get("submissions"), "current": snap.get("current")}
+    if snap.get("snapshot_id") != "S" + hashlib.sha256(json.dumps(body, sort_keys=True).encode("utf-8")).hexdigest()[:12] \
+            or snap["snapshot_id"] != snapshot_id:
+        raise PoolError(f"snapshot {snapshot_id} was changed after it was written (its ID no longer matches its content)")
+    ok = {(r["folder"], r["submission_hash"]) for r in accepted(pool_dir)}
+    if any((s["folder"], s["hash"]) not in ok for s in snap["submissions"]):
+        raise PoolError(f"snapshot {snapshot_id} lists a submission the ingest register did not accept")
+    return snap
 
 
 def verify_snapshot(pool_dir, snap):
@@ -208,11 +229,12 @@ def verify_snapshot(pool_dir, snap):
     return bad
 
 
-def connect(pool_dir, snap, con=None):
+def connect(pool_dir, snap, con=None, exclude=()):
     """DuckDB views over a snapshot: sub_<table> (every submission of the snapshot) and cur_<table> (the latest
-    valuation of each cedant), and the table submissions with the ingest time of each."""
+    valuation of each cedant, without the cedants in exclude), each row with its submission's ingest time, and the
+    table submissions. The row tags come from the files; the folder names are not read as columns."""
     con = con or duckdb.connect()
-    cur = set(snap["current"].values())
+    cur = {f for p, f in snap["current"].items() if p not in set(exclude)}
     times = {r["folder"]: r["ingest_time"] for r in accepted(pool_dir)}
     con.execute("CREATE OR REPLACE TEMP TABLE submissions (submission_id VARCHAR, folder VARCHAR, pool_id VARCHAR, "
                 "market VARCHAR, valuation_date DATE, hash VARCHAR, gate_outcome VARCHAR, ingest_time VARCHAR, "
@@ -224,6 +246,9 @@ def connect(pool_dir, snap, con=None):
     for t in TABLES:
         for view, pick in (("sub", snap["submissions"]), ("cur", [s for s in snap["submissions"] if s["folder"] in cur])):
             files = ", ".join("'" + str(Path(pool_dir) / s["path"] / f"{t}.parquet").replace("'", "''") + "'" for s in pick)
-            con.execute(f"CREATE OR REPLACE TEMP VIEW {view}_{t} AS SELECT * FROM read_parquet([{files}], "
-                        f"union_by_name = true)")
+            if not pick:
+                raise PoolError("no submission left to read")
+            con.execute(f"CREATE OR REPLACE TEMP VIEW {view}_{t} AS SELECT p.*, s.ingest_time FROM read_parquet([{files}], "
+                        f"union_by_name = true, hive_partitioning = false) p "
+                        f"LEFT JOIN (SELECT DISTINCT submission_id, ingest_time FROM submissions) s USING (submission_id)")
     return con

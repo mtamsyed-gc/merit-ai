@@ -37,6 +37,8 @@ SQLTYPE = {"int": "BIGINT", "double": "DOUBLE", "date": "DATE", "text": "VARCHAR
 MANIFEST = "run_manifest_submission.csv"
 EXC_SUMMARY = "exceptions_summary.csv"
 RECON_COLS = ["TPA", "Measure", "Value"]
+RECON_FILES = ("recon_premium", "recon_claims")                   # the recon files a submission carries, by fixed name
+EXC_STEP = {"exceptions": "premium", "exceptions_claims": "claims"}
 EXC_COLS = ["Source", "Code", "Severity", "TPA", "Rows"]
 
 
@@ -54,8 +56,16 @@ def init_keys(path, provider_secret=None):
                      "Never store it in the repository or the pool folder. Losing it breaks the link between a "
                      "cedant's runs; leaking it lets member tokens be recomputed from member keys.",
             "version": 1, "provider_secret": provider_secret or secrets.token_hex(32), "cedants": {}}
-    path.write_text(json.dumps(keys, indent=1) + "\n", encoding="utf-8")
+    _write_keys(path, keys)
     return keys
+
+
+def _write_keys(path, keys):
+    """Write the key file through a temporary file, so a failed write never leaves it half written."""
+    path = Path(path)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(keys, indent=1) + "\n", encoding="utf-8")
+    tmp.replace(path)
 
 
 def load_keys(path):
@@ -80,7 +90,7 @@ def add_cedant(path, name, pool_id=None, secret=None, aliases=()):
     if not re.fullmatch(r"P[0-9]{3,}", pool_id) or pool_id in keys["cedants"]:
         raise ExportError("a pool ID is P followed by three or more digits, and is used once")
     keys["cedants"][pool_id] = {"name": name, "aliases": list(aliases), "secret": secret or secrets.token_hex(32)}
-    Path(path).write_text(json.dumps(keys, indent=1) + "\n", encoding="utf-8")
+    _write_keys(path, keys)
     return pool_id
 
 
@@ -162,9 +172,71 @@ def _regulator_sql(alias="s"):
     return f"CASE {whens} WHEN {v} IN ({nas}) THEN 'Not Available' ELSE 'Unmapped' END"
 
 
+def vocab_values(name):
+    """The closed list of a text column (control/pool.json vocabulary; some lists are read from the crosswalk)."""
+    spec = control.load("pool")["vocabulary"]["lists"][name]
+    if isinstance(spec, dict):
+        node = control.load(spec["from"].split(".")[0])
+        for k in spec["from"].split(".")[1:]:
+            node = node[k]
+        return sorted(node)
+    return list(spec)
+
+
+def _unlisted_sql(v, kind):
+    pre = control.load("pool")["vocabulary"]["unlisted_prefix"]
+    return f"{_lit(pre)} || substr(mai_token({v}, {_lit('unlisted:' + kind)}), 1, 8)"
+
+
+def _na_when(v):
+    na = control.load("pool")["vocabulary"]["not_available"]
+    return f"WHEN {v} IS NULL THEN NULL WHEN upper({v}) = {_lit(na.upper())} THEN {_lit(na)}"
+
+
+def _listed_sql(v, name):
+    whens = " ".join(f"WHEN upper({v}) = {_lit(x.upper())} THEN {_lit(x)}" for x in vocab_values(name))
+    return f"CASE {_na_when(v)} {whens} ELSE {_unlisted_sql(v, name)} END"
+
+
+def _pattern_sql(v, name):
+    rx = control.load("pool")["vocabulary"]["patterns"][name]
+    return f"CASE {_na_when(v)} WHEN regexp_full_match({v}, {_lit(rx)}) THEN {v} ELSE {_unlisted_sql(v, name)} END"
+
+
+def _network_sql(v, tpa):
+    by = control.load("crosswalk")["network"]["by_tpa"]
+    whens = " ".join(f"WHEN upper({tpa}) = {_lit(t)} AND upper({v}) = {_lit(n)} THEN {_lit(n)}"
+                     for t in sorted(by) for n in sorted(by[t]))
+    return f"CASE {_na_when(v)} {whens} ELSE {_unlisted_sql(v, 'network')} END"
+
+
+def _icd_range_sql(v):
+    rx = control.load("pool")["vocabulary"]["patterns"]["icd_range"]
+    return (f"CASE {_na_when(v)} WHEN regexp_matches({v}, {_lit(rx)}) THEN regexp_extract({v}, {_lit('(' + rx.lstrip('^') + ')')}, 1) "
+            f"ELSE {_unlisted_sql(v, 'icd_range')} END")
+
+
+CHECKED = ("listed", "pattern", "network", "icd_range")      # text treatments that can write an unlisted value
+
+
+def _py_listed(value, name, hasher):
+    """The 'listed' treatment for a value written by Python (recon, exceptions, manifest keys)."""
+    V = control.load("pool")["vocabulary"]
+    v = str(value or "").strip()
+    if not v:
+        return ""
+    if v.upper() == V["not_available"].upper():
+        return V["not_available"]
+    for x in vocab_values(name):
+        if v.upper() == x.upper():
+            return x
+    return V["unlisted_prefix"] + hasher(pa.array([v]), pa.array([f"unlisted:{name}"])).to_pylist()[0][:8]
+
+
 def _method_class_sql(m):
     mc = control.load("pool")["method_classes"]
     whens = [f"WHEN {m} IS NULL THEN {_lit(mc['blank'])}"]
+    whens += [f"WHEN contains({m}, {_lit(a)}) THEN {_lit(b)}" for a, b in mc["contains_first"]]
     whens += [f"WHEN starts_with({m}, {_lit(a)}) THEN {_lit(b)}" for a, b in mc["starts_with"]]
     whens += [f"WHEN contains({m}, {_lit(a)}) THEN {_lit(b)}" for a, b in mc["contains"]]
     return f"CASE {' '.join(whens)} ELSE {_lit(mc['else'])} END"
@@ -182,8 +254,7 @@ def allowed_columns(sub_dir=None):
     out = {t: output_columns(t) for t in MAIN}
     out[Path(EXC_SUMMARY).stem] = list(EXC_COLS)
     out[Path(MANIFEST).stem] = ["Key", "Value"]
-    stems = [p.stem for p in Path(sub_dir).glob("recon_*.csv")] if sub_dir else ["recon_premium", "recon_claims"]
-    for s in stems:
+    for s in RECON_FILES:
         out[s] = list(RECON_COLS)
     return out
 
@@ -232,9 +303,12 @@ def export(run_dir, out_dir, pool_id, keys_path, basis=None):
 
     out_dir.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect()
-    rows, skipped = {}, 0
+    rows, skipped, unlisted, dropped_measures, ignored_files = {}, 0, {}, 0, 0
+    tok = _hasher(ced["secret"])
+    measure_rx = re.compile(P["vocabulary"]["patterns"]["recon_measure"])
+    fan = P["g1_2"]["fan_diff_prefix"]
     try:
-        con.create_function("mai_token", _hasher(ced["secret"]), ["VARCHAR", "VARCHAR"], "VARCHAR", type="arrow")
+        con.create_function("mai_token", tok, ["VARCHAR", "VARCHAR"], "VARCHAR", type="arrow")
         con.create_function("mai_provider", _hasher(keys["provider_secret"]), ["VARCHAR", "VARCHAR"], "VARCHAR",
                             type="arrow")
         have = {}
@@ -242,9 +316,9 @@ def export(run_dir, out_dir, pool_id, keys_path, basis=None):
             have[t] = K.materialise(con, K.find_table(run_dir, t), name=f"src_{t}")
 
         names = {_norm_name(n) for n in [ced["name"], *ced.get("aliases", [])]}
-        got = {_norm_name(r[0]) for r in con.execute(
-            'SELECT DISTINCT CAST("MasterCedantName" AS VARCHAR) FROM src_dim_life').fetchall()}
-        if not (names & got):
+        got = {_norm_name(r[0]) for t in ("dim_life", "fact_claims") if "MasterCedantName" in have[t]
+               for r in con.execute(f'SELECT DISTINCT CAST("MasterCedantName" AS VARCHAR) FROM src_{t}').fetchall()} - {""}
+        if not got or not got <= names:
             raise ExportError(f"the run's master cedant is not the cedant registered as {pool_id} in the key file; "
                               f"nothing was exported")
         dup = K.one_row(con.execute('SELECT count(*) - count(DISTINCT "LifeID") FROM src_dim_life'))[0]
@@ -268,7 +342,17 @@ def export(run_dir, out_dir, pool_id, keys_path, basis=None):
                     raise ExportError(f"{t} lacks the contract column {source}")
                 v = _text(source)
                 if how == "keep":
+                    if ctype[t][source] == "text":
+                        raise ExportError(f"pool.json: {t}.{out_name} is text and cannot be kept unchecked")
                     e = f"CAST({v} AS {SQLTYPE[ctype[t][source]]})"
+                elif how == "listed":
+                    e = _listed_sql(v, rest[0])
+                elif how == "pattern":
+                    e = _pattern_sql(v, rest[0])
+                elif how == "network":
+                    e = _network_sql(v, _text("TPA"))
+                elif how == "icd_range":
+                    e = _icd_range_sql(v)
                 elif how == "token":
                     e = f"CASE WHEN {v} IS NULL THEN NULL ELSE mai_token({v}, {_lit(rest[0])}) END"
                 elif how == "provider":
@@ -297,9 +381,18 @@ def export(run_dir, out_dir, pool_id, keys_path, basis=None):
             if n_in != n_out:
                 raise ExportError(f"{t}: {n_in} rows read, {n_out} written")
             rows[t] = int(n_out)
+            chk = [c[0] for c in spec["columns"] if c[1] in CHECKED]
+            if chk:
+                pre = P["vocabulary"]["unlisted_prefix"].replace("'", "''")
+                got_n = K.one_row(con.execute("SELECT " + ", ".join(
+                    f"count(*) FILTER (WHERE starts_with({_q(c)}, '{pre}'))" for c in chk) + f" FROM read_parquet('{target}')"))
+                unlisted.update({f"{t}|{c}": int(n) for c, n in zip(chk, got_n) if n})
 
         # recon tables: TPA, Measure, Value (numbers only)
         for p in K.find_family(run_dir, "recon"):
+            if p.stem not in RECON_FILES:
+                ignored_files += 1
+                continue
             head = K.materialise(con, p, name="src_fam")
             if "TPA" not in head:
                 raise ExportError(f"{p.name} has no TPA column")
@@ -315,17 +408,20 @@ def export(run_dir, out_dir, pool_id, keys_path, basis=None):
                 w = csv.writer(f, lineterminator="\n")
                 w.writerow(RECON_COLS)
                 for tpa, m, x, raw in got:
-                    if x is None or x != x or x in (float("inf"), float("-inf")):
-                        skipped += 1 if (raw or "").strip() else 0
+                    if not measure_rx.fullmatch(m or ""):
+                        dropped_measures += 1
                         continue
-                    w.writerow([tpa, m, repr(float(x))])
+                    if x is None or x != x or x in (float("inf"), float("-inf")):
+                        skipped += 1 if (raw or "").strip() or m.startswith(fan) else 0   # a blank FanDiff counts
+                        continue
+                    w.writerow([_py_listed(tpa, "tpa", tok), m, repr(float(x))])
 
         # exceptions: counts only
         code_rx = P["exception_code_pattern"].replace("'", "''")
         exc = []
         for p in K.find_family(run_dir, "exceptions"):
             K.materialise(con, p, name="src_fam")
-            exc += [(p.stem, *r) for r in con.execute(
+            exc += [(EXC_STEP.get(p.stem, "other"), r[0], r[1], _py_listed(r[2], "tpa", tok), r[3]) for r in con.execute(
                 f"SELECT CASE WHEN regexp_full_match(coalesce(\"Code\", ''), '{code_rx}') THEN \"Code\" ELSE 'OTHER' END, "
                 f"CASE WHEN \"Severity\" IN ('Stop', 'Flag', 'Info') THEN \"Severity\" ELSE 'Other' END, "
                 f'coalesce("TPA", \'\'), count(*) FROM src_fam GROUP BY 1, 2, 3 ORDER BY 1, 2, 3').fetchall()]
@@ -341,14 +437,23 @@ def export(run_dir, out_dir, pool_id, keys_path, basis=None):
     basis = basis or {}
     mk = P["manifest_keys"]
     lines = [(k, "" if v[0] is None else v[0]) for k, v in tags.items()]
-    lines += [(k, man[k]) for k in sorted(man) if k in mk["exact"] and k not in dict(lines)
-              or any(k.startswith(x) for x in mk["prefix"])]
+    val_rx = re.compile(P["vocabulary"]["patterns"]["manifest_value"])
+    for k in sorted(man):
+        v = man[k] if val_rx.fullmatch(man[k] or "") else "invalid"
+        if k in mk["exact"] and k not in dict(lines):
+            lines.append((k, v))
+        for x in mk["prefix"]:
+            if k.startswith(x):
+                lines.append((x + _py_listed(k[len(x):], "tpa", tok), v))
     for f_, spec in B.items():
         v = basis.get(f_)
         lines.append((f"basis_{f_}", "" if v in (None, "") else (v if v in spec["values"] else "invalid")))
     lines += [("source_hash", src_hash), ("source_files", str(len(src))),
               ("manifest_conflicts", str(len(conflicts))), ("recon_values_not_numeric", str(skipped)),
-              ("meritai_version", VERSION), ("pool_control_version", P["version"]),
+              ("recon_measures_left_out", str(dropped_measures)), ("recon_files_left_out", str(ignored_files)),
+              ("unlisted_values", str(sum(unlisted.values())))]
+    lines += [(f"unlisted|{k}", str(n)) for k, n in sorted(unlisted.items())]
+    lines += [("meritai_version", VERSION), ("pool_control_version", P["version"]),
               ("crosswalk_version", control.load("crosswalk")["version"]), ("pinned_contract", pin["version"])]
     with open(out_dir / MANIFEST, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f, lineterminator="\n")
@@ -357,6 +462,7 @@ def export(run_dir, out_dir, pool_id, keys_path, basis=None):
     sub_hash, files = folder_hash(out_dir)
     return {"submission_id": sub_id, "submission_hash": sub_hash, "pool_id": pool_id, "market": P["market"]["value"],
             "valuation_date": man["valuation_date"], "contract_version": stamp or "not stamped", "rows": rows,
+            "unlisted": unlisted,
             "files": files, "dir": str(out_dir)}
 
 

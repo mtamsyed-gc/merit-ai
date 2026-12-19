@@ -128,16 +128,12 @@ def g2_3(ctx):
     th = control.threshold("G2.3")
     worst = {}
     for r in _status_rows(ctx):
-        if r["unmapped_status"] == "no pool list":
-            continue
         worst[r["factor"]] = max(worst.get(r["factor"], 0.0), float(r["unmapped_share"]))
     flagged = {f: s for f, s in worst.items() if s > th["pass_max"]}
     excluded = sorted(f for f, s in flagged.items() if s > th["flag_max"])
     details = [{"factor": f, "unmapped_share": round(s, 6),
                 "action": "excluded from models" if f in excluded else "flag"} for f, s in sorted(flagged.items())]
-    nolist = control.load("pool")["factors"]
-    tail = (f" {len(nolist['exposure'] + nolist['claims']) - len(nolist['with_pool_list'])} factor(s) have no pool "
-            f"list and cannot be measured (HANDOVER Q19).")
+    tail = " The closed lists the values are held against are proposed (HANDOVER Q19)."
     if flagged:
         msg = f"unmapped above {th['pass_max']:.0%}: {', '.join(sorted(flagged))}"
         if excluded:
@@ -145,7 +141,7 @@ def g2_3(ctx):
         return Result("G2.3", fail_level("G2.3"), msg + "." + tail, value=round(max(flagged.values()), 6),
                       threshold=th["pass_max"], details=details)
     return Result("G2.3", "PASS", f"unmapped share at most {max(worst.values(), default=0):.2%} on "
-                                  f"{', '.join(sorted(worst))}." + tail, value=round(max(worst.values(), default=0), 6),
+                                  f"{len(worst)} factors." + tail, value=round(max(worst.values(), default=0), 6),
                   threshold=th["pass_max"])
 
 
@@ -181,6 +177,11 @@ def g2_5(ctx):
         return Result("G2.5", fail_level("G2.5"), "no burning cost could be formed for this cedant (no mature month "
                                                   "with exposure)", value=0, threshold=th)
     zs = {r["group"]: float(r["robust_z"]) for r in rows if r["robust_z"] != ""}
+    blank = sorted(r["group"] for r in rows if r["robust_z"] == "")
+    if blank:
+        return Result("G2.5", fail_level("G2.5"), f"no burning cost could be formed in {', '.join(blank)} (no mature month "
+                                                  f"with exposure), so the cedant cannot be compared with the pool there",
+                      value=len(blank), threshold=th, details=[{"group": g, "robust_z": None} for g in blank])
     out = {g: z for g, z in zs.items() if abs(z) > th}
     details = [{"group": r["group"], "robust_z": None if r["robust_z"] == "" else round(float(r["robust_z"]), 3)
                 if math.isfinite(float(r["robust_z"])) else r["robust_z"], "submissions": int(r["submissions"])} for r in rows]
@@ -227,9 +228,9 @@ def g2_7(ctx):
     thr = control.threshold("G2.7")["cf_maturity_min"]
     con = duckdb.connect()
     try:
-        n, im, a, nf = K.one_row(con.execute(
+        n, im, a, nf, un = K.one_row(con.execute(
             f"SELECT count(*), count(*) FILTER (WHERE NOT mature), count(*) FILTER (WHERE assumed), "
-            f"count(*) FILTER (WHERE mature AND no_factor) "
+            f"count(*) FILTER (WHERE no_factor), count(*) FILTER (WHERE unrecognised) "
             f"FROM {_pq(Path(ctx['base_dir']) / 'month_maturity.parquet')} WHERE pool_id = ?", [ctx["pool_id"]]))
         ly, ly_im = K.one_row(con.execute(
             f'SELECT sum("EarnedLY_Gross"), sum("EarnedLY_Gross") FILTER (WHERE NOT mature) '
@@ -240,6 +241,7 @@ def g2_7(ctx):
     return Result("G2.7", "INFO", f"{im} of {n} TPA-months are left out of calibration ({share:.1%} of the cedant's "
                                   f"life-years): completion factor below {thr}, or an assumed loss ratio ({a} "
                                   f"TPA-month(s), proposed rule R5). They stay in monitoring, labelled immature"
-                                  + (f". {nf} TPA-month(s) count as mature only because Merit applied no development "
-                                     f"factor (HANDOVER Q21)" if nf else ""),
+                                  + (f". Of these, {nf} TPA-month(s) have no development factor from Merit (default in "
+                                     f"use, HANDOVER Q21)" if nf else "")
+                                  + (f" and {un} have a method wording that is not recognised" if un else ""),
                   value=int(im), threshold=thr)

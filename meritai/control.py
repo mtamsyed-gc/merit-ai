@@ -78,14 +78,15 @@ def validate():
                 errs.append(f"pool: {t}.{c[0]} has unknown treatment {c[1]}")
             if c[1] == "token" and len(c) != 4:
                 errs.append(f"pool: {t}.{c[0]} is a token and needs its kind")
+            if c[1] == "listed" and (len(c) != 4 or c[3] not in pool["vocabulary"]["lists"]):
+                errs.append(f"pool: {t}.{c[0]} names no list of the vocabulary")
+            if c[1] == "pattern" and (len(c) != 4 or c[3] not in pool["vocabulary"]["patterns"]):
+                errs.append(f"pool: {t}.{c[0]} names no pattern of the vocabulary")
         for m in spec["measures"]:
             if m not in names:
                 errs.append(f"pool: {t} measure {m} is not one of its columns")
         if spec["tags"] not in pool["tags"]:
             errs.append(f"pool: {t} names unknown tag set {spec['tags']}")
-    for f in pool["factors"]["with_pool_list"]:
-        if f not in pool["factors"]["exposure"] + pool["factors"]["claims"]:
-            errs.append(f"pool: factor {f} with a pool list is not a listed factor")
     for mb in load("crosswalk")["segments"]["mandatory_basic"].get("networks", []):
         if len(mb) != 2 or mb[1] != mb[1].strip().upper() or mb[0] not in net["by_tpa"]:
             errs.append(f"crosswalk: mandatory-basic network {mb} must be [TPA, NETWORK in trimmed upper case]")

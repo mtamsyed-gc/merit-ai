@@ -489,7 +489,7 @@ def generate(out_dir, plant=None, seed=None, scale=0.1, stamp_contract=True, pro
             "ClaimID": np.char.add(np.char.add(tpa_l[kk].astype(str), "|"), ckey.astype(str)),
             "ClaimantKey": life_key[rk], "MatchTier": "T1 policy + member, in cover", "MatchStatus": "Matched",
             "InCover": 1, "InExperience": 1, "StatusClass": np.where(is_paid, "Paid", "Outstanding"),
-            "Claim Type": np.where(is_paid, "Paid", "Outstanding"), "FOB": C["fob"][kk],
+            "Claim Type": "Authorized", "FOB": C["fob"][kk],
             "FOC": np.where(C["benefit"][kk] == "Maternity", "Maternity", "Physical Illness"),
             "ICD Code": icd, "ICD Description": "", "ICD Chapter": chapter, "Provider Name": prov,
             "Provider Type": C["ptype"][kk], "Provider Region": prov_reg, "TreatmentDate": _dstr(tday[kk]),

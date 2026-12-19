@@ -25,7 +25,7 @@ from . import contract as K
 from . import control, export, pool
 
 FILES = ["exposure.parquet", "claims.parquet", "month_maturity.parquet", "factor_status.csv", "comparability.csv",
-         "dominance.parquet", "basis_register.csv"]
+         "dominance.parquet", "dominance_shares.parquet", "basis_register.csv"]
 MIDX = "(year({d}) * 12 + month({d}) - 1)"
 
 
@@ -38,8 +38,11 @@ def _na_list():
 
 
 def _factor(expr):
-    """A factor value with blank / Not Available folded into one label."""
-    return f"CASE WHEN upper(coalesce(trim(CAST({expr} AS VARCHAR)), '')) IN ({_na_list()}) THEN 'Not Available' ELSE CAST({expr} AS VARCHAR) END"
+    """A factor value: blank / Not Available as one label; a value that left its run unlisted as Unmapped."""
+    pre = _lit(control.load("pool")["vocabulary"]["unlisted_prefix"])
+    v = f"coalesce(trim(CAST({expr} AS VARCHAR)), '')"
+    return (f"CASE WHEN upper({v}) IN ({_na_list()}) THEN 'Not Available' WHEN starts_with({v}, {pre}) THEN 'Unmapped' "
+            f"ELSE CAST({expr} AS VARCHAR) END")
 
 
 def _crosswalk_tables(con):
@@ -60,40 +63,50 @@ def _crosswalk_tables(con):
 
 
 def _maturity(con):
-    P = control.load("pool")["maturity"]
+    """Submission x TPA x month: the completion factor Merit applied, and whether the month is used for calibration."""
+    P = control.load("pool")
+    M, mc = P["maturity"], P["method_classes"]
     thr = control.threshold("G2.7")["cf_maturity_min"]
-    assumed = P["exclude_assumed_months"]
+    assumed = M["exclude_assumed_months"]
     classes = ", ".join(_lit(c) for c in assumed["classes"]) if assumed.get("status") in ("proposed", "decided") else "''"
-    none = _lit(control.load("pool")["method_classes"]["blank"])
     mi = MIDX.format
     con.execute(f"""
         CREATE OR REPLACE TEMP TABLE month_maturity AS
-        WITH ref AS (SELECT submission_id, max({mi(d='"IncurredMonth"')} + "Lag") AS r FROM cur_ultimates GROUP BY 1),
-        cf AS (SELECT submission_id, "TPA" AS tpa, "Lag" AS lag, max("CF_Used") AS cf FROM cur_cf_selected
-               WHERE "Basis" = {_lit(P['factor']['basis'])} AND "Measure" = {_lit(P['factor']['measure'])} GROUP BY 1, 2, 3),
-        cfmax AS (SELECT submission_id, tpa, max(lag) AS maxlag FROM cf GROUP BY 1, 2),
+        WITH u AS (SELECT submission_id, "TPA" AS tpa, "IncurredMonth" AS month, min("CF_Used") AS cf_used,
+                          count(*) > count("CF_Used") AS cf_missing, bool_or("MethodClass" IN ({classes})) AS assumed,
+                          bool_or("MethodClass" = {_lit(mc['blank'])}) AS nofactor,
+                          bool_or("MethodClass" = {_lit(mc['else'])}) AS unknown,
+                          bool_or("MethodClass" = 'paid_basis') AS paid, max({mi(d='"IncurredMonth"')} + "Lag") AS r
+                   FROM cur_ultimates GROUP BY 1, 2, 3),
+        ref AS (SELECT submission_id, max(r) AS r FROM u GROUP BY 1),
+        tb AS (SELECT submission_id, tpa, CASE WHEN bool_or(paid) THEN 'IBNP' ELSE 'IBNR' END AS basis FROM u GROUP BY 1, 2),
+        cf AS (SELECT submission_id, "TPA" AS tpa, "Basis" AS basis, "Lag" AS lag, max("CF_Used") AS cf FROM cur_cf_selected
+               WHERE "Measure" = {_lit(M['factor']['measure'])} GROUP BY 1, 2, 3, 4),
+        cfmax AS (SELECT submission_id, tpa, basis, max(lag) AS maxlag FROM cf GROUP BY 1, 2, 3),
         months AS (SELECT DISTINCT submission_id, pool_id, "TPA" AS tpa, "MonthStart" AS month FROM cur_fact_member_month
                    UNION SELECT DISTINCT submission_id, pool_id, "TPA", "IncurredMonth" FROM cur_fact_claims
                    WHERE "IncurredMonth" IS NOT NULL),
-        ult AS (SELECT submission_id, "TPA" AS tpa, "IncurredMonth" AS month,
-                       bool_or("MethodClass" IN ({classes})) AS assumed, bool_or("MethodClass" = {none}) AS nofactor
-                FROM cur_ultimates GROUP BY 1, 2, 3),
-        x AS (SELECT m.submission_id, m.pool_id, m.tpa, m.month, ref.r - {mi(d='m.month')} AS lag, cfmax.maxlag,
-                     cf.cf AS cf_at_lag, coalesce(ult.assumed, false) AS assumed,
-                     coalesce(ult.nofactor, false) OR cfmax.maxlag IS NULL AS no_factor
+        x AS (SELECT m.submission_id, m.pool_id, m.tpa, m.month, ref.r - {mi(d='m.month')} AS lag, u.cf_used,
+                     u.month IS NOT NULL AS has_ult, coalesce(u.cf_missing, false) AS cf_missing,
+                     coalesce(u.assumed, false) AS assumed, coalesce(u.nofactor, false) AS nofactor,
+                     coalesce(u.unknown, false) AS unrecognised, coalesce(tb.basis, 'IBNR') AS basis
               FROM months m LEFT JOIN ref USING (submission_id)
-              LEFT JOIN cfmax ON cfmax.submission_id = m.submission_id AND cfmax.tpa = m.tpa
-              LEFT JOIN cf ON cf.submission_id = m.submission_id AND cf.tpa = m.tpa AND cf.lag = ref.r - {mi(d='m.month')}
-              LEFT JOIN ult ON ult.submission_id = m.submission_id AND ult.tpa = m.tpa AND ult.month = m.month),
-        y AS (SELECT *, CASE WHEN lag IS NULL THEN NULL WHEN lag < 0 THEN 0.0 WHEN maxlag IS NULL OR lag > maxlag THEN 1.0
-                             ELSE coalesce(cf_at_lag, 1.0) END AS cf FROM x)
-        SELECT submission_id, pool_id, tpa AS "TPA", month, CAST(lag AS BIGINT) AS lag, cf, assumed, no_factor,
-               coalesce(cf >= {thr}, false) AND NOT assumed AS mature,
-               CASE WHEN cf IS NULL THEN 'no development data' WHEN assumed THEN 'assumed loss ratio (BF / Benktander)'
-                    WHEN cf < {thr} THEN 'completion factor below threshold'
-                    WHEN no_factor THEN 'mature by default: Merit applied no development factor (CF = 1)'
-                    ELSE 'mature' END AS reason
-        FROM y ORDER BY pool_id, tpa, month""")
+              LEFT JOIN u ON u.submission_id = m.submission_id AND u.tpa = m.tpa AND u.month = m.month
+              LEFT JOIN tb ON tb.submission_id = m.submission_id AND tb.tpa = m.tpa),
+        y AS (SELECT x.*, cfmax.maxlag, cf.cf AS cf_tab FROM x
+              LEFT JOIN cfmax ON cfmax.submission_id = x.submission_id AND cfmax.tpa = x.tpa AND cfmax.basis = x.basis
+              LEFT JOIN cf ON cf.submission_id = x.submission_id AND cf.tpa = x.tpa AND cf.basis = x.basis AND cf.lag = x.lag),
+        z AS (SELECT *, CASE WHEN has_ult THEN CASE WHEN cf_missing THEN NULL ELSE cf_used END
+                             WHEN lag IS NULL THEN NULL WHEN lag < 0 THEN 0.0 WHEN maxlag IS NULL THEN NULL
+                             WHEN lag > maxlag THEN 1.0 ELSE cf_tab END AS cf FROM y)
+        SELECT submission_id, pool_id, tpa AS "TPA", month, CAST(lag AS BIGINT) AS lag, cf, basis AS factor_basis, assumed,
+               nofactor OR cf IS NULL AS no_factor, unrecognised,
+               cf IS NOT NULL AND cf >= {thr} AND NOT assumed AND NOT nofactor AND NOT unrecognised AS mature,
+               CASE WHEN unrecognised THEN 'method not recognised'
+                    WHEN assumed THEN 'assumed loss ratio (BF / Benktander)'
+                    WHEN nofactor OR cf IS NULL THEN 'no development factor'
+                    WHEN cf < {thr} THEN 'completion factor below threshold' ELSE 'mature' END AS reason
+        FROM z ORDER BY pool_id, tpa, month""")
 
 
 def _build_tables(con, out):
@@ -156,7 +169,7 @@ def _build_tables(con, out):
         ORDER BY c.pool_id, c.claim_line_token""")
     for t in ("exposure", "claims", "month_maturity"):
         target = str(out / f"{t}.parquet").replace("'", "''")
-        con.execute(f"COPY (SELECT * FROM {t}) TO '{target}' (FORMAT PARQUET, COMPRESSION ZSTD)")
+        con.execute(f"COPY (SELECT * FROM {t} ORDER BY ALL) TO '{target}' (FORMAT PARQUET, COMPRESSION ZSTD)")
 
 
 def robust_z(value, values):
@@ -189,9 +202,7 @@ def _factor_status(con, out):
                     tot = float(tot or 0)
                     su = float(un or 0) / tot if tot else 0.0
                     sn = float(na or 0) / tot if tot else 0.0
-                    has_list = fac in F["with_pool_list"]
-                    st = ("no pool list" if not has_list else "pass" if su <= th3["pass_max"]
-                          else "flag" if su <= th3["flag_max"] else "excluded from models")
+                    st = "pass" if su <= th3["pass_max"] else "flag" if su <= th3["flag_max"] else "excluded from models"
                     rows.append([pid, fac, side, wname, repr(round(tot, 6)), repr(round(su, 8)), repr(round(sn, 8)), st,
                                  "flag" if sn > th4["flag_above"] else "pass"])
     with open(out / "factor_status.csv", "w", newline="", encoding="utf-8") as f:
@@ -263,21 +274,27 @@ def _comparability(con, out):
 
 
 def _dominance(con, out):
+    """Per cell (one combination of the exposure dimensions): every cedant's share of the exposure, and the largest."""
     dims = control.load("pool")["factors"]["exposure"]
     d = ", ".join(dims)
-    target = str(out / "dominance.parquet").replace("'", "''")
     con.execute(f"""
-        COPY (WITH c AS (SELECT {d}, pool_id, sum("EarnedLY_Gross") AS ly FROM exposure GROUP BY ALL),
-              t AS (SELECT {d}, sum(ly) AS cell_ly, count(*) AS cedants, max(ly) AS top_ly,
-                           arg_max(pool_id, ly) AS top_pool_id FROM c GROUP BY ALL)
-              SELECT {d}, cell_ly, cedants, top_pool_id, CASE WHEN cell_ly > 0 THEN top_ly / cell_ly END AS top_share
-              FROM t ORDER BY {d})
-        TO '{target}' (FORMAT PARQUET, COMPRESSION ZSTD)""")
+        CREATE OR REPLACE TEMP TABLE dom AS
+        WITH c AS (SELECT {d}, pool_id, sum("EarnedLY_Gross") AS ly FROM exposure GROUP BY ALL)
+        SELECT {d}, pool_id, ly, sum(ly) OVER w AS cell_ly, count(*) OVER w AS cedants, max(ly) OVER w AS top_ly
+        FROM c WINDOW w AS (PARTITION BY {d})""")
+    for name, sql in (
+            ("dominance_shares", f"SELECT {d}, pool_id, ly, cell_ly, cedants, CASE WHEN cell_ly > 0 THEN ly / cell_ly END AS share FROM dom"),
+            ("dominance", f"SELECT {d}, any_value(cell_ly) AS cell_ly, any_value(cedants) AS cedants, "
+                          f"min(pool_id) FILTER (WHERE ly = top_ly) AS top_pool_id, "
+                          f"CASE WHEN any_value(cell_ly) > 0 THEN any_value(top_ly) / any_value(cell_ly) END AS top_share "
+                          f"FROM dom GROUP BY {d}")):
+        target = str(out / f"{name}.parquet").replace("'", "''")
+        con.execute(f"COPY (SELECT * FROM ({sql}) ORDER BY ALL) TO '{target}' (FORMAT PARQUET, COMPRESSION ZSTD)")
 
 
-def _basis_register(pool_dir, snap, con, out):
+def _basis_register(pool_dir, snap, con, out, exclude=()):
     B = control.load("pool")["basis"]
-    cur = set(snap["current"].values())
+    cur = {f for p, f in snap["current"].items() if p not in set(exclude)}
     rows = []
     for s in snap["submissions"]:
         if s["folder"] not in cur:
@@ -296,8 +313,24 @@ def _basis_register(pool_dir, snap, con, out):
         w.writerows(rows)
 
 
-def build(pool_dir, snapshot_id=None):
-    """Build the base tables of a snapshot. Returns the base manifest (also written as base_manifest.json)."""
+def rules_by_status():
+    """{'proposed': [...], 'open': [...]}: every rule of pool.json and crosswalk.json that carries that status."""
+    out = {"proposed": [], "open": []}
+
+    def walk(node, path):
+        if isinstance(node, dict):
+            if node.get("status") in out:
+                out[node["status"]].append(".".join(path))
+            for k, v in node.items():
+                walk(v, path + [k])
+    for name in ("pool", "crosswalk"):
+        walk(control.load(name), [name])
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def build(pool_dir, snapshot_id=None, exclude=()):
+    """Build the base tables of a snapshot, without the cedants in exclude. Returns (base manifest, folder).
+    Use build_gated(): it runs gate G2 and leaves out a cedant that G2 stops."""
     pool_dir = Path(pool_dir)
     snap = pool.load_snapshot(pool_dir, snapshot_id)
     bad = pool.verify_snapshot(pool_dir, snap)
@@ -307,7 +340,7 @@ def build(pool_dir, snapshot_id=None):
     out.mkdir(parents=True, exist_ok=True)
     for f in FILES + ["base_manifest.json"]:
         (out / f).unlink(missing_ok=True)
-    con = pool.connect(pool_dir, snap)
+    con = pool.connect(pool_dir, snap, exclude=exclude)
     try:
         _crosswalk_tables(con)
         _maturity(con)
@@ -315,25 +348,53 @@ def build(pool_dir, snapshot_id=None):
         _factor_status(con, out)
         _comparability(con, out)
         _dominance(con, out)
-        _basis_register(pool_dir, snap, con, out)
+        _basis_register(pool_dir, snap, con, out, exclude)
         rows = {t: int(K.one_row(con.execute(f"SELECT count(*) FROM {t}"))[0])
                 for t in ("exposure", "claims", "month_maturity")}
     finally:
         con.close()
     P = control.load("pool")
+    st = rules_by_status()
     man = {"snapshot_id": snap["snapshot_id"], "incomplete_gate": snap["incomplete_gate"],
-           "current_submissions": snap["current"], "meritai_version": VERSION,
+           "current_submissions": {p: f for p, f in snap["current"].items() if p not in set(exclude)},
+           "left_out": sorted(exclude), "g2": "not run", "meritai_version": VERSION,
            "control": {n: control.load(n)["version"] for n in ("pool", "crosswalk", "thresholds", "gates")},
            "rows": rows, "files": {f: export.sha256_file(out / f) for f in FILES},
            "benefit_design": P["readings"]["benefit_design"],
-           "proposed_rules_in_use": sorted(
-               ["maturity.exclude_assumed_months (R5)", "benefit pharmacy rule and FOB map (Q2, Q3)",
-                "segments.mandatory_basic networks (Q5)", "basis.currency (R4)", "tags.merit_version (R3)",
-                "g1_2.stop_codes_ignored (R1)"]),
-           "open_rules_not_applied": sorted(
-               ["G1.3 match rate (R2): no restricted band; Merit's own match-rate Stop rejects a run under 95%",
-                "months with no development factor (Q21): CF = 1, so they count as mature",
-                "government-funded schemes (Q4): no row excluded", "basis conversion (Q18): nothing converted",
-                "data tier (R3): not tagged", "pool lists of the factors without one (Q19)"])}
+           "proposed_rules_in_use": st["proposed"], "open_rules": st["open"]}
     (out / "base_manifest.json").write_text(json.dumps(man, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     return man, out
+
+
+def build_gated(pool_dir, snapshot_id=None, signoffs=None):
+    """Base tables with gate G2 in the way (SPEC: nothing leaves a stream unchecked). Builds, runs G2 for every
+    cedant, and builds again without any cedant G2 stops ('Stop for that submission'), until none is stopped.
+    The manifest records each cedant's G2 outcome; an unsigned Flag is for the pool owner before a later stream reads
+    the tables. Returns (manifest, folder, [GateRun per cedant])."""
+    from . import gates
+    pool_dir = Path(pool_dir)
+    snap = pool.load_snapshot(pool_dir, snapshot_id)
+    runs, stopped = {}, []
+    while True:
+        left = [p for p in sorted(snap["current"]) if p not in stopped]
+        if not left:
+            out = pool_dir / "base" / snap["snapshot_id"]
+            for f in FILES:
+                (out / f).unlink(missing_ok=True)
+            man = {"snapshot_id": snap["snapshot_id"], "current_submissions": {}, "left_out": sorted(stopped), "rows": {},
+                   "files": {}}
+            break
+        man, out = build(pool_dir, snap["snapshot_id"], exclude=stopped)
+        for p in left:
+            runs[p] = gates.run_gate("G2", {"pool_dir": pool_dir, "snapshot": snap, "base_dir": out, "pool_id": p}, p,
+                                     signoffs=signoffs or [])
+        new = [p for p in left if runs[p].outcome == "STOP"]
+        if not new:
+            break
+        stopped += new
+    man["g2"] = {p: runs[p].outcome for p in sorted(runs)}
+    man["left_out"] = sorted(stopped)
+    (out / "base_manifest.json").write_text(json.dumps(man, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    ordered = [runs[p] for p in sorted(runs)]
+    gates.write_report(ordered, out, "G2")
+    return man, out, ordered

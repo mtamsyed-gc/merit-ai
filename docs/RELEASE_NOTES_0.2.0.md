@@ -20,5 +20,13 @@ P2 Pool v1, built as far as SPEC and the decided items reach. Synthetic data onl
 - Any conversion between declared bases; data tiers; the exclusion of government-funded schemes; pool lists for the
   factors that have none.
 
+## After the independent review of 20 December
+- No text column leaves a run unchecked: closed lists and shapes in `control/pool.json` `vocabulary`; other values leave as
+  `Unlisted-...` tokens and are counted.
+- Maturity from the factor Merit applied; months with no factor, a missing factor or an unknown method wording are not mature.
+- Gate G2 stands between the pool and the base tables (`build_gated`): a cedant G2 stops is left out.
+- Pool store hardening: pool ID and key file location checked first, raw error text withheld, one gate report per attempt,
+  snapshots verified on load.
+
 ## Before use on real data
 The owner's decisions in HANDOVER.md "P2", a laptop run, and an independent review.

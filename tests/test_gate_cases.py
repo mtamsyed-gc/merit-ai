@@ -271,12 +271,16 @@ CASES2 = {
          lambda r: (_set(r, "dim_life", "Contract Name", 3, EID), _set(r, "dim_life", "Opt_2", 0, "someone@example.com"),
                     _set(r, "fact_claims", "COpt_1", 0, "050 123 4567"), _set(r, "fact_claims", "ICD Description", 1, EID)),
          None, "PASS"),
-        ("Emirates ID typed into a column the pool keeps (Network) -> STOP", None,
-         lambda r: _set(r, "dim_life", "Network", 2, EID), None, "STOP"),
-        ("phone number in a kept claims column (FOC) -> STOP", None, lambda r: _set(r, "fact_claims", "FOC", 5, "Tel.0501234567"),
-         None, "STOP"),
-        ("e-mail in a manifest value the submission copies -> STOP", None,
-         lambda r: _set(r, "run_manifest_premium", "Value", 2, "someone@example.com"), None, "STOP"),
+        ("identifiers typed into text columns the pool keeps (Network, FOC): held back as unlisted -> PASS", None,
+         lambda r: (_set(r, "dim_life", "Network", 2, EID), _set(r, "fact_claims", "FOC", 5, "Tel.0501234567")), None, "PASS"),
+        ("e-mail in a manifest value: written as 'invalid' -> PASS", None,
+         lambda r: _set(r, "run_manifest_premium", "Value", 2, "someone@example.com"), None, "PASS"),
+        ("Emirates ID in a manifest value the submission copies (digits and dashes pass its shape) -> STOP", None,
+         lambda r: _set(r, "run_manifest_premium", "Value", 2, EID), None, "STOP"),
+        ("Emirates ID as a number in a recon value -> STOP", None,
+         _measure("recon_premium", "rows_in", "784199012345671"), None, "STOP"),
+        ("an identifier written into the submission after the export -> STOP", None, None,
+         _sub("dim_life", "SELECT * REPLACE ('050 123 4567' AS \"Relation\") FROM t"), "STOP"),
         ("a column outside the allow-list in the submission -> STOP", None, None,
          _sub("dim_life", "SELECT *, 'x' AS \"Member Name\" FROM t"), "STOP"),
     ],
@@ -372,6 +376,15 @@ def _drop_rows(file, pid, metric):
     return fn
 
 
+def _blank_z(pid):
+    def fn(b):
+        x = pd.read_csv(b / "comparability.csv", dtype=str, keep_default_na=False)
+        hit = (x["pool_id"] == pid) & (x["metric"] == "burning_cost_per_ly")
+        x.loc[hit, ["value", "robust_z"]] = ""
+        x.to_csv(b / "comparability.csv", index=False)
+    return fn
+
+
 CASES3 = {
     "G2.1": [
         ("base tables as built -> PASS", "P001", None, "PASS"),
@@ -396,6 +409,7 @@ CASES3 = {
         ("unmapped at most 2% on every factor with a pool list -> PASS", "P001", None, "PASS"),
         ("an unknown network on 1 life in 20 -> FLAG", "P004", None, "FLAG"),
         ("an unknown network on 1 life in 5 -> FLAG, factor left out of models", "P005", None, "FLAG"),
+        ("a relation outside its closed list on 1 life in 3 (a factor the crosswalk does not map) -> FLAG", "P004", None, "FLAG"),
     ],
     "G2.4": [
         ("no factor above 5% Not Available -> PASS", "P001", None, "PASS"),
@@ -405,6 +419,7 @@ CASES3 = {
         ("burning cost close to the pool -> PASS", "P001", None, "PASS"),
         ("claims x 30 -> FLAG", "P006", None, "FLAG"),
         ("no burning cost can be formed -> FLAG", "P001", _drop_rows("comparability.csv", "P001", "burning_cost_per_ly"), "FLAG"),
+        ("a group with no mature month, so no burning cost and no z -> FLAG", "P001", _blank_z("P001"), "FLAG"),
     ],
     "G2.6": [
         ("the cedant holds most of some cells -> FLAG", "P001", None, "FLAG"),
@@ -437,9 +452,9 @@ r3 = gates.REGISTRY["G2.3"]({**ctx, "pool_id": "P005"})
 ok("left out of models for this cedant: network_tier" in r3.message, "G2.3: above 10% the message names the factor left out of models")
 r7 = gates.REGISTRY["G2.7"]({**ctx, "pool_id": "P005"})
 ok("(0 TPA-month(s)" not in r7.message and r7.value >= 1, "G2.7: the assumed-loss-ratio months are counted")
-ok("only because Merit applied no development factor" in r7.message
+ok("have no development factor from Merit" in r7.message and "not recognised" in r7.message
    and "no development factor" not in gates.REGISTRY["G2.7"]({**ctx, "pool_id": "P001"}).message,
-   "G2.7: months that are mature only for want of a development factor are counted (open, Q21)")
+   "G2.7: months left out for want of a development factor, or for an unknown method wording, are counted (Q21)")
 gp = gates.run_gate("G2", {**ctx, "pool_id": "P001"}, "P001")
 ok(gp.outcome == "FLAG" and all(x.status != "NOT_BUILT" for x in gp.results), "gate G2 is complete: every check built; a Flag waits for the pool owner")
 

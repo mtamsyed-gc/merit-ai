@@ -1,5 +1,6 @@
 """The pool store (SPEC Stream 1 steps 5-6): ingest decisions, the ingest register, replacement, snapshots, views."""
 import json
+import shutil
 
 from helpers import BASIS, copy_run, done, edit_csv, ok, pack, test_keys, tmpdir
 
@@ -33,12 +34,32 @@ ok(a1["decision"] == "accepted" and a1["gate"].outcome == "PASS (incomplete)" an
 dest = pool.submission_path(pl, pool.live(pl)[0])
 ok(dest.exists() and "market=UAE/pool_id=P001/valuation=2026-06-30" in dest.as_posix(), "stored under market / pool ID / valuation date")
 ok(export.folder_hash(dest)[0] == a1["summary"]["submission_hash"], "the stored files are the files the gate checked")
-ok((pl / "gate_reports" / a1["folder"] / "G1.xlsx").exists(), "the gate report is kept with the pool")
+reports = sorted(x.name for x in (pl / "gate_reports" / a1["folder"]).glob("G1_attempt_*.xlsx"))
+ok(reports == ["G1_attempt_0001.xlsx", "G1_attempt_0002.xlsx", "G1_attempt_0003.xlsx"], "one gate report per attempt is kept with the pool")
+cleared = (pl / "gate_reports" / a1["folder"] / "G1_attempt_0003.xlsx").read_bytes()
 ok(not (pl / "staging" / "P001").exists(), "staging is empty after the load")
 
 # the same submission again
 r = ing(run1, "P001")
 ok(r["decision"] == "rejected" and "G1.6" in r["reason_codes"], "the same submission again -> rejected (G1.6)")
+ok(len(list((pl / "gate_reports" / a1["folder"]).glob("G1_attempt_*.xlsx"))) == 4
+   and (pl / "gate_reports" / a1["folder"] / "G1_attempt_0003.xlsx").read_bytes() == cleared,
+   "the later attempt has its own report; the one that cleared the submission is untouched")
+keep = sorted(p.name for p in pl.iterdir())
+r = ing(run1, "..")
+ok(r["decision"] == "rejected" and sorted(p.name for p in pl.iterdir()) == keep and (pl / "submissions").exists(),
+   "a pool ID that is not one is refused before any folder is touched")
+kin = pl / "pool_keys.json"
+shutil.copy(keys, kin)
+r = pool.ingest(run1, pl, "P001", kin, basis=BASIS, approved_by="x", allow_incomplete=True)
+kin.unlink()
+ok(r["decision"] == "rejected" and "inside the pool folder" in r["reason"], "a key file inside the pool folder is refused")
+real = export.export
+export.export = lambda *a, **k: (_ for _ in ()).throw(ValueError("Could not convert string '784-1990-1234567-1 A. Person' to INT64"))
+r = ing(run1, "P001")
+export.export = real
+ok(r["decision"] == "rejected" and "784" not in r["reason"] and "Person" not in r["reason"] and "ValueError" in r["reason"]
+   and pool.read_register(pl)[-1]["reason_codes"] == "EXPORT", "an unexpected error is one rejected row; its text, which can quote raw data, is withheld")
 
 # same cedant and valuation, other content: Flag, then a signed replacement
 run1b = copy_run(d)
@@ -70,7 +91,8 @@ ok(r["decision"] == "rejected" and row["reason_codes"] == "EXPORT" and len(pool.
    "a refused export is one rejected row in the register")
 ok(not any(c["name"] in json.dumps(pool.read_register(pl)) for c in truth["cedants"].values()), "no cedant name anywhere in the register")
 ok([x["decision"] for x in pool.read_register(pl)] == ["rejected", "rejected", "accepted", "accepted", "rejected", "rejected",
-                                                       "accepted", "accepted", "rejected"], "every attempt has its register row, in order")
+                                                       "rejected", "rejected", "rejected", "accepted", "accepted", "rejected"],
+   "every attempt has its register row, in order")
 
 # snapshots
 s1 = pool.snapshot(pl, created=T)
@@ -85,10 +107,26 @@ con = pool.connect(pl, s1)
 n_all = con.execute("SELECT count(*) FROM sub_dim_life WHERE pool_id = 'P002'").fetchall()[0][0]
 n_cur = con.execute("SELECT count(*) FROM cur_dim_life WHERE pool_id = 'P002'").fetchall()[0][0]
 tm = con.execute("SELECT count(*), min(ingest_time) FROM submissions").fetchall()[0]
+row = con.execute("SELECT count(*), count(DISTINCT ingest_time), min(pool_id), max(market) FROM cur_fact_claims WHERE pool_id = 'P002'").fetchall()[0]
+cols = [c[0] for c in con.execute("DESCRIBE cur_dim_life").fetchall()]
 con.close()
+ok(row[0] > 0 and row[1] == 1 and row[2] == "P002" and row[3] == "UAE" and "valuation" not in cols and cols.count("pool_id") == 1,
+   "every row of the views carries its ingest time; tags come from the files, not from folder names")
 ok(n_all == 2 * n_cur and n_cur > 0, "views: every submission (sub_) and the current one per cedant (cur_)")
 ok(tm == (3, T), "the ingest time of each submission is in the pool views, not in its files")
 ok(pool.load_snapshot(pl)["snapshot_id"] == s1["snapshot_id"] and pool.verify_snapshot(pl, s1) == [], "the snapshot reloads and verifies")
+
+# a snapshot edited by hand, or listing a folder the register never accepted, does not load
+sp = pl / "snapshots" / f"{s1['snapshot_id']}.json"
+orig = sp.read_text(encoding="utf-8")
+for label, text in (("a snapshot changed after it was written does not load", orig.replace('"P002"', '"P009"', 1)),):
+    sp.write_text(text, encoding="utf-8")
+    try:
+        pool.load_snapshot(pl, s1["snapshot_id"])
+        ok(False, label)
+    except pool.PoolError:
+        ok(True, label)
+sp.write_text(orig, encoding="utf-8")
 
 # a file changed after ingest is seen
 f = pool.submission_path(pl, pool.live(pl)[0]) / "recon_premium.csv"

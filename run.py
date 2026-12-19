@@ -56,14 +56,6 @@ def _show(g):
         say(f"      {x.check_id:6s} {x.status + (' (signed)' if x.signed else ''):10s} {x.message}")
 
 
-def _g2(pool_dir, snap, out, signoffs):
-    runs = []
-    for pid in sorted(snap["current"]):
-        runs.append(gates.run_gate("G2", {"pool_dir": Path(pool_dir), "snapshot": snap, "base_dir": out, "pool_id": pid},
-                                   pid, signoffs=signoffs))
-    return runs
-
-
 def cmd_selftest(a):
     say(f"Merit AI {VERSION} self-test (Python {sys.version.split()[0]}); synthetic data only")
     say("1/7 Control files ...")
@@ -117,9 +109,8 @@ def cmd_selftest(a):
     snap = pool.snapshot(pl, created="2026-01-01T00:00:00Z")
     say(f"    {snap['snapshot_id']}: {len(snap['submissions'])} submissions, {len(snap['current'])} cedants")
     say("6/7 Base tables and gate G2 for each cedant ...")
-    man, out = base.build(pl, snap["snapshot_id"])
+    man, out, g2 = base.build_gated(pl, snap["snapshot_id"])
     say(f"    exposure {man['rows']['exposure']:,} member-months, claims {man['rows']['claims']:,} lines")
-    g2 = _g2(pl, snap, out, [])
     for r in g2:
         say(f"    {r.subject}: {r.outcome}  " + ", ".join(f"{x.check_id} {x.status}" for x in r.results
                                                            if x.status not in ("PASS", "INFO")))
@@ -198,10 +189,11 @@ def cmd_snapshot(a):
 
 
 def cmd_base(a):
-    man, out = base.build(a.pool, a.snapshot)
-    snap = pool.load_snapshot(a.pool, man["snapshot_id"])
-    runs = _g2(a.pool, snap, out, gates.load_signoffs(a.signoffs))
-    xl, _ = gates.write_report(runs, out, "G2")
+    man, out, runs = base.build_gated(a.pool, a.snapshot, gates.load_signoffs(a.signoffs))
+    xl = out / "G2.xlsx"
+    if man["left_out"]:
+        say(f"  left out of the base tables (stopped at G2): {', '.join(man['left_out'])}")
+    say(f"  rules in use that are only proposed: {len(man.get('proposed_rules_in_use', []))}; see base_manifest.json")
     for r in runs:
         say(f"  {r.subject}: {r.outcome}")
         _show(r)
