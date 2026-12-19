@@ -1,6 +1,6 @@
 # Handover — Merit AI
 
-Last updated: 2026-12-01 Dubai (text only: the current Merit release is v11.5.0, released 1 Dec 2026, ete-dashboard main 2093986; its contract is still IP4-14, so the pin holds and nothing was re-pinned or re-run. Before: 2026-11-30 Dubai (contract re-pinned to IP4-14 = Merit v10.9.0 onwards, Merit v11.3.1 at the time, ete-dashboard fc67bc6, owner's overnight approval of 29 Nov: "re-pin merit-ai from IP4-13 to IP4-14 with a regression run"; synthetic runs carry VisitPayerShare; 6 suites pass. Before: 2026-11-16 (packages aligned with Merit v10: Python 3.14, duckdb 2.0.0, no fetchone(); owner answered Q1, Q8 and Q13(b); thresholds TH-1.1. Before: 2026-11-15 (contract re-pinned to IP4-13 = Merit v8.0.9 onwards, current Merit v10.7.0, ete-dashboard 52da4ce, owner: "If MeritAI needs contract pinning do that"; synthetic runs carry the IP4-12 / IP4-13 columns; the exceptions files are checked per file. Before: 2026-10-31 (contract re-pinned to IP4-11 = Merit v7.8.2, ete-dashboard 0fa7e5b, owner's instruction; synthetic runs carry the IP4-10 scope columns. Before: 2026-10-26 (contract re-pinned to IP4-9 = Merit v7.5.0, ete-dashboard 3eaaa30, owner's instruction; before: 2026-10-25 P1 Foundations, re-pin to the Merit v7.3.2 source a350841, synthetic runs stamped).
+Last updated: 2026-12-20 Dubai (contract re-pinned to IP4-15 = Merit v11.6.0 onwards, current Merit v12.8.0, ete-dashboard 134e4d4, owner 20 Dec 01:29 Dubai: "Downstream contract re-pin sweep"; synthetic runs carry the six claims fields kept as reported, blank; thresholds TH-1.3; 6 suites pass. Before: 2026-12-01 Dubai (text only: the current Merit release is v11.5.0, released 1 Dec 2026, ete-dashboard main 2093986; its contract is still IP4-14, so the pin holds and nothing was re-pinned or re-run. Before: 2026-11-30 Dubai (contract re-pinned to IP4-14 = Merit v10.9.0 onwards, Merit v11.3.1 at the time, ete-dashboard fc67bc6, owner's overnight approval of 29 Nov: "re-pin merit-ai from IP4-13 to IP4-14 with a regression run"; synthetic runs carry VisitPayerShare; 6 suites pass. Before: 2026-11-16 (packages aligned with Merit v10: Python 3.14, duckdb 2.0.0, no fetchone(); owner answered Q1, Q8 and Q13(b); thresholds TH-1.1. Before: 2026-11-15 (contract re-pinned to IP4-13 = Merit v8.0.9 onwards, current Merit v10.7.0, ete-dashboard 52da4ce, owner: "If MeritAI needs contract pinning do that"; synthetic runs carry the IP4-12 / IP4-13 columns; the exceptions files are checked per file. Before: 2026-10-31 (contract re-pinned to IP4-11 = Merit v7.8.2, ete-dashboard 0fa7e5b, owner's instruction; synthetic runs carry the IP4-10 scope columns. Before: 2026-10-26 (contract re-pinned to IP4-9 = Merit v7.5.0, ete-dashboard 3eaaa30, owner's instruction; before: 2026-10-25 P1 Foundations, re-pin to the Merit v7.3.2 source a350841, synthetic runs stamped).
 
 Read this, then CLAUDE.md, then the SPEC.md sections the task names.
 
@@ -45,7 +45,7 @@ Built:
   thresholds.json TH-1.1 (D-2..D-10 values; 2026-11-16: Q1 and Q8 decided), crosswalk.json CW-1.1 (D-1 tier map exactly as the owner's table,
   roll-up, regulators; benefit-group map proposed), disclosure.json DS-1.1 (D-4; four measure placements proposed).
 - `contract/`: Merit contract pinned STRUCTURE-ONLY (descriptions dropped: they name real cedants) by
-  `tools/pin_contract.py`. **Re-pinned 2026-11-30 (Dubai) to IP4-14** from ete-dashboard fc67bc6 (Merit v11.3.1; contract unchanged since v10.9.0; source sha256 c6235acd...; pinned 88ba1924...). See "Merit IP4-14" below. Before: **re-pinned 2026-11-15 to IP4-13** from ete-dashboard 52da4ce (Merit v10.7.0; source sha256 50ac4cff...; pinned 3c570f28...). See "Merit IP4-13" below. Before: **re-pinned 2026-10-31 to IP4-11** (owner: "Pin latest IP4 to Merit AI and Pricing Workbench") from ete-dashboard 0fa7e5b (Merit v7.8.2; source sha256 ee20699e...; pinned ea876ad4...). See "Merit IP4-11" below. Before: **re-pinned 2026-10-26 to IP4-9** (owner 14:54: "Re-Pin Pricing Workbench and Merit
+  `tools/pin_contract.py`. **Re-pinned 2026-12-20 (Dubai) to IP4-15** from ete-dashboard 134e4d4 (Merit v12.8.0; contract unchanged since v11.6.0; source sha256 9c35ac7c...; pinned 2026e43a...). See "Merit IP4-15" below. Before: **re-pinned 2026-11-30 (Dubai) to IP4-14** from ete-dashboard fc67bc6 (Merit v11.3.1; contract unchanged since v10.9.0; source sha256 c6235acd...; pinned 88ba1924...). See "Merit IP4-14" below. Before: **re-pinned 2026-11-15 to IP4-13** from ete-dashboard 52da4ce (Merit v10.7.0; source sha256 50ac4cff...; pinned 3c570f28...). See "Merit IP4-13" below. Before: **re-pinned 2026-10-31 to IP4-11** (owner: "Pin latest IP4 to Merit AI and Pricing Workbench") from ete-dashboard 0fa7e5b (Merit v7.8.2; source sha256 ee20699e...; pinned ea876ad4...). See "Merit IP4-11" below. Before: **re-pinned 2026-10-26 to IP4-9** (owner 14:54: "Re-Pin Pricing Workbench and Merit
   AI") from ete-dashboard 3eaaa30 (Merit v7.5.0; source sha256 6ba0c198...; pinned 7ba05426...). Tables, columns,
   types and keys are unchanged: only the version moves. See "Merit IP4-9" below. Before: IP4-8, re-pinned 2026-10-25 from ete-dashboard a350841 (Merit v7.3.2, manifest key contract_version
   documented; pinned copy unchanged, 1c71f611...). Synthetic runs now carry contract_version as v7.3.2 runs do
@@ -77,6 +77,34 @@ two share carries Merit's version. The three fetchone() calls became `contract.o
 open after fetchone(); Merit's rule). No `~`, single-arrow lambda or explicit transaction in the SQL. Tests: 6 suites
 pass on Python 3.14.6 with duckdb 2.0.0 in the cloud. Owner: re-install requirements.txt on the laptop before the
 self-test (duckdb moved).
+
+Merit IP4-15 (Merit v11.6.0 onwards; current Merit v12.8.0, pinned from ete-dashboard 134e4d4; ete-dashboard
+side_tools/merit TPA_RULES 169.11, docs/CLAIMS_FIELDS_PLAN.md). The step since IP4-14 is additive: no table or column is
+removed or renamed (structure diff of the two pinned copies: six columns on fact_claims and fact_claims_excluded,
+nothing else).
+- **IP4-15 (Merit v11.6.0), six claims fields kept as reported:** fact_claims and fact_claims_excluded end with
+  Claim_Report_Status, Treatment Country, Activity Type, COpt_1, COpt_2, COpt_3 (text; trimmed; no value map; blank
+  where the source maps none). Merit uses none of them in a key, a count, the life match or a measure.
+- **G1.1 (thresholds TH-1.3):** the owner's Q14 decision is carried under the new pin: a run stamped IP4-13 is still
+  Info when it lacks only VisitPayerShare and the six. A run stamped IP4-14 (Merit v10.9.0 to v11.5.0) is Info when it
+  lacks only the six: a DEFAULT IN USE, not a decision (Q15). IP4-12 and earlier are still refused (Stop). The G1.1
+  message now reads the basis of each accepted version from thresholds.json (`accepted_earlier.<version>.basis`).
+- **G1.4:** the six are raw source text, so they can hold identifiers; G1.4 scans them like every column (two
+  fail-on-purpose cases added). SPEC Stream 1 step 3 drops free-text fields, so none of the six is a pool column.
+- **Synthetic runs:** stamped IP4-15; the six blank (what Merit writes when the source maps none).
+- **Gate cases:** + "stamped IP4-14, none of the six" (Info), "stamped IP4-14 with the six present" (Info), "stamped
+  IP4-14 and lacking the visit payer share" (Stop), "fact_claims lacks one of the six" and "lacks the report status"
+  (Stop); the IP4-13 cases now also drop the six. G1.4: identifier in COpt_1, phone number in Treatment Country (Stop).
+- **Regression (2026-12-20 Dubai, cloud, Python 3.14.6, the pinned requirements.txt):** 6 of 6 suites pass before and
+  after. A synthetic pack generated before and after the re-pin (scale 0.02, default seed): 48 of 66 files byte-identical;
+  the 18 that differ are the 6 fact_claims.csv (six blank columns appended, every other column equal) and the 12 run
+  manifests (stamp IP4-14 -> IP4-15). Not run on the laptop.
+- **Meanings that moved in Merit since the IP4-14 pin, with no contract step** (read before P2 uses the columns):
+  ClaimID is the TPA claim number where intake mapped one ("Claim no|TPA|member key|number", shared by the lines of one
+  claim; ClaimKey stays the unique line key; TPA_RULES 139.2), so a per-claim count groups on ClaimID and a line key is
+  ClaimKey; DevLag ages to the last complete month of the claims extract (v11.6.0, TPA_RULES 168.11); the rate blend
+  is gone (v12.0.0).
+- The ete-dashboard handover held this re-pin "on hold with the owner"; the owner's instruction of 20 Dec releases it.
 
 Merit IP4-14 (Merit v10.9.0 onwards; current Merit v11.5.0, pinned from v11.3.1 with the contract unchanged since; ete-dashboard side_tools/merit TPA_RULES 137.1). The step
 since IP4-13 is additive: no table or column is removed or renamed.
@@ -174,6 +202,7 @@ Open questions for the owner (defaults in use):
 | Q12 | Merit IP4-11 (2026-10-31): (a) a run stamped IP4-9 or IP4-10: re-run on Merit v7.7.0+ before pooling, or accept with a signed Flag? (b) should the pool see business a cedant's scope register EXCLUDEs (the *_excluded twins), or the CAP excess (PayerShareExcess), or only the main tables as written? | (a) G1.1 refuses them (Stop). (b) Main tables only |
 | Q13 | Merit IP4-13 (2026-11-15): (a) a run stamped IP4-11 or IP4-12: re-run on Merit v8.0.9+ before pooling, or accept with a signed Flag? (b) Opt_1..Opt_5 (raw cedant text): keep them out of the pool (proposed: not on the P2 allowed-column list), or allow named ones? (c) should the pool use the reinsured shares (ReinsuredPct, CededPct) at all, or stay on the 100% basis? | (a) G1.1 refuses them (Stop). (b) **DECIDED 2026-11-16: kept out of the pool** (not on the P2 allowed-column list; the export drops them). (c) Not used; open |
 | Q14 | Merit IP4-14 (2026-11-30): a run stamped IP4-13 (Merit v8.0.9 to v10.8.x): re-run on Merit v10.9.0+ before pooling, or accept? | **DECIDED 2026-11-30 (owner): do not refuse.** G1.1 Info when only VisitPayerShare is missing (TH-1.2) |
+| Q15 | Merit IP4-15 (2026-12-20): a run stamped IP4-14 (Merit v10.9.0 to v11.5.0): accept as IP4-13 is accepted (Q14), or re-run on Merit v11.6.0+ before pooling? | Accepted as Info when only the six claims fields are missing (TH-1.3; default in use, by extension of Q14) |
 | Q11 | Merit v7.5.0 (IP4-9): (a) a Merit v7.4.0 run (IP4-8): re-run on v7.5.0 before pooling, or accept with a signed Flag? (b) BF lag-0 ultimates in monitoring: label them as assumption-based (Method "BF:"), or leave them with the other immature months? | (a) G1.1 refuses IP4-8 (Stop). (b) Treated as immature months, no label |
 
 ## Next step

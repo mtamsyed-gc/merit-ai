@@ -544,6 +544,10 @@ def generate(out_dir, plant=None, seed=None, scale=0.1, stamp_contract=True, pro
         # Contract IP4-14 (Merit v10.9.0, TPA_RULES 137.1): the payer share of the line's visit. Each synthetic line
         # is its own visit (CountFlag 1 per line, LargeFlag on the line's share), so the visit share is the line's.
         fc["VisitPayerShare"] = fc["PayerShare"]
+        # Contract IP4-15 (Merit v11.6.0, TPA_RULES 169.11): six claims fields kept as the source reports them
+        # (text, no value map). A synthetic run maps none of them, so they are blank, as Merit writes them then.
+        for six in ("Claim_Report_Status", "Treatment Country", "Activity Type", "COpt_1", "COpt_2", "COpt_3"):
+            fc[six] = ""
         # Contract IP4-12 optional fields and IP4-13 reinsured shares. A synthetic run maps no optional field (blank)
         # and has no RI policy or treaty tabs: Merit then writes 100% reinsured for the payer and no treaty share.
         for i in range(1, 6):
