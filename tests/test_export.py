@@ -1,0 +1,180 @@
+"""Submission export (SPEC Stream 1 steps 2-4): what leaves a Merit run, and that nothing else does."""
+import datetime as dt
+import json
+
+import duckdb
+import pandas as pd
+from helpers import BASIS, ROOT, copy_run, done, edit_csv, ok, pack, staged, test_keys, tmpdir
+
+from meritai import control, export
+
+d, truth = pack()
+keys = test_keys(truth)
+run = d / "C01" / "04_Outputs"
+ctx = staged(run, keys)
+sub = ctx["submission_dir"]
+S = ctx["submission"]
+con = duckdb.connect()
+
+
+def pq(t, where=""):
+    return con.execute(f"SELECT * FROM read_parquet('{sub}/{t}.parquet') {where}").fetchdf()
+
+
+src = {t: pd.read_csv(run / "csv" / f"{t}.csv", dtype=str, keep_default_na=False) for t in export.MAIN}
+out = {t: pq(t) for t in export.MAIN}
+
+# ---- shape: exactly the allow-list, every row
+for t in export.MAIN:
+    ok(list(out[t].columns) == export.output_columns(t), f"{t}: columns are exactly the allow-list of pool.json")
+    ok(len(out[t]) == len(src[t]), f"{t}: every row of the run is in the submission ({len(src[t])})")
+ok(S["submission_id"].startswith("P001-20260630-") and len(S["submission_hash"]) == 64, "submission ID = pool ID, valuation, source hash")
+
+# ---- determinism
+ctx2 = staged(run, keys)
+ok(ctx2["submission"]["files"] == S["files"] and ctx2["submission"]["submission_hash"] == S["submission_hash"],
+   "the same run, pool ID and key file give byte-identical submission files")
+
+# ---- nothing identifying leaves the run
+blob = "\n".join(p.read_text(encoding="utf-8") for p in sub.glob("*.csv"))
+for t in export.MAIN:
+    blob += "\n" + out[t].astype(str).to_csv(index=False)
+gone = {"cedant name": [truth["cedants"]["C01"]["name"]], "member keys": src["dim_life"]["MemKey"].unique()[:200],
+        "policy keys": src["dim_life"]["PolKey"].unique()[:200], "master contract IDs": src["dim_life"]["Master Contract ID"].unique()[:200],
+        "contract names": src["dim_life"]["Contract Name"].unique()[:200], "claim keys": src["fact_claims"]["ClaimKey"].unique()[:200],
+        "provider names": src["fact_claims"]["Provider Name"].unique(), "reinsurer name": ["SYNTH-RE"],
+        "exception messages": ["no treaty shares supplied"]}
+for label, vals in gone.items():
+    ok(not any(str(v) in blob for v in vals if str(v)), f"no {label} in any submission file")
+dob = set(src["dim_life"]["Member DOB"])
+dates = {c for t in export.MAIN for c in out[t].columns if str(out[t][c].dtype).startswith("datetime")}
+ok(not any(x in blob for x in list(dob)[:300] if x[8:] != "01"), "no date of birth in any submission file")
+tagged = {"valuation_date", "premium_extract_date", "claims_extract_date"}
+ok(all((out[t][c].dropna().dt.day == 1).all() for t in export.MAIN for c in out[t].columns
+       if c in dates and c not in tagged), "every date is cut to the first of its month")
+
+# ---- tokens
+dl, fc, fm = out["dim_life"], out["fact_claims"], out["fact_member_month"]
+ok(dl["life_token"].nunique() == src["dim_life"]["LifeKey"].nunique() and dl["life_token"].str.fullmatch("[0-9a-f]{64}").all(),
+   "life token: one 64-hex token per life key")
+m = dl[["LifeID", "life_token", "member_token"]].merge(fc[["LifeID", "life_token", "member_token"]], on="LifeID")
+ok(len(m) and (m["life_token_x"] == m["life_token_y"]).all() and (m["member_token_x"] == m["member_token_y"]).all(),
+   "the same life and member carry the same token in dim_life and fact_claims")
+ok((fm.merge(dl[["LifeID", "life_token"]], on="LifeID")["life_token_x"] == fm.merge(dl[["LifeID", "life_token"]], on="LifeID")["life_token_y"]).all(),
+   "member months carry their life's token")
+ok(set(dl["member_token"]).isdisjoint(dl["policy_token"]) and set(dl["policy_token"]).isdisjoint(dl["policyholder_token"]),
+   "token kinds never collide (member / policy / policyholder)")
+other = json.loads(keys.read_text(encoding="utf-8"))
+other["cedants"]["P001"]["secret"] = "77" * 32
+k2 = tmpdir("meritai_keys_") / "k.json"
+k2.write_text(json.dumps(other), encoding="utf-8")
+o2 = staged(run, k2)["submission_dir"]
+t2 = con.execute(f"SELECT member_token FROM read_parquet('{o2}/dim_life.parquet')").fetchdf()["member_token"]
+ok(set(t2).isdisjoint(dl["member_token"]), "another secret gives other tokens (cedants cannot be matched)")
+p3 = con.execute(f"SELECT DISTINCT provider_id FROM read_parquet('{o2}/fact_claims.parquet')").fetchdf()["provider_id"]
+ok(set(p3) == set(fc["provider_id"]), "provider IDs do not depend on the cedant's secret (one provider, one ID in the pool)")
+ok(fc["provider_id"].nunique() == src["fact_claims"]["Provider Name"].nunique(), "one provider ID per provider name")
+ok(dl["plan_token"].isna().all(), "a blank plan stays blank")
+
+# ---- age at each exposure month, from the date of birth
+mm = pd.read_csv(run / "csv" / "fact_member_month.csv", dtype=str, keep_default_na=False)
+birth = dict(zip(src["dim_life"]["LifeID"], src["dim_life"]["Member DOB"]))
+
+
+def age(dob, month):
+    b, x = dt.date.fromisoformat(dob), dt.date.fromisoformat(month)
+    return x.year - b.year - ((x.month, x.day) < (b.month, b.day))
+
+
+want = [age(birth[i], ms) for i, ms in zip(mm["LifeID"], mm["MonthStart"])]
+ok(list(fm["AgeAtMonth"]) == want, "AgeAtMonth = completed years at the first day of the exposure month")
+
+# ---- regulator tag, recon, exceptions, manifest
+reg = control.load("crosswalk")["regulator"]["from_region_group"]
+ok(list(dl["regulator"]) == [reg[g] for g in src["dim_life"]["Region Group"]], "regulator tagged from the crosswalk")
+life_reg = dict(zip(src["dim_life"]["LifeID"], [reg[g] for g in src["dim_life"]["Region Group"]]))
+ok(list(fm["regulator"]) == [life_reg[i] for i in mm["LifeID"]] and list(fc["regulator"]) == [life_reg[i] for i in src["fact_claims"]["LifeID"]],
+   "member months and claim lines carry the regulator of their life")
+loose = copy_run(d)
+edit_csv(loose, "fact_claims", lambda x: x.assign(LifeID=x["LifeID"].where(x.index != 0, ""), LifeKey=x["LifeKey"].where(x.index != 0, "")))
+lo = con.execute(f"SELECT regulator, life_token, claim_line_token FROM read_parquet('{staged(loose, keys)['submission_dir']}/fact_claims.parquet') LIMIT 1").fetchall()[0]
+ok(lo[0] == "Not Available" and lo[1] is None and lo[2] is not None, "a claim line linked to no life: regulator Not Available, no life token, still in the submission")
+rc = pd.read_csv(sub / "recon_claims.csv")
+ok(list(rc.columns) == export.RECON_COLS and len(rc) == 20 * src["dim_life"]["TPA"].nunique(), "claims recon unpivoted to TPA, Measure, Value")
+ex = pd.read_csv(sub / export.EXC_SUMMARY, keep_default_na=False)
+ok(list(ex.columns) == export.EXC_COLS and ex["Rows"].sum() == 1 and ex["Code"].tolist() == ["W-RI-TREATY"],
+   "exceptions: counts by code, severity and TPA only")
+man = export.read_manifest(sub)
+ok(all(man[f"basis_{k}"] == v for k, v in BASIS.items()), "the declared basis is in the submission manifest")
+ok(man["contract_version"] == "IP4-15" and man["premium_workflow_version"] == "SYNTH" and man["market"] == "UAE",
+   "tags: contract version, workflow versions (proposed reading of 'Merit version'), market")
+ok("data_tier" not in man and "ingest_time" not in man, "no data tier (not defined) and no clock time in the files")
+
+# ---- runs of accepted earlier contract versions
+r13 = copy_run(d)
+for f in ("run_manifest_premium", "run_manifest_claims"):
+    edit_csv(r13, f, lambda x: x.assign(Value=x["Value"].where(x["Key"] != "contract_version", "IP4-13")))
+edit_csv(r13, "fact_claims", lambda x: x.drop(columns=["VisitPayerShare", "Claim_Report_Status", "Treatment Country",
+                                                       "Activity Type", "COpt_1", "COpt_2", "COpt_3"]))
+c13 = staged(r13, keys)
+v = con.execute(f"SELECT count(*), count(VisitPayerShare) FROM read_parquet('{c13['submission_dir']}/fact_claims.parquet')").fetchall()[0]
+ok(v[0] == len(src["fact_claims"]) and v[1] == 0, "an IP4-13 run exports; the visit payer share is left empty")
+r12 = copy_run(d)
+edit_csv(r12, "dim_life", lambda x: x.drop(columns=["ReinsuredPct"]))
+try:
+    staged(r12, keys)
+    ok(False, "a run that does not match the contract is not exported")
+except export.ExportError as e:
+    ok("G1.1" in str(e), "a run that does not match the contract is not exported")
+
+# ---- wrong cedant, key file rules
+try:
+    staged(run, keys, pool_id="P002")
+    ok(False, "a run exported under another cedant's pool ID is refused")
+except export.ExportError as e:
+    ok(not any(c["name"] in str(e) for c in truth["cedants"].values()), "a run under another cedant's pool ID is refused, no name in the message")
+kf = tmpdir("meritai_keys_") / "new.json"
+export.init_keys(kf)
+ok(export.add_cedant(kf, "Some Cedant (synthetic)") == "P001" and export.add_cedant(kf, "Another One (synthetic)") == "P002",
+   "pool IDs are handed out in order")
+for label, fn in (("a key file is never overwritten", lambda: export.init_keys(kf)),
+                  ("a cedant is registered once (case and spaces ignored)", lambda: export.add_cedant(kf, " some  cedant (SYNTHETIC) "))):
+    try:
+        fn()
+        ok(False, label)
+    except export.ExportError:
+        ok(True, label)
+ok(len({c["secret"] for c in json.loads(kf.read_text(encoding="utf-8"))["cedants"].values()}) == 2, "each cedant has its own secret")
+
+# ---- Merit's own synthetic sample, when an ete-dashboard clone sits next to this repository
+sample = ROOT.parent / "ete-dashboard" / "side_tools" / "merit" / "out" / "oracle_raw" / "csv"
+if not sample.exists():
+    print("  SKIP Merit's own sample (no ete-dashboard clone next to this repository)")
+else:
+    s_dim = pd.read_csv(sample / "dim_life.csv", dtype=str, keep_default_na=False, encoding="utf-8-sig")
+    s_fc = pd.read_csv(sample / "fact_claims.csv", dtype=str, keep_default_na=False, encoding="utf-8-sig")
+    kk = tmpdir("meritai_keys_") / "k.json"
+    export.init_keys(kk, provider_secret="cd" * 32)
+    pid = export.add_cedant(kk, s_dim["MasterCedantName"].iloc[0], secret="ef" * 32)
+    try:
+        cs = staged(sample, kk, pool_id=pid)
+    except export.ExportError as e:
+        cs = None
+        ok(False, f"Merit's own sample exports (refused: {e})")
+    if cs:
+        sd = cs["submission_dir"]
+        text = "\n".join(p.read_text(encoding="utf-8") for p in sd.glob("*.csv"))
+        for t in export.MAIN:
+            text += "\n" + con.execute(f"SELECT * FROM read_parquet('{sd}/{t}.parquet')").fetchdf().astype(str).to_csv(index=False)
+        names = set()
+        for c in ("Payer Name", "Risk Carrier", "MasterCedantName", "RI Name", "Contract Name", "MemKey", "PolKey", "Master Contract ID"):
+            names |= set(s_dim[c])
+        names |= set(s_fc["Provider Name"]) | set(s_fc["RI Name"]) | set(s_fc["ClaimKey"])
+        names = {n for n in names if len(n) >= 4 and n not in set(s_dim["TPA"])}
+        ok(not [n for n in names if n in text], f"Merit's own sample: none of its {len(names)} company, member, policy or provider values in the submission")
+        from meritai import gates
+        gates.built()
+        r4, r5 = gates.REGISTRY["G1.4"](cs), gates.REGISTRY["G1.5"](cs)
+        ok(r4.status == "PASS" and r5.status == "PASS", f"Merit's own sample: G1.4 {r4.status}, G1.5 {r5.status} on its submission")
+con.close()
+done("test_export")

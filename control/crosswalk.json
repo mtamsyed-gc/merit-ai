@@ -1,6 +1,6 @@
 {
  "_note": "Pool vocabulary (D-1). Translates each submission's Merit standard values into one pool list per factor. Network tiers are a monitoring dimension placed by rate-table column position, not a burning-cost ranking. Values not found map to 'Unmapped' and are counted by G2.3; nothing is guessed. Entries marked status 'proposed' need the owner's confirmation before Stream 2 uses them on real data.",
- "version": "CW-1.1",
+ "version": "CW-1.2",
  "network": {
   "_decision": "D-1, tier map v1 2026-10-25; roll-up accepted 2026-10-25 16:35",
   "tiers": [
@@ -126,7 +126,11 @@
   "pharmacy_rule": {
    "status": "proposed",
    "rule": "FOB Out-Patient on a line whose Provider Type is Pharmacy -> Pharmacy; a TPA with no Pharmacy provider type in the submission -> its Out-Patient lines are OP_INCL_PHARMACY",
-   "why": "Merit's FOB list has no Pharmacy class; pharmacy is visible only through Provider Type"
+   "why": "Merit's FOB list has no Pharmacy class; pharmacy is visible only through Provider Type",
+   "fob": "OUT-PATIENT",
+   "provider_type": "PHARMACY",
+   "to": "Pharmacy",
+   "if_tpa_has_no_pharmacy": "OP_INCL_PHARMACY"
   },
   "unmapped_fob": {
    "status": "open",
@@ -145,7 +149,14 @@
  "segments": {
   "mandatory_basic": {
    "status": "proposed",
-   "rule": "Network or plan marked EBP / Basic (e.g. AAFIYA APN (Enhanced EBP)); never blended with enhanced plans"
+   "rule": "Network or plan marked EBP / Basic (e.g. AAFIYA APN (Enhanced EBP)); never blended with enhanced plans",
+   "networks": [
+    [
+     "AAFIYA",
+     "APN (ENHANCED EBP)"
+    ]
+   ],
+   "_networks_note": "CW-1.2: the one network SPEC's D-1 notes name as mandatory basic (AAFIYA APN (Enhanced EBP)); [TPA, network] pairs, trimmed upper case. Proposed (HANDOVER Q5)."
   },
   "excluded": {
    "_decision": "D-1: government-funded schemes (Thiqa-type) excluded",

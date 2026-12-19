@@ -1,17 +1,27 @@
-"""Gate G1 (Ingest) checks built in P1: G1.1 contract, G1.4 identifiers. The rest of G1 is built in P2.
+"""Gate G1 (Ingest). Built in P1: G1.1 contract, G1.4 identifiers. Built in P2: G1.2 Merit's own checks, G1.5
+anonymisation keeps rows and amounts, G1.6 not already in the pool, G1.7 same cedant and valuation, G1.8 maturity.
+G1.3 (match rate) is not built: D-2's rate is not defined on the columns Merit writes (control/pool.json g1_3;
+HANDOVER R2); its banding is in match_band() below, tested, ready for the owner's formula.
 
 ctx keys:
-  run_dir          a Merit run folder (04_Outputs) or an anonymised submission folder
-  allowed_columns  optional {table: [columns]} for G1.4 (the submission export's allow-list, P2)
+  run_dir          the Merit run folder (04_Outputs)
+  submission_dir   the anonymised submission written by meritai.export (P2 checks; G1.4 scans it when present)
+  pool_dir         the pool folder (G1.6, G1.7)
+  submission       the export's summary (submission_id, submission_hash, pool_id, valuation_date)
+  allowed_columns  {table: [columns]} for G1.4 (the export's allow-list)
 
-No result ever carries a data value or an unknown column name: only table names, contract column names,
-positions and counts.
+No result ever carries a data value or an unknown column name: only table names, contract and pool column names,
+measure and code names of Merit, positions and counts.
 """
+import csv
+import re
+from pathlib import Path
+
 import duckdb
 
 from .. import contract as K
 from .. import control
-from ..gates import Result, check, fail_level
+from ..gates import REGISTRY, Result, check, fail_level
 
 
 @check("G1.1")
@@ -77,13 +87,13 @@ def g1_4(ctx):
     hits, extra_cols, unread = [], [], []
     allowed = ctx.get("allowed_columns")
     try:
-        for t, path in _tables(ctx["run_dir"]):
+        for t, path in _tables(ctx.get("submission_dir") or ctx["run_dir"]):
             try:
                 have = K.materialise(con, path)
             except K.ReadError as e:
                 unread.append({"table": t, "kind": "unreadable", "reason": str(e)})
                 continue
-            known = _known_columns(contract, t)
+            known = _known_columns(contract, t) | set((allowed or {}).get(t, []))
             label = lambda i, c: c if c in known else f"(column {i})"  # noqa: E731
             if allowed is not None:
                 ok = set(allowed.get(t, []))
@@ -122,3 +132,185 @@ def g1_4(ctx):
              else "names are not pattern-detectable and are covered by the allowed-column list from P2")
     return Result("G1.4", "PASS", f"no ID, e-mail or phone patterns in any header or value; {scope}", value=0,
                   threshold=th["max_hits"])
+
+
+# ------------------------------------------------------------------------------------------------------ P2 checks
+def _missing(cid, ctx, *keys):
+    lack = [k for k in keys if ctx.get(k) is None]
+    if lack:
+        return Result(cid, "STOP", "this check runs on the anonymised submission of a run (ingest or check); "
+                                   f"not given: {', '.join(lack)}")
+    return None
+
+
+def _long_csv(path):
+    """Rows of a submission's TPA, Measure, Value file as {(tpa, measure): value}."""
+    out = {}
+    with open(path, newline="", encoding="utf-8") as f:
+        r = csv.DictReader(f)
+        for row in r:
+            out[(row["TPA"], row["Measure"])] = float(row["Value"])
+    return out
+
+
+@check("G1.2")
+def g1_2(ctx):
+    bad = _missing("G1.2", ctx, "submission_dir")
+    if bad:
+        return bad
+    from .. import export
+    cfg = control.load("pool")["g1_2"]
+    th = control.threshold("G1.2")
+    sub = Path(ctx["submission_dir"])
+    man = export.read_manifest(sub)
+    problems, details, notes = [], [], []
+    if man.get("recon_values_not_numeric", "0") != "0":
+        problems.append("a recon value is not a number")
+    prem = sub / "recon_premium.csv"
+    fan = {k: v for k, v in (_long_csv(prem) if prem.exists() else {}).items() if k[1].startswith(cfg["fan_diff_prefix"])}
+    if not fan:
+        problems.append("the premium recon carries no FanDiff measure, so the member-month fan-out cannot be checked")
+    over = sorted(k for k, v in fan.items() if not abs(v) < th["fan_diff_abs_max"])
+    if over:
+        problems.append(f"{len(over)} FanDiff measure(s) at or above {th['fan_diff_abs_max']}")
+        details += [{"tpa": t, "measure": m, "kind": "fan-out"} for t, m in over]
+    cl = sub / "recon_claims.csv"
+    rc = _long_csv(cl) if cl.exists() else {}
+    tie = cfg["claims_tie"]
+    tpas = sorted({t for t, _ in rc})
+    if not tpas:
+        problems.append("no claims recon, so the claims tie cannot be checked")
+    for t in tpas:
+        need = [tie["total"], *tie["parts"]]
+        if any((t, m) not in rc for m in need):
+            problems.append("the claims recon lacks a measure of the tie (payer share in, paid in, OS in)")
+            details.append({"tpa": t, "kind": "claims tie measure missing"})
+        elif abs(rc[(t, tie["total"])] - sum(rc[(t, m)] for m in tie["parts"])) > cfg["claims_tie_abs_max"]["value"]:
+            problems.append("payer share in differs from paid in plus OS in")
+            details.append({"tpa": t, "kind": "claims tie"})
+    ign = cfg["stop_codes_ignored"]
+    governed = ign["applies_when_built"] in REGISTRY          # R1: only when G1.3 governs the match rate
+    ignored = set(ign["codes"]) if governed else set()
+    stops, left = {}, {}
+    with open(sub / export.EXC_SUMMARY, newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            if row["Severity"] == "Stop":
+                tgt = left if row["Code"] in ignored else stops
+                tgt[row["Code"]] = tgt.get(row["Code"], 0) + int(row["Rows"])
+    if stops:
+        held = sorted(set(stops) & set(ign["codes"]))
+        problems.append(f"Merit raised Stop finding(s): {', '.join(sorted(stops))}"
+                        + (f" ({', '.join(held)} stays a Stop until {ign['applies_when_built']} is built; proposed, "
+                           f"HANDOVER R1)" if held else ""))
+        details += [{"code": c, "rows": n, "kind": "Stop exception"} for c, n in sorted(stops.items())]
+    if left:
+        notes.append(f"{', '.join(sorted(left))} left to G1.3 (proposed, HANDOVER R1)")
+    if problems:
+        uniq = list(dict.fromkeys(problems))
+        return Result("G1.2", fail_level("G1.2"), "; ".join(uniq), value=len(details) or len(uniq), threshold=0,
+                      details=details)
+    msg = (f"premium fan-out within {th['fan_diff_abs_max']} on {len(fan)} measure(s); claims recon ties for "
+           f"{len(tpas)} TPA(s); no Stop finding")
+    return Result("G1.2", "PASS", msg + ("; " + "; ".join(notes) if notes else ""), value=0, threshold=0)
+
+
+def match_band(count_rate, amount_rate, th=None):
+    """D-2 banding of a submission's match rate: 'full' / 'restricted' / 'reject'. Count and amount must both pass a
+    band. G1.3 is not registered until the owner states the rate on Merit's recon columns (pool.json g1_3)."""
+    th = th or control.threshold("G1.3")
+    low = min(count_rate, amount_rate)
+    if low >= th["full_min"]:
+        return "full"
+    return "restricted" if low >= th["restricted_min"] else "reject"
+
+
+def _dec_sum(col):
+    return f"sum(CAST(CAST(NULLIF(trim(CAST({col} AS VARCHAR)), '') AS DOUBLE) AS DECIMAL(38,10)))"
+
+
+@check("G1.5")
+def g1_5(ctx):
+    bad = _missing("G1.5", ctx, "submission_dir")
+    if bad:
+        return bad
+    from .. import export
+    tabs = control.load("pool")["tables"]
+    sub = Path(ctx["submission_dir"])
+    con = duckdb.connect()
+    diffs, checked = [], 0
+    try:
+        for t, spec in tabs.items():
+            src = K.find_table(ctx["run_dir"], t)
+            out = sub / f"{t}.parquet"
+            if src is None or not out.exists():
+                diffs.append({"table": t, "what": "table missing on one side"})
+                continue
+            have = K.materialise(con, src, name="a")
+            con.execute("CREATE OR REPLACE TEMP TABLE b AS SELECT * FROM read_parquet(?)", [str(out)])
+            source_of = {c[0]: c[2] for c in spec["columns"]}
+            ms = [m for m in spec["measures"] if source_of[m] in have]
+            qa = ", ".join(["count(*)"] + [_dec_sum('"%s"' % source_of[m].replace('"', '""')) for m in ms])
+            qb = ", ".join(["count(*)"] + [_dec_sum('"%s"' % m.replace('"', '""')) for m in ms])
+            ra = K.one_row(con.execute(f"SELECT {qa} FROM a"))
+            rb = K.one_row(con.execute(f"SELECT {qb} FROM b"))
+            checked += len(ra)
+            for name, x, y in zip(["rows"] + ms, ra, rb):
+                if x != y:
+                    diffs.append({"table": t, "what": name})
+    finally:
+        con.close()
+    if diffs:
+        return Result("G1.5", fail_level("G1.5"), f"{len(diffs)} total(s) differ between the Merit run and its "
+                                                  f"anonymised submission", value=len(diffs), threshold=0, details=diffs)
+    return Result("G1.5", "PASS", f"rows and {checked - len(tabs)} amount totals of {len(tabs)} tables are the same "
+                                  f"before and after anonymisation (to 10 decimals)", value=0, threshold=0)
+
+
+@check("G1.6")
+def g1_6(ctx):
+    bad = _missing("G1.6", ctx, "submission", "pool_dir")
+    if bad:
+        return bad
+    from .. import pool
+    h = ctx["submission"]["submission_hash"]
+    hits = [r["folder"] for r in pool.accepted(ctx["pool_dir"]) if r["submission_hash"] == h]
+    if hits:
+        return Result("G1.6", fail_level("G1.6"), "this submission is already in the pool (same file hashes)",
+                      value=len(hits), threshold=0, details=[{"folder": x} for x in hits])
+    return Result("G1.6", "PASS", "not in the pool yet", value=0, threshold=0)
+
+
+@check("G1.7")
+def g1_7(ctx):
+    bad = _missing("G1.7", ctx, "submission", "pool_dir")
+    if bad:
+        return bad
+    from .. import pool
+    s = ctx["submission"]
+    hits = [r["folder"] for r in pool.live(ctx["pool_dir"])
+            if r["pool_id"] == s["pool_id"] and r["valuation_date"] == s["valuation_date"]]
+    if hits:
+        return Result("G1.7", fail_level("G1.7"), f"a run of {s['pool_id']} at valuation {s['valuation_date']} is "
+                                                  f"already in the pool; accepting this one replaces it",
+                      value=len(hits), threshold=0, details=[{"replaces": x} for x in hits])
+    return Result("G1.7", "PASS", f"first run of {s['pool_id']} at valuation {s['valuation_date']}", value=0,
+                  threshold=0)
+
+
+@check("G1.8")
+def g1_8(ctx):
+    bad = _missing("G1.8", ctx, "submission_dir", "submission")
+    if bad:
+        return bad
+    con = duckdb.connect()
+    try:
+        uwy = K.one_row(con.execute('SELECT max("UWY") FROM read_parquet(?)',
+                                    [str(Path(ctx["submission_dir"]) / "dim_life.parquet")]))[0]
+    finally:
+        con.close()
+    v = ctx["submission"]["valuation_date"]
+    if uwy is None or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", v):
+        return Result("G1.8", "INFO", "no UW year or valuation date to measure maturity from")
+    months = (int(v[:4]) - int(uwy)) * 12 + int(v[5:7])
+    return Result("G1.8", "INFO", f"latest UW year {uwy}: {months} month(s) from its 1 January to the valuation "
+                                  f"month {v[:7]} (the valuation month counted)", value=months)

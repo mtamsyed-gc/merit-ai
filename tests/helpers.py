@@ -55,3 +55,104 @@ def copy_run(pack_dir, code="C01"):
     d = tmpdir("meritai_run_")
     shutil.copytree(Path(pack_dir) / code / "04_Outputs", d / "04_Outputs")
     return d / "04_Outputs"
+
+
+# ---------------------------------------------------------------------------------------------- P2 helpers
+BASIS = {"premium_vat": "excluded", "premium_fees": "included", "claims_amount": "payer_share",
+         "claims_pre_adjudication": "excluded", "fronted_business": "none"}
+
+
+def test_keys(truth, extra=None):
+    """A key file in a temporary folder: P001.. for the pack's cedants in code order, fixed secrets."""
+    import json
+    f = tmpdir("meritai_keys_") / "pool_keys.json"
+    ced = {f"P{i:03d}": {"name": truth["cedants"][c]["name"], "aliases": [], "secret": f"{i:02x}" * 32}
+           for i, c in enumerate(sorted(truth["cedants"]), 1)}
+    ced.update(extra or {})
+    f.write_text(json.dumps({"version": 1, "provider_secret": "ab" * 32, "cedants": ced}), encoding="utf-8")
+    return f
+
+
+def staged(run, keys, pool_id="P001", pool_dir=None, basis=BASIS):
+    """Export a Merit run folder to a pool's staging folder; returns the ctx gate G1 runs on."""
+    import shutil
+    from meritai import export
+    pool_dir = pool_dir or tmpdir("meritai_pool_")
+    stage = Path(pool_dir) / "staging" / pool_id
+    if stage.exists():
+        shutil.rmtree(stage)
+    summary = export.export(run, stage, pool_id, keys, basis)
+    return {"run_dir": Path(run), "submission_dir": stage, "pool_dir": Path(pool_dir), "submission": summary,
+            "allowed_columns": export.allowed_columns(stage)}
+
+
+def edit_csv(run, table, fn):
+    """Rewrite one CSV table of a run copy through fn(DataFrame) -> DataFrame (all text)."""
+    import pandas as pd
+    p = Path(run) / "csv" / f"{table}.csv"
+    fn(pd.read_csv(p, dtype=str, keep_default_na=False)).to_csv(p, index=False)
+
+
+def edit_parquet(path, sql):
+    """Rewrite a parquet file as the result of a query on it (the file is table t)."""
+    import duckdb
+    con = duckdb.connect()
+    try:
+        con.execute("CREATE TEMP TABLE t AS SELECT * FROM read_parquet(?)", [str(path)])
+        con.execute(f"COPY ({sql}) TO '{path}' (FORMAT PARQUET)")
+    finally:
+        con.close()
+
+
+def _scale(cols, k):
+    def fn(x):
+        import pandas as pd
+        for c in cols:
+            v = pd.to_numeric(x[c], errors="coerce")
+            x[c] = (v * k).round(2).map(lambda z: "" if z != z else repr(float(z)))
+        return x
+    return fn
+
+
+@lru_cache(maxsize=None)
+def variety_pool():
+    """A synthetic pool whose six cedants each carry one planted condition for the Stream 2 checks:
+    P001 clean (plus an earlier valuation), P002 a basis field not declared, P003 an invalid basis value, gender
+    Not Available on 1 life in 8 and a mandatory-basic network, P004 another currency on 3 lives and an unknown
+    network on 1 life in 20, P005 an unknown network on 1 life in 5, two Bornhuetter-Ferguson months and two months with no development factor, P006 claims
+    x 30 and no pharmacy provider type. Merit's match-rate Stop (E-CL-MATCHRATE, which G1.2 holds until G1.3 is built)
+    is removed from the runs that carry it, so that all six enter. Returns (pool_dir, snapshot, base_dir, key file)."""
+    from meritai import base, pool
+    d, truth = pack()
+    keys = test_keys(truth)
+    pl = tmpdir("meritai_vpool_")
+    runs = {c: copy_run(d, c) for c in sorted(truth["cedants"])}
+    old = copy_run(d, "C01")
+    for r in runs.values():      # the G2 cases need all six cedants in the pool: Merit's match-rate Stop is taken off
+        edit_csv(r, "exceptions_claims", lambda x: x[x["Code"] != "E-CL-MATCHRATE"])
+    for f in ("run_manifest_premium", "run_manifest_claims"):
+        edit_csv(old, f, lambda x: x.assign(Value=x["Value"].where(x["Key"] != "valuation_date", "2025-12-31")))
+    every = lambda x, n: (x.index % n == 0)  # noqa: E731
+    edit_csv(runs["C03"], "dim_life", lambda x: x.assign(
+        Gender=x["Gender"].where(~every(x, 8), "Not Available"),
+        Network=x["Network"].where(~((x["TPA"] == "AAFIYA") & every(x, 5)), "Apn (Enhanced Ebp)")))
+    edit_csv(runs["C04"], "dim_life", lambda x: x.assign(
+        Currency=x["Currency"].where(x.index >= 3, "SAR"), Network=x["Network"].where(~every(x, 20), "Platinum Plus")))
+    edit_csv(runs["C05"], "dim_life", lambda x: x.assign(Network=x["Network"].where(~every(x, 5), "Mystery Net")))
+    edit_csv(runs["C05"], "ultimates", lambda x: x.assign(
+        Method=x["Method"].where(x.index >= 2, "BF: expected loss ratio x net earned premium (IBNR)")
+        .where(~x.index.isin([2, 3]), "No factors (CF = 1)")))
+    edit_csv(runs["C06"], "fact_claims", _scale(["Claimed", "Approved", "PayerShare", "Paid", "OS", "UltimateAmount",
+                                                 "UltimateAmount_IBNP", "VisitPayerShare"], 30))
+    edit_csv(runs["C06"], "fact_claims", lambda x: x.assign(
+        **{"Provider Type": x["Provider Type"].where(x["Provider Type"] != "Pharmacy", "Clinic / Medical Center")}))
+    bases = {"C02": {k: v for k, v in BASIS.items() if k != "premium_fees"}, "C03": {**BASIS, "claims_amount": "net"}}
+    jobs = [("P001", old)] + [(f"P{i:03d}", runs[c]) for i, c in enumerate(sorted(runs), 1)]
+    for pid, run in jobs:
+        code = sorted(runs)[int(pid[1:]) - 1]
+        r = pool.ingest(run, pl, pid, keys, basis=bases.get(code, BASIS), approved_by="test", allow_incomplete=True,
+                        ingest_time="2026-01-01T00:00:00Z")
+        assert r["decision"] == "accepted", (pid, r["reason_codes"], r["reason"])
+    snap = pool.snapshot(pl, created="2026-01-01T00:00:00Z")
+    man, out = base.build(pl, snap["snapshot_id"])
+    return pl, snap, out, keys

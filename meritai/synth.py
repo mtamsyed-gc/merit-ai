@@ -518,7 +518,7 @@ def generate(out_dir, plant=None, seed=None, scale=0.1, stamp_contract=True, pro
                     UltimateCount_IBNP=("UltimateCount_IBNP", "sum"), PaidCount=("_paid", "sum")).reset_index()
         ult["IBNR"] = ult["Ultimate"] - ult["Reported"]
         ult["IBNP"] = ult["Ultimate_IBNP"] - ult["Paid"]
-        ult["Method"] = "IBNR"
+        ult["Method"] = "IBNR factors (inputs workbook)"      # Merit's wording for factors of the inputs workbook
         ult["CF_Basis"] = "IBNR"
         ult["CF_Basis_IBNP"] = "IBNP"
         _round(ult, ["Reported", "Paid", "OS", "Ultimate", "IBNR", "Ultimate_IBNP", "IBNP"], 2)
@@ -608,8 +608,19 @@ def generate(out_dir, plant=None, seed=None, scale=0.1, stamp_contract=True, pro
                               "MemKey": "", "SrcOrder": "", "Message": "synthetic: no treaty shares supplied",
                               "Gross Premium": "", "Net Premium": ""}]),
                run / "exceptions.csv", exc_cols + ["Gross Premium", "Net Premium"])      # IP4-12: a TPA finding
-        _write(pd.DataFrame(columns=exc_cols + ["Payer Share"]), run / "exceptions_claims.csv",
+        # Merit writes E-CL-MATCHRATE (Severity Stop; the run continues) for a TPA with less than 95% of its lines or
+        # of its payer share linked to a life (ete-dashboard side_tools/merit config/message_codes.csv)
+        exc_cl = [{"Code": "E-CL-MATCHRATE", "Severity": "Stop", "TPA": r["TPA"], "PolKey": "", "MemKey": "",
+                   "SrcOrder": "", "Message": "synthetic: less than 95% of the TPA's claims link to a life",
+                   "Payer Share": round(r["payer_share_in"] - r["matched_share"], 2)}
+                  for r in rc if r["claim_lines_in"] and (
+                      r["matched_lines"] / r["claim_lines_in"] < P["merit_match_rate_stop_below"]
+                      or r["match_rate_amount"] < P["merit_match_rate_stop_below"])]
+        _write(pd.DataFrame(exc_cl, columns=exc_cols + ["Payer Share"]), run / "exceptions_claims.csv",
                exc_cols + ["Payer Share"])
+        # the basis this fictitious cedant declares with its run (SPEC Stream 2 step 2; plant.json 'basis')
+        (out_dir / code / "basis.json").write_text(json.dumps(P["basis"], indent=1, sort_keys=True) + "\n",
+                                                   encoding="utf-8")
         manp = [("valuation_date", D["valuation_date"]), ("premium_extract_date", D["premium_extract_date"]),
                 ("workflow", "Merit_02_Premium"), ("workflow_version", "SYNTH"), ("default_premium_basis", "Gross"),
                 ("currency", "AED"), ("has_member_dob", "1")]
