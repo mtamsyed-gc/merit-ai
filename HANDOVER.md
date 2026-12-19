@@ -134,7 +134,7 @@ New: test_export (the allow-list, determinism, no name / key / date of birth / m
 age, earlier contract versions, and Merit's own sample from an ete-dashboard clone when one sits next to this
 repository: none of its company, member, policy or provider values in the submission), test_pool (decisions, register,
 replacement, snapshots, views, tamper), test_base (every base figure recomputed with pandas), and in test_gate_cases
-the P2 sections: 33 cases for G1.2 / G1.4 / G1.5-G1.8 and 22 for G2.1-G2.7, each also proving no name or value reaches
+the P2 sections: 35 cases for G1.2 / G1.4 / G1.5-G1.8 and 24 for G2.1-G2.7, each also proving no name or value reaches
 the result or the report; the registry test covers all 14 built checks.
 **Not done:** no laptop run; no run on real data. VERSION 0.2.0; `docs/RELEASE_NOTES_0.2.0.md`.
 
