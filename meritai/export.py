@@ -25,7 +25,6 @@ import re
 import secrets
 from pathlib import Path
 
-import duckdb
 import pyarrow as pa
 
 from . import VERSION
@@ -302,7 +301,7 @@ def export(run_dir, out_dir, pool_id, keys_path, basis=None):
             "claims_workflow_version": (man.get("claims_workflow_version") or None, "VARCHAR")}
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    con = duckdb.connect()
+    con = K.connect()
     rows, skipped, unlisted, dropped_measures, ignored_files = {}, 0, {}, 0, 0
     tok = _hasher(ced["secret"])
     measure_rx = re.compile(P["vocabulary"]["patterns"]["recon_measure"])

@@ -68,4 +68,13 @@ run2 = copy_run(d)
 pd.read_csv(run2 / "csv" / "cf_selected.csv").to_parquet(run2 / "parquet" / "cf_selected.parquet", index=False)
 ok(K.find_table(run2, "cf_selected").suffix == ".parquet", "parquet preferred over csv")
 ok(K.check_schema(run2) == [], "parquet table passes the schema check")
+# one thread on every connection (byte-identical totals on a many-core laptop; contract.connect)
+import duckdb
+import meritai
+ok(K.one_row(K.connect().execute("SELECT current_setting('threads')"))[0] == 1, "a Merit AI connection runs on one thread")
+own = duckdb.connect()
+ok(K.one_row(K.one_thread(own).execute("SELECT current_setting('threads')"))[0] == 1, "a connection opened elsewhere is put on one thread")
+src = {f.name: f.read_text(encoding="utf-8") for f in Path(meritai.__file__).parent.rglob("*.py")}
+ok(sum(t.count("duckdb.connect(") for t in src.values()) == 1 and "duckdb.connect(" in src["contract.py"],
+   "no module opens a DuckDB connection of its own: all go through contract.connect")
 done("test_contract")

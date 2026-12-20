@@ -13,7 +13,6 @@ import csv
 import math
 from pathlib import Path
 
-import duckdb
 
 from .. import contract as K
 from .. import control
@@ -66,7 +65,7 @@ def g2_1(ctx):
              ("claim lines", "fact_claims", "claims",
               [("reported claims", '"PayerShare"', "reported_amount"), ("ultimate claims", '"UltimateAmount"', "ultimate_amount")])]
     diffs, n = [], 0
-    con = duckdb.connect()
+    con = K.connect()
     try:
         for label, st, bt, ms in pairs:
             a = K.one_row(con.execute(f"SELECT count(*), {', '.join(_dec(x) for _, x, _ in ms)} FROM "
@@ -201,7 +200,7 @@ def g2_6(ctx):
     if bad:
         return bad
     th = control.threshold("G2.6")["single_cedant_share_max"]
-    con = duckdb.connect()
+    con = K.connect()
     try:
         cells, mine, ly, tot = K.one_row(con.execute(
             f"SELECT count(*), count(*) FILTER (WHERE top_pool_id = $p AND top_share > {th}), "
@@ -226,7 +225,7 @@ def g2_7(ctx):
     if bad:
         return bad
     thr = control.threshold("G2.7")["cf_maturity_min"]
-    con = duckdb.connect()
+    con = K.connect()
     try:
         n, im, a, nf, un = K.one_row(con.execute(
             f"SELECT count(*), count(*) FILTER (WHERE NOT mature), count(*) FILTER (WHERE assumed), "
