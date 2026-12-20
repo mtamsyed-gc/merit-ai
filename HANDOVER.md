@@ -1,6 +1,6 @@
 # Handover — Merit AI
 
-Last updated: 2026-12-20 Dubai (owner confirmed the six proposals in use, 08:23: now decided, PO-1.2 / CW-1.4; laptop run: see "Laptop run" below. Earlier the same day: P2 Pool v1 built as far as SPEC and the decided items reach, version 0.2.0, on branch `claude/p2-pool-v1`, draft PR; G1.3 not built; owner decisions Q15-Q24 and R1-R5 below; independent review done, its blocker and majors fixed or listed; 9 suites pass; not run on the laptop or the pool. Same day, before: contract re-pinned to IP4-15 = Merit v11.6.0 onwards, current Merit v12.8.0, ete-dashboard 134e4d4, owner 20 Dec 01:29 Dubai: "Downstream contract re-pin sweep"; synthetic runs carry the six claims fields kept as reported, blank; thresholds TH-1.3; 6 suites pass. Before: 2026-12-01 Dubai (text only: the current Merit release is v11.5.0, released 1 Dec 2026, ete-dashboard main 2093986; its contract is still IP4-14, so the pin holds and nothing was re-pinned or re-run. Before: 2026-11-30 Dubai (contract re-pinned to IP4-14 = Merit v10.9.0 onwards, Merit v11.3.1 at the time, ete-dashboard fc67bc6, owner's overnight approval of 29 Nov: "re-pin merit-ai from IP4-13 to IP4-14 with a regression run"; synthetic runs carry VisitPayerShare; 6 suites pass. Before: 2026-11-16 (packages aligned with Merit v10: Python 3.14, duckdb 2.0.0, no fetchone(); owner answered Q1, Q8 and Q13(b); thresholds TH-1.1. Before: 2026-11-15 (contract re-pinned to IP4-13 = Merit v8.0.9 onwards, current Merit v10.7.0, ete-dashboard 52da4ce, owner: "If MeritAI needs contract pinning do that"; synthetic runs carry the IP4-12 / IP4-13 columns; the exceptions files are checked per file. Before: 2026-10-31 (contract re-pinned to IP4-11 = Merit v7.8.2, ete-dashboard 0fa7e5b, owner's instruction; synthetic runs carry the IP4-10 scope columns. Before: 2026-10-26 (contract re-pinned to IP4-9 = Merit v7.5.0, ete-dashboard 3eaaa30, owner's instruction; before: 2026-10-25 P1 Foundations, re-pin to the Merit v7.3.2 source a350841, synthetic runs stamped).
+Last updated: 2026-12-20 Dubai (owner confirmed the six proposals in use, 08:23: now decided, PO-1.2 / CW-1.4; laptop run on t-surface 13:18: 8 of 9 suites pass, the self-test did not start because statsmodels, patsy and packaging are not installed there: see "Laptop run" below. Earlier the same day: P2 Pool v1 built as far as SPEC and the decided items reach, version 0.2.0, on branch `claude/p2-pool-v1`, draft PR; G1.3 not built; owner decisions Q15-Q24 and R1-R5 below; independent review done, its blocker and majors fixed or listed; 9 suites pass; not run on the laptop or the pool. Same day, before: contract re-pinned to IP4-15 = Merit v11.6.0 onwards, current Merit v12.8.0, ete-dashboard 134e4d4, owner 20 Dec 01:29 Dubai: "Downstream contract re-pin sweep"; synthetic runs carry the six claims fields kept as reported, blank; thresholds TH-1.3; 6 suites pass. Before: 2026-12-01 Dubai (text only: the current Merit release is v11.5.0, released 1 Dec 2026, ete-dashboard main 2093986; its contract is still IP4-14, so the pin holds and nothing was re-pinned or re-run. Before: 2026-11-30 Dubai (contract re-pinned to IP4-14 = Merit v10.9.0 onwards, Merit v11.3.1 at the time, ete-dashboard fc67bc6, owner's overnight approval of 29 Nov: "re-pin merit-ai from IP4-13 to IP4-14 with a regression run"; synthetic runs carry VisitPayerShare; 6 suites pass. Before: 2026-11-16 (packages aligned with Merit v10: Python 3.14, duckdb 2.0.0, no fetchone(); owner answered Q1, Q8 and Q13(b); thresholds TH-1.1. Before: 2026-11-15 (contract re-pinned to IP4-13 = Merit v8.0.9 onwards, current Merit v10.7.0, ete-dashboard 52da4ce, owner: "If MeritAI needs contract pinning do that"; synthetic runs carry the IP4-12 / IP4-13 columns; the exceptions files are checked per file. Before: 2026-10-31 (contract re-pinned to IP4-11 = Merit v7.8.2, ete-dashboard 0fa7e5b, owner's instruction; synthetic runs carry the IP4-10 scope columns. Before: 2026-10-26 (contract re-pinned to IP4-9 = Merit v7.5.0, ete-dashboard 3eaaa30, owner's instruction; before: 2026-10-25 P1 Foundations, re-pin to the Merit v7.3.2 source a350841, synthetic runs stamped).
 
 Read this, then CLAUDE.md, then the SPEC.md sections the task names.
 
@@ -143,7 +143,7 @@ repository: none of its company, member, policy or provider values in the submis
 replacement, snapshots, views, tamper), test_base (every base figure recomputed with pandas), and in test_gate_cases
 the P2 sections: 35 cases for G1.2 / G1.4 / G1.5-G1.8 and 24 for G2.1-G2.7, each also proving no name or value reaches
 the result or the report; the registry test covers all 14 built checks.
-**Not done:** no laptop run; no run on real data. VERSION 0.2.0; `docs/RELEASE_NOTES_0.2.0.md`.
+**Not done:** no run on real data; the self-test has not run on the laptop (see "Laptop run" below). VERSION 0.2.0; `docs/RELEASE_NOTES_0.2.0.md`.
 
 **Independent review (20 Dec 2026, a fresh agent given the task, CLAUDE.md, SPEC Streams 1-2 and the diff; not this file).**
 Verdict on the first build: not ready for real data: 1 blocker, 6 majors, 14 minors. What was done with each:
@@ -343,13 +343,30 @@ Open questions for the owner (defaults in use):
 | Q24 | P2: what marks a pool as real, so that rules still only proposed can be refused there | No switch: the manifest lists them |
 | Q11 | Merit v7.5.0 (IP4-9): (a) a Merit v7.4.0 run (IP4-8): re-run on v7.5.0 before pooling, or accept with a signed Flag? (b) BF lag-0 ultimates in monitoring: label them as assumption-based (Method "BF:"), or leave them with the other immature months? | (a) G1.1 refuses IP4-8 (Stop). (b) Treated as immature months, no label |
 
+## Laptop run (20 Dec 2026, 13:18-13:23 Dubai, owner: "Confirm and laptop checks")
+Run by Claude on the owner's personal laptop t-surface (Windows 11 10.0.26300, Python 3.14.6 64-bit, the only Python
+the `py` launcher lists), from `Documents\20261220_v3`: this branch at a6487d3 unpacked from a git archive, launched by
+`run_checks.cmd`. Synthetic data only. Nothing was installed on the laptop.
+| Step | Result |
+| --- | --- |
+| Packages against requirements.txt | 9 of 12 at the pinned version (duckdb 2.0.0, pyarrow 25.0.1, pandas 3.0.6, numpy 2.5.3, openpyxl 3.1.5, xlsxwriter 3.2.9, python-dateutil 2.9.0.post0, tzdata 2026.5, scipy 1.18.1). **Missing: statsmodels 0.15.0, patsy 1.0.3, packaging 26.3** |
+| `py run.py selftest` | **Did not start (exit 5)**: run.py's package check stops on the missing statsmodels and prints the install line. Working as designed; the self-test itself has not run on the laptop |
+| `py tests\run_all.py` | **8 of 9 suites pass (311 s)**: test_base 27.7 s, test_contract 6.3 s, test_control 1.1 s, test_export 14.9 s, test_gate_cases 212.5 s, test_gates 1.7 s, test_pool 19.7 s, test_synth 24.3 s. test_selftest FAIL, 3 lines (selftest exit code, PASSED line, gate report), all three the same cause: the self-test did not start. Its 4 launcher lines pass |
+
+Reading: every P2 suite (export, pool, base, the 59 P2 gate cases) passes on Windows / Python 3.14.6 / duckdb 2.0.0, as in
+the cloud. What is left for the laptop is the self-test, which needs the three packages:
+`py -m pip install --user -r requirements.txt` in a normal PowerShell window (owner, or Claude on the owner's word),
+then `launchers\00_Self_test.cmd` and `01_Run_tests.cmd` again. No P2 code imports statsmodels yet (D-8 pins it for the
+models); the check in run.py is deliberate and was not bypassed.
+
 ## Next step
 1. Owner: R2 first (the D-2 match rate on Merit's recon_claims columns). It unlocks G1.3, completes gate G1 and switches
    R1 on. With `pool.json` `g1_3` filled, G1.3 is a short build: the banding is written and tested.
 2. Owner: the six proposals in use are decided (20 Dec). Still to confirm or change: the readings Q16, Q17, Q20;
    decide Q4, Q15, Q18, Q19 (the lists), Q21 to Q24 and the two open parts of R4. Each is listed in "P2" above with what it changes.
-3. Owner: `launchers\00_Self_test.cmd` and `01_Run_tests.cmd` on the laptop after `py -m pip install --user -r requirements.txt`
-   (expected: SELF-TEST PASSED with 4 cedants in the pool and 2 held back at G1 as planted; ALL PASS, 9 suites).
+3. Laptop (t-surface): install the three missing packages (statsmodels, patsy, packaging: "Laptop run" above), then
+   `launchers\00_Self_test.cmd` and `01_Run_tests.cmd` again (expected: SELF-TEST PASSED with 4 cedants in the pool and
+   2 held back at G1 as planted; ALL PASS, 9 suites). 8 of 9 suites already pass there.
 4. Then, on the GC laptop: key file with SB, the first cedants through `02` - `05`; P2 closes when G1 and G2 pass for each.
 5. A second independent review, of the fixes made after the first one, before any real run is loaded.
 6. Still open from before: Q6, Q7, Q9, Q11, Q12, Q13 (a) and (c).
