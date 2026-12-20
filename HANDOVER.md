@@ -1,6 +1,6 @@
 # Handover — Merit AI
 
-Last updated: 2026-12-20 Dubai (contract re-pinned to IP4-15 = Merit v11.6.0 onwards, current Merit v12.8.0, ete-dashboard 134e4d4, owner 20 Dec 01:29 Dubai: "Downstream contract re-pin sweep"; synthetic runs carry the six claims fields kept as reported, blank; thresholds TH-1.3; 6 suites pass. Before: 2026-12-01 Dubai (text only: the current Merit release is v11.5.0, released 1 Dec 2026, ete-dashboard main 2093986; its contract is still IP4-14, so the pin holds and nothing was re-pinned or re-run. Before: 2026-11-30 Dubai (contract re-pinned to IP4-14 = Merit v10.9.0 onwards, Merit v11.3.1 at the time, ete-dashboard fc67bc6, owner's overnight approval of 29 Nov: "re-pin merit-ai from IP4-13 to IP4-14 with a regression run"; synthetic runs carry VisitPayerShare; 6 suites pass. Before: 2026-11-16 (packages aligned with Merit v10: Python 3.14, duckdb 2.0.0, no fetchone(); owner answered Q1, Q8 and Q13(b); thresholds TH-1.1. Before: 2026-11-15 (contract re-pinned to IP4-13 = Merit v8.0.9 onwards, current Merit v10.7.0, ete-dashboard 52da4ce, owner: "If MeritAI needs contract pinning do that"; synthetic runs carry the IP4-12 / IP4-13 columns; the exceptions files are checked per file. Before: 2026-10-31 (contract re-pinned to IP4-11 = Merit v7.8.2, ete-dashboard 0fa7e5b, owner's instruction; synthetic runs carry the IP4-10 scope columns. Before: 2026-10-26 (contract re-pinned to IP4-9 = Merit v7.5.0, ete-dashboard 3eaaa30, owner's instruction; before: 2026-10-25 P1 Foundations, re-pin to the Merit v7.3.2 source a350841, synthetic runs stamped).
+Last updated: 2026-12-20 Dubai (merged to main on the owner's word, 13:48: "Merge" - pull requests #6, the IP4-15 re-pin, and #7, P2 Pool v1; P2 is merged, not closed: G1.3, the laptop self-test and the owner decisions below are still open. Before: owner confirmed the six proposals in use, 08:23: now decided, PO-1.2 / CW-1.4; laptop run on t-surface 13:18: 8 of 9 suites pass, the self-test did not start because statsmodels, patsy and packaging are not installed there: see "Laptop run" below. Earlier the same day: P2 Pool v1 built as far as SPEC and the decided items reach, version 0.2.0, built on branch `claude/p2-pool-v1`; G1.3 not built; owner decisions Q15-Q24 and R1-R5 below; independent review done, its blocker and majors fixed or listed; 9 suites pass; not run on the laptop or the pool. Same day, before: contract re-pinned to IP4-15 = Merit v11.6.0 onwards, current Merit v12.8.0, ete-dashboard 134e4d4, owner 20 Dec 01:29 Dubai: "Downstream contract re-pin sweep"; synthetic runs carry the six claims fields kept as reported, blank; thresholds TH-1.3; 6 suites pass. Before: 2026-12-01 Dubai (text only: the current Merit release is v11.5.0, released 1 Dec 2026, ete-dashboard main 2093986; its contract is still IP4-14, so the pin holds and nothing was re-pinned or re-run. Before: 2026-11-30 Dubai (contract re-pinned to IP4-14 = Merit v10.9.0 onwards, Merit v11.3.1 at the time, ete-dashboard fc67bc6, owner's overnight approval of 29 Nov: "re-pin merit-ai from IP4-13 to IP4-14 with a regression run"; synthetic runs carry VisitPayerShare; 6 suites pass. Before: 2026-11-16 (packages aligned with Merit v10: Python 3.14, duckdb 2.0.0, no fetchone(); owner answered Q1, Q8 and Q13(b); thresholds TH-1.1. Before: 2026-11-15 (contract re-pinned to IP4-13 = Merit v8.0.9 onwards, current Merit v10.7.0, ete-dashboard 52da4ce, owner: "If MeritAI needs contract pinning do that"; synthetic runs carry the IP4-12 / IP4-13 columns; the exceptions files are checked per file. Before: 2026-10-31 (contract re-pinned to IP4-11 = Merit v7.8.2, ete-dashboard 0fa7e5b, owner's instruction; synthetic runs carry the IP4-10 scope columns. Before: 2026-10-26 (contract re-pinned to IP4-9 = Merit v7.5.0, ete-dashboard 3eaaa30, owner's instruction; before: 2026-10-25 P1 Foundations, re-pin to the Merit v7.3.2 source a350841, synthetic runs stamped).
 
 Read this, then CLAUDE.md, then the SPEC.md sections the task names.
 
@@ -31,8 +31,137 @@ materiality test; annual recalibration finished by April.
 | Phase | State |
 | --- | --- |
 | P1 Foundations | Built 2026-10-25 — see "P1" below |
-| P2 Pool v1 (Streams 1-2) | Not started |
+| P2 Pool v1 (Streams 1-2) | **Built 2026-12-20 as far as SPEC and the decided items reach; NOT closed** — see "P2" below. G1.3 not built (R2); six rules rest on proposals; six are open and not applied; synthetic only |
 | P3-P7 | Not started |
+
+## P2 (2026-12-20, version 0.2.0)
+Owner 20 Dec 2026 01:29 Dubai: "Merit AI phase P2 (Pool v1, streams 1-2)", run overnight. The owner was told at the start
+how open points would be read (below) and that he could answer "stop at open points"; no answer came during the build.
+
+**Acceptance (SPEC, P2 row):** first 3-5 cedants anonymised and loaded; exit: G1 and G2 pass for every submission; base
+tables tie to the snapshot; first on synthetic data, then on the pool.
+**Where it stands:** on synthetic data, 4 of the 6 fictitious cedants load with G1 "PASS (incomplete)" (G1.3 is not
+built); the two planted with a low match rate are rejected at G1.2; G2 runs complete (7 of 7 checks built) and ends in
+FLAG for each cedant (G2.6, unsigned); base tables tie to the snapshot (G2.1 PASS). So the exit is NOT met: G1 cannot
+pass until G1.3 exists, and nothing has run on the pool. P2 closes after the owner's decisions below, G1.3, a laptop
+run and the first real submissions.
+
+**Reading taken on open points (CLAUDE.md: never invent business logic).** A point with a proposal already written in
+this file (R- and Q- numbers) is built with that value, held in `control/pool.json` or `crosswalk.json` with status
+`proposed`: the owner's decision is a control edit. A point with no proposal on record is NOT built: status `open`,
+the question written out, and the base manifest lists it under `open_rules_not_applied`.
+
+Built:
+- `control/pool.json` PO-1.0 (new control file): the allow-list (what leaves a Merit run, column by column, and how:
+  keep / token / provider / month / age at month / tag), why the other columns stay behind, the basis fields and their
+  allowed values, and every proposed and open rule of Streams 1-2. `crosswalk.json` CW-1.2 (mandatory-basic network list,
+  structured pharmacy rule), `plant.json` PL-1.1 (declared basis, Merit's 95% match-rate Stop), `thresholds.json`
+  unchanged since the re-pin (TH-1.3). `gates.json` unchanged (GR-1.0).
+- **Stream 1 step 2-4, `meritai/export.py`:** one Merit run -> a submission folder: dim_life, fact_member_month,
+  fact_claims, cf_selected and a 7-column cut of ultimates as Parquet; the recon tables as TPA / Measure / Value; an
+  exceptions summary (rows by code, severity, TPA; no message); a submission manifest. Cedant name -> pool ID; life,
+  member, policy, policyholder (Master Contract ID), claim line, claim, claimant and plan keys -> HMAC-SHA256 with the
+  cedant's secret (kind-prefixed, 64 hex); provider name -> pool-wide provider ID; date of birth -> AgeAtMonth on every
+  member-month; dates -> month; free text dropped. Tags on every row: pool ID, submission ID, market, valuation date,
+  contract version, extract date and workflow version of the premium or claims step; the regulator of the life on
+  dim_life, fact_member_month and fact_claims. Byte-identical for the same run, pool ID and key file. Refuses a run
+  whose master cedant is not the cedant of the pool ID (no name in the message).
+- **Key file** (outside the repository and the pool; D-9, SB = custodian): `keys-init`, `keys-add` (P001, P002, ...; one
+  secret per cedant, one provider secret for the pool).
+- **Stream 1 step 5-6, `meritai/pool.py`:** `check` (export + G1, nothing loaded), `ingest` (and load if G1 passes),
+  store partitioned market / pool ID / valuation date, ingest register (every attempt: accepted or rejected, reason
+  codes, approver, what it replaces), gate report kept per submission, content-addressed snapshots (the same live
+  submissions = the same snapshot ID; file hashes verified), DuckDB views `sub_*` (every submission) and `cur_*` (latest
+  valuation per cedant) with the ingest time from the register.
+- **G1:** G1.2 (Merit manual's core checks: FanDiff under 0.01 per measure, payer share in = paid in + OS in, no Stop
+  finding), G1.4 on the submission with the allow-list, G1.5 (rows and 33 amount totals before = after anonymisation,
+  to 10 decimals), G1.6 (same file hashes already accepted), G1.7 (same cedant and valuation live: Flag; signed ->
+  replaces), G1.8 (months from 1 January of the latest UW year to the valuation month). `match_band()` holds D-2's
+  banding for G1.3, tested, not registered.
+- **Stream 2, `meritai/base.py`** on the snapshot's current submissions: `exposure.parquet` (member-month x factors),
+  `claims.parquet` (one row per claim line: developed amount, incurred month, benefit, provider ID, diagnosis),
+  `month_maturity.parquet`, `dominance_shares.parquet`, `factor_status.csv`, `comparability.csv` (per cedant vs pool median and MAD: mean age, age
+  mix, premium per LY, claims per LY, loss ratio, Not Available shares; burning cost per LY by market x policy type),
+  `dominance.parquet` (cells = the eight exposure dimensions of the benchmark cube), `basis_register.csv`,
+  `base_manifest.json`. Nothing is dropped (flags instead), so totals tie exactly.
+- **G2:** G2.1-G2.7, all built.
+- `run.py`: keys-init, keys-add, check, ingest, snapshot, base; the self-test now runs the whole chain (7 steps).
+  Launchers 02-05. README in plain language.
+- Synthetic pack: runs now carry Merit's own E-CL-MATCHRATE Stop where a TPA is under 95% (as Merit writes it), the
+  method wording of Merit's ultimates, and a declared basis per cedant (`basis.json`).
+
+**Owner 2026-12-20 08:23 Dubai: "Confirm".** Read as: the six proposals in use tabled below (R1 as built, R3, R4, R5,
+Q2 / Q3, Q5) are DECIDED. `pool.json` PO-1.2 and `crosswalk.json` CW-1.4 carry them with status `decided` and the
+decision line; SPEC.md is unchanged (the Claude Doc is the master: carry R1, R3, R4, R5, Q2, Q3, Q5 into it and re-export).
+NOT taken as confirmed, because the instruction did not name them: the closed lists (`pool.json` `vocabulary`, Q19:
+still `proposed`, and incomplete), the claims-tie tolerance of G1.2 (0.01, `proposed`), and the readings Q16, Q17, Q20.
+9 of 9 suites pass after the change.
+
+The six rules, decided 2026-12-20 (were `proposed`):
+| # | Proposal on record | As built |
+| --- | --- | --- |
+| R1 | G1.2 ignores E-CL-MATCHRATE; G1.3 governs the match rate | The code is left to G1.3 **only once G1.3 is built** (`g1_2.stop_codes_ignored.applies_when_built`). Until then it stays a Stop at G1.2, as SPEC reads: otherwise nothing would guard the match rate. Consequence today: a run Merit marks under 95% is rejected |
+| R3 | Tag the workflow versions as "Merit version" | premium_workflow_version, claims_workflow_version on the rows and in the manifest |
+| R4 | Stop when Currency is not AED or Country not UAE | In G2.2 (SPEC Stream 2 step 2 lists currency under the basis; the gate register has no G1 check for it) |
+| R5 | Leave BF / Benktander months out of calibration | `maturity.exclude_assumed_months`; needs the 7-column cut of ultimates, which SPEC's export list does not name |
+| Q2, Q3 | FOB -> six benefit groups; Out-Patient at a Pharmacy = Pharmacy; a TPA with no pharmacy type = "OP incl. pharmacy"; other FOBs Unmapped | As proposed (crosswalk benefit) |
+| Q5 | Mandatory-basic = network marked EBP / Basic | The one network SPEC names (AAFIYA APN (Enhanced EBP)) as a list in crosswalk; "plan marked" not built |
+Defaults in use that were already in this file: Q12 (b) main tables only, amounts as reported; Q13 (c) reinsured shares
+not used; Q13 (b) Opt_1-5 dropped (decided); Q15 (IP4-14 runs accepted as IP4-13 are).
+
+Open, not built (status `open`):
+| # | What is missing | Effect today |
+| --- | --- | --- |
+| R2 | D-2's match rate as a formula on Merit's recon_claims columns (numerator and denominator, count and amount) | **G1.3 not built.** No restricted band; gate G1 is incomplete; runs enter only with `--allow-incomplete`, labelled |
+| R3 | Data tiers T0-T3 (SPEC points to the retired ETE spec) | No tier tag |
+| Q4 | Which Merit field marks a government-funded scheme | No row excluded on that ground |
+| Q18 | The pool's standard basis and the conversions (VAT, fees, gross claimed vs payer share, pre-adjudication, fronted) | G2.2 checks that the basis is declared; nothing is converted; the basis register shows who is on what |
+| Q19 | The owner's closed lists for the text columns and factors (the ones in `pool.json` `vocabulary` are proposed) | A value outside a list leaves the run as unlisted and counts as Unmapped in G2.3; nothing passes as raw text |
+| Q21 | Months for which Merit applied no development factor ('No factors (CF = 1)', a TPA with no factor, a missing factor): mature or not? | Not mature (cautious default); marked `no_factor` in month_maturity and counted by G2.7 |
+| R4 | Member token when MemKey is itself a salted hash that changes when a client folder is rebuilt; whether the pool sees the *_excluded twins | MemKey hashed as it is; main tables only |
+
+Readings taken where SPEC leaves the form open (in `pool.json` `readings`; to confirm):
+| # | Reading |
+| --- | --- |
+| Q16 | Plan: SPEC carries the plan (Stream 2 step 4) and drops free text (Stream 1 step 3): carried as a token of the cedant |
+| Q17 | Provider: "standardised ID" = keyed hash of the normalised name with one pool-wide secret; one spelling = one provider across cedants; two spellings = two IDs until a provider register exists (the TPA Network Directory ND-1.0 in ete-dashboard could become it) |
+| Q20 | Cell of G2.6 = one combination of the eight exposure dimensions of the benchmark cube. Literal, and sparse: on the synthetic pool nearly every cell is dominated. The roll-up hierarchy of Stream 3 will change what a useful cell is |
+| - | Ingest time: in the register and the views, not in the files (else the same run would never give the same hash, and G1.6 could not work) |
+| - | Submission ID = pool ID + valuation date + hash of the Merit run's files; submission hash (G1.6) = hash of the submission's files |
+| - | Claims base: one row per claim line (ClaimKey); ClaimID (the TPA claim number on Merit v10.10+) as an attribute |
+| - | G1.5 / G2.1 "exact": row counts, and totals equal to 10 decimals |
+| - | G1.8: months from 1 January of the latest UW year to the valuation month, that month counted |
+| - | G2.5: modified z = 0.6745 x (value - median) / MAD (the score the 3.5 threshold belongs to); burning cost = ultimate claims of mature months, in experience, linked to a life / gross earned life-years of the same months |
+| - | G2.3 / G2.4: exposure factors on gross earned life-years; claims factors on claim amount and on lines, the larger share counting |
+| - | Exceptions summary = rows by file, code, severity, TPA; the recon tables = TPA, Measure, Value, numbers only |
+| - | Base tables use the current submission of each cedant (latest valuation), so no cedant-month is counted twice |
+
+Tests (cloud, Python 3.14.6, the pinned requirements.txt): 9 of 9 suites pass (`python3 tests/run_all.py`, about 5 min).
+New: test_export (the allow-list, determinism, no name / key / date of birth / message in any submission file, tokens,
+age, earlier contract versions, and Merit's own sample from an ete-dashboard clone when one sits next to this
+repository: none of its company, member, policy or provider values in the submission), test_pool (decisions, register,
+replacement, snapshots, views, tamper), test_base (every base figure recomputed with pandas), and in test_gate_cases
+the P2 sections: 35 cases for G1.2 / G1.4 / G1.5-G1.8 and 24 for G2.1-G2.7, each also proving no name or value reaches
+the result or the report; the registry test covers all 14 built checks.
+**Not done:** no run on real data; the self-test has not run on the laptop (see "Laptop run" below). VERSION 0.2.0; `docs/RELEASE_NOTES_0.2.0.md`.
+
+**Independent review (20 Dec 2026, a fresh agent given the task, CLAUDE.md, SPEC Streams 1-2 and the diff; not this file).**
+Verdict on the first build: not ready for real data: 1 blocker, 6 majors, 14 minors. What was done with each:
+| # | Finding | Done |
+| --- | --- | --- |
+| B1 | Raw source text could reach the pool through "kept" text columns (Merit keeps a value its value maps do not know as the raw text), and G1.4 passed it: a planted company and person name reached the submission, the base tables and the snapshot | **Fixed.** No text column is kept unchecked. Each is held against a closed list or a shape (`pool.json` `vocabulary`); any other value leaves the run as `Unlisted-` + 8 hex of the cedant's keyed hash and is counted (manifest `unlisted|table|column`, G2.3). Also: recon TPA and measure names, the exceptions' TPA and file name, manifest values, recon file names. Test: names planted in 20 places, none in any file |
+| M1 | Maturity did not use the factor Merit applied: a paid-basis TPA's young months counted as mature; BF on the paid ultimate only was excluded; a missing factor read as 1 | **Fixed.** The factor is ultimates CF_Used; classes follow Merit's wording (ete-dashboard engine/reference/claims.py); "IBNR on factors" is not an assumed month; no factor, a missing factor or an unknown wording = not mature (Q21's default is now the cautious one) |
+| M2 | G2 ran after the base tables were written; a cedant stopped at G2.2 stayed in the tables and the pool medians | **Fixed.** `base.build_gated`: build, G2, rebuild without the stopped cedants; outcomes and `left_out` in the manifest |
+| M3 | G2.3 / G2.4 passed for eight factors with no pool list; Merit's "Not Mapped" style markers counted nowhere | **Fixed in mechanism.** Every factor is measured: a value outside its closed list is Unmapped. The lists themselves are proposed (Q19) |
+| M4 | G2.5 passed when no burning cost could be formed | **Fixed.** Flag |
+| M5 | G1 cannot pass without G1.3; the stand-in (Merit's match-rate Stop) is not D-2's rate | **Open: R2.** Also seen: Merit's own sample stops at G1.2 on a row-level E-UNMAPPED, a Stop code after which Merit's run continues; SPEC says no Stop code, and a Stop cannot be signed. New question Q23 |
+| M6 | SPEC items not built (basis conversion, government schemes, data tier); proposals in use with no switch between a synthetic and a real pool | **Open, as listed above.** The base manifest now lists the proposed and open rules straight from the control files, and `base` prints the count. A hard switch needs a rule for what marks a pool as real: Q24 |
+| m1-m14 | Pool ID not validated before a folder was cleared; raw error text could surface; month columns kept at day level; file names copied; folder names read as columns; a gate report overwritten by a later attempt; cedant check passed on one matching name; snapshot not verified on load; ties in the write order; only the largest cedant's share stored; ingest time not on the views' rows; a blank FanDiff ignored; key file written in place | **Fixed** (tests in test_pool, test_export, test_base), except: the reason wording of the maturity table stays in code as the P1 checks' messages do, and the ingest register is a plain file (a hand edit is not detectable; the snapshot now refuses a folder the register did not accept) |
+| Notes | A holder of the raw run can confirm its pool ID from the source hash; EarnedDays shows the day a cover started or ended within a month; GroupSize is exact; G2.6 flags every cedant | **For the owner: Q22, Q20** (`pool.json` `privacy_notes`) |
+After the fixes: 9 of 9 suites pass. Merit's own sample (ete-dashboard clone): exports with G1.4 and G1.5 PASS and none of
+its 260 company, member, policy or provider values in the submission; 551 of its values are outside the proposed lists
+and leave as unlisted (the tier map and the lists do not know its test networks and regions): on real runs the unlisted
+counts are the first thing to read. The fixes themselves were not put to a second independent review.
 
 ## P1 (2026-10-25)
 Acceptance (SPEC, P1 row): every gate check fails on purpose in tests; launchers run end to end on synthetic data.
@@ -203,11 +332,41 @@ Open questions for the owner (defaults in use):
 | Q13 | Merit IP4-13 (2026-11-15): (a) a run stamped IP4-11 or IP4-12: re-run on Merit v8.0.9+ before pooling, or accept with a signed Flag? (b) Opt_1..Opt_5 (raw cedant text): keep them out of the pool (proposed: not on the P2 allowed-column list), or allow named ones? (c) should the pool use the reinsured shares (ReinsuredPct, CededPct) at all, or stay on the 100% basis? | (a) G1.1 refuses them (Stop). (b) **DECIDED 2026-11-16: kept out of the pool** (not on the P2 allowed-column list; the export drops them). (c) Not used; open |
 | Q14 | Merit IP4-14 (2026-11-30): a run stamped IP4-13 (Merit v8.0.9 to v10.8.x): re-run on Merit v10.9.0+ before pooling, or accept? | **DECIDED 2026-11-30 (owner): do not refuse.** G1.1 Info when only VisitPayerShare is missing (TH-1.2) |
 | Q15 | Merit IP4-15 (2026-12-20): a run stamped IP4-14 (Merit v10.9.0 to v11.5.0): accept as IP4-13 is accepted (Q14), or re-run on Merit v11.6.0+ before pooling? | Accepted as Info when only the six claims fields are missing (TH-1.3; default in use, by extension of Q14) |
+| Q16 | P2: plan carried as a cedant token (not as text, not dropped)? | Token (reading) |
+| Q17 | P2: provider ID = pool-wide keyed hash of the normalised name; keep names if the anonymisation standard allows; a provider register? | Hash, no names (reading) |
+| Q18 | P2: the pool's standard basis and the conversion of each declared basis to it | Open: nothing converted |
+| Q19 | P2: the closed list of every text column and factor (`pool.json` `vocabulary`) | Proposed lists from Merit's contract descriptions and the synthetic plant; a value outside them is unlisted and counted, never passed |
+| Q20 | P2: what a "cell" is for G2.6 before Stream 3 sets the roll-up | The eight exposure dimensions crossed (reading) |
+| Q21 | P2: a month with no development factor from Merit (CF = 1 by default): leave it out of calibration? | Left out (cautious default), marked and counted |
+| Q22 | P2 privacy (review notes): keep the source hash in the submission ID and manifest? keep EarnedDays per member-month and the exact GroupSize? | Kept (as built); listed in `pool.json` `privacy_notes` |
+| Q23 | P2: which of Merit's Stop codes stop an ingest? Merit's run continues after some (E-UNMAPPED on a row, E-CL-MATCHRATE); SPEC G1.2 says no Stop code | Every Stop code stops (E-CL-MATCHRATE too, until G1.3 is built) |
+| Q24 | P2: what marks a pool as real, so that rules still only proposed can be refused there | No switch: the manifest lists them |
 | Q11 | Merit v7.5.0 (IP4-9): (a) a Merit v7.4.0 run (IP4-8): re-run on v7.5.0 before pooling, or accept with a signed Flag? (b) BF lag-0 ultimates in monitoring: label them as assumption-based (Method "BF:"), or leave them with the other immature months? | (a) G1.1 refuses IP4-8 (Stop). (b) Treated as immature months, no label |
 
+## Laptop run (20 Dec 2026, 13:18-13:23 Dubai, owner: "Confirm and laptop checks")
+Run by Claude on the owner's personal laptop t-surface (Windows 11 10.0.26300, Python 3.14.6 64-bit, the only Python
+the `py` launcher lists), from `Documents\20261220_v3`: this branch at a6487d3 unpacked from a git archive, launched by
+`run_checks.cmd`. Synthetic data only. Nothing was installed on the laptop.
+| Step | Result |
+| --- | --- |
+| Packages against requirements.txt | 9 of 12 at the pinned version (duckdb 2.0.0, pyarrow 25.0.1, pandas 3.0.6, numpy 2.5.3, openpyxl 3.1.5, xlsxwriter 3.2.9, python-dateutil 2.9.0.post0, tzdata 2026.5, scipy 1.18.1). **Missing: statsmodels 0.15.0, patsy 1.0.3, packaging 26.3** |
+| `py run.py selftest` | **Did not start (exit 5)**: run.py's package check stops on the missing statsmodels and prints the install line. Working as designed; the self-test itself has not run on the laptop |
+| `py tests\run_all.py` | **8 of 9 suites pass (311 s)**: test_base 27.7 s, test_contract 6.3 s, test_control 1.1 s, test_export 14.9 s, test_gate_cases 212.5 s, test_gates 1.7 s, test_pool 19.7 s, test_synth 24.3 s. test_selftest FAIL, 3 lines (selftest exit code, PASSED line, gate report), all three the same cause: the self-test did not start. Its 4 launcher lines pass |
+
+Reading: every P2 suite (export, pool, base, the 59 P2 gate cases) passes on Windows / Python 3.14.6 / duckdb 2.0.0, as in
+the cloud. What is left for the laptop is the self-test, which needs the three packages:
+`py -m pip install --user -r requirements.txt` in a normal PowerShell window (owner, or Claude on the owner's word),
+then `launchers\00_Self_test.cmd` and `01_Run_tests.cmd` again. No P2 code imports statsmodels yet (D-8 pins it for the
+models); the check in run.py is deliberate and was not bypassed.
+
 ## Next step
-1. Done 2026-10-25 18:05: repository mtamsyed-gc/merit-ai created; main = e1c9429 (P1).
-2. Owner: run `launchers\00_Self_test.cmd` and `01_Run_tests.cmd` on the laptop after installing requirements.txt.
-3. Owner: answer Q2-Q5 (needed by Stream 2), Q6, Q7, Q9, Q11, Q12, Q13 (a) and (c). Q1, Q8, Q13 (b) decided 2026-11-16; Q14 decided 2026-11-30.
-4. P2 Pool v1: Stream 1 submission export + anonymisation (pool IDs, keyed hashes, allow-list) and Stream 2
-   comparability, with G1.2, G1.3, G1.5-G1.8 and G2.1-G2.7 built and fail-on-purpose tested.
+1. Owner: R2 first (the D-2 match rate on Merit's recon_claims columns). It unlocks G1.3, completes gate G1 and switches
+   R1 on. With `pool.json` `g1_3` filled, G1.3 is a short build: the banding is written and tested.
+2. Owner: the six proposals in use are decided (20 Dec). Still to confirm or change: the readings Q16, Q17, Q20;
+   decide Q4, Q15, Q18, Q19 (the lists), Q21 to Q24 and the two open parts of R4. Each is listed in "P2" above with what it changes.
+3. Laptop (t-surface): install the three missing packages (statsmodels, patsy, packaging: "Laptop run" above), then
+   `launchers\00_Self_test.cmd` and `01_Run_tests.cmd` again (expected: SELF-TEST PASSED with 4 cedants in the pool and
+   2 held back at G1 as planted; ALL PASS, 9 suites). 8 of 9 suites already pass there.
+4. Then, on the GC laptop: key file with SB, the first cedants through `02` - `05`; P2 closes when G1 and G2 pass for each.
+5. A second independent review, of the fixes made after the first one, before any real run is loaded.
+6. Still open from before: Q6, Q7, Q9, Q11, Q12, Q13 (a) and (c).

@@ -10,7 +10,7 @@ client run. Merit AI only reads Merit's outputs; it never changes Merit.
 ## How to run (Windows, after installing the packages)
 
 1. Install once, in a normal PowerShell window: `py -m pip install --user -r requirements.txt`
-2. Double-click `launchers\00_Self_test.cmd`. It runs the five steps below on made-up data and should end with
+2. Double-click `launchers\00_Self_test.cmd`. It runs the seven steps below on made-up data and should end with
    `SELF-TEST PASSED`.
 3. Double-click `launchers\01_Run_tests.cmd` to run every test. It should end with `ALL PASS`.
 
@@ -18,14 +18,50 @@ client run. Merit AI only reads Merit's outputs; it never changes Merit.
 
 | Step | What happens | Why it matters |
 | --- | --- | --- |
-| 1 Control files | Reads the gate list, thresholds, network tier map and disclosure rules, and checks they are complete and consistent | Every number a gate uses comes from these files, so a wrong file would silently change every result |
+| 1 Control files | Reads the gate list, thresholds, network tier map, disclosure rules and the pool control, and checks they are complete and consistent | Every number a gate uses comes from these files, so a wrong file would silently change every result |
 | 2 Merit contract | Checks the stored copy of Merit's table list is exactly the version Merit AI was built for | Merit AI must read only what Merit promises to write |
 | 3 Synthetic pool | Writes six fictitious insurers as if each had run Merit, with effects planted on purpose (network, age, region, trend, large claims, insurer and group differences, match rates) | Models will later have to find these known answers before they touch real data |
-| 4 Gate G1 | Runs the ingest checks built so far on each fictitious insurer | Shows the gates work end to end |
-| 5 Gate report | Writes `out\selftest_reports\G1_selftest.xlsx` | The report a reviewer reads: one row per check, its result, what it means and what to do |
+| 4 Ingest and gate G1 | For each insurer: writes the anonymised submission (pool ID instead of the name, keyed tokens instead of member and policy keys, age instead of date of birth, months instead of dates, no free text), runs the ingest checks and loads it into a test pool | Only runs that reconcile, with every identifier removed, may enter the pool |
+| 5 Snapshot | Lists the submissions now in the pool with their file fingerprints | Every later figure names the snapshot it was built on |
+| 6 Base tables and gate G2 | Builds the two analysis tables (exposure by member-month, claims by line) in the pool's vocabulary and runs the comparability checks for each insurer | Two TPAs' names for the same thing are made one before any statistic is computed |
+| 7 Gate reports | Writes `out\selftest_reports\G1_selftest.xlsx` and `G2_selftest.xlsx` | The report a reviewer reads: one row per check, its result, what it means and what to do |
 
-Expected: every insurer shows **PASS (incomplete)** on G1. The synthetic runs carry Merit's contract version stamp
-(contract IP4-15: Merit v11.6.0 or later; runs stamped IP4-14 or IP4-13 are let in with a note); "incomplete" means the G1 checks of later phases are not built yet.
+Expected: four insurers are **accepted** with G1 at **PASS (incomplete)** and show **FLAG** on G2; two are **rejected**
+at G1.2, as planted.
+
+- "Incomplete" at G1: check G1.3 (the claims match rate) is not built, because the rule for it is not yet
+  defined on the columns Merit writes (`HANDOVER.md`, R2). Until it is, a run can only enter the pool with the label
+  "PASS (incomplete)".
+- The two rejections: those insurers are planted with a low match rate (91% and 82%), so Merit itself raises its
+  match-rate Stop on them. Until G1.3 exists to admit the 85-95% band as "restricted", that Stop stands.
+- The Flag at G2 is G2.6: in a small pool most insurers hold more than half of some cells. A Flag is for a person to
+  review and sign, it is never an error.
+
+The synthetic runs carry Merit's contract version stamp (contract IP4-15: Merit v11.6.0 or later; runs stamped
+IP4-14 or IP4-13 are let in with a note).
+
+## Loading a real Merit run (GC laptop only)
+
+| Step | Launcher | What you need |
+| --- | --- | --- |
+| Register the cedant once | `02_Add_cedant.cmd` | The key file's path (kept outside this folder and outside the pool folder) and the cedant's name exactly as Merit's master cedant name. Prints the pool ID |
+| Try a run without loading it | `03_Check_run.cmd` | The run's `04_Outputs` folder, the pool ID, the key file, the pool folder, the run's basis file |
+| Load the run | `04_Ingest_run.cmd` | The same, and your name as approver |
+| Snapshot, base tables, gate G2 | `05_Snapshot_and_base.cmd` | The pool folder |
+
+The **basis file** is a small text file saying on what basis the run's figures are. Every line is needed (gate G2.2):
+
+```json
+{"premium_vat": "excluded", "premium_fees": "included", "claims_amount": "payer_share",
+ "claims_pre_adjudication": "excluded", "fronted_business": "none"}
+```
+
+Allowed values are in `control/pool.json` under `basis`. Nothing is converted between bases yet: the pool's
+standard basis is one of the open decisions in `HANDOVER.md`.
+
+What leaves a Merit run is exactly the list in `control/pool.json` (`tables`); the reasons for what stays behind are
+under `dropped`. A text value is kept only when it is on a closed list (`vocabulary`); any other value leaves as an
+`Unlisted-...` token and is counted in the submission manifest, so read those counts first on a new cedant. Every rule there marked `proposed` or `open` is waiting for the owner.
 
 ## Reading a gate report
 
@@ -41,9 +77,9 @@ Expected: every insurer shows **PASS (incomplete)** on G1. The synthetic runs ca
 
 | Folder | Holds |
 | --- | --- |
-| `control/` | Gate register (48 checks), thresholds, network tier map and other pool vocabulary, disclosure rules |
+| `control/` | Gate register (48 checks), thresholds, network tier map and other pool vocabulary, disclosure rules, pool control (what leaves a run, the basis, proposed and open rules) |
 | `contract/` | Pinned copy of Merit's output contract and its fingerprint |
-| `meritai/` | The code: contract reader, control loader, synthetic generator, gate engine, checks |
+| `meritai/` | The code: contract reader, control loader, synthetic generator, gate engine, checks, submission export, pool store, base tables |
 | `synth/` | The planted effects of the synthetic pool (`plant.json`) |
 | `launchers/` | Numbered double-click launchers |
 | `tests/` | The test suite |

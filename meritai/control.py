@@ -5,7 +5,7 @@ from functools import lru_cache
 from . import ROOT
 
 CONTROL_DIR = ROOT / "control"
-FILES = ("gates", "thresholds", "crosswalk", "disclosure")
+FILES = ("gates", "thresholds", "crosswalk", "disclosure", "pool")
 LEVELS = {"Stop", "Flag", "Info", "Auto"}
 
 
@@ -68,6 +68,28 @@ def validate():
     for t, p in net.get("pooled_as", {}).items():
         if t not in tiers or p not in tiers:
             errs.append(f"crosswalk: pooled_as {t} -> {p} not both tiers")
+    pool = load("pool")
+    for t, spec in pool["tables"].items():
+        names = [c[0] for c in spec["columns"]]
+        if len(names) != len(set(names)):
+            errs.append(f"pool: {t} lists a column twice")
+        for c in spec["columns"]:
+            if c[1] not in pool["treatments"]:
+                errs.append(f"pool: {t}.{c[0]} has unknown treatment {c[1]}")
+            if c[1] == "token" and len(c) != 4:
+                errs.append(f"pool: {t}.{c[0]} is a token and needs its kind")
+            if c[1] == "listed" and (len(c) != 4 or c[3] not in pool["vocabulary"]["lists"]):
+                errs.append(f"pool: {t}.{c[0]} names no list of the vocabulary")
+            if c[1] == "pattern" and (len(c) != 4 or c[3] not in pool["vocabulary"]["patterns"]):
+                errs.append(f"pool: {t}.{c[0]} names no pattern of the vocabulary")
+        for m in spec["measures"]:
+            if m not in names:
+                errs.append(f"pool: {t} measure {m} is not one of its columns")
+        if spec["tags"] not in pool["tags"]:
+            errs.append(f"pool: {t} names unknown tag set {spec['tags']}")
+    for mb in load("crosswalk")["segments"]["mandatory_basic"].get("networks", []):
+        if len(mb) != 2 or mb[1] != mb[1].strip().upper() or mb[0] not in net["by_tpa"]:
+            errs.append(f"crosswalk: mandatory-basic network {mb} must be [TPA, NETWORK in trimmed upper case]")
     d = load("disclosure")
     for m, cls in d["measures"].items():
         if cls not in d["classes"]:

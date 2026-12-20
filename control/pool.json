@@ -1,0 +1,1210 @@
+{
+ "_note": "Pool control (SPEC Streams 1-2): what the submission export takes from a Merit run, how each column is treated, the basis a submission must declare, and the switches that rest on a proposal not yet decided by the owner. A column not listed under 'tables' does not leave the Merit run. Every entry with status 'proposed' is a default in use from HANDOVER.md (R- and Q- numbers); status 'open' means not built because no rule is on record. Changing a value is a recorded decision: bump 'version' and log it in HANDOVER.md.",
+ "version": "PO-1.2",
+ "market": {
+  "value": "UAE",
+  "_basis": "SPEC 'Scope': the pool is UAE medical only; other markets get their own pools"
+ },
+ "treatments": {
+  "keep": "a number, a date already at month level by its treatment, or an integer flag of Merit, unchanged. Never used for text",
+  "token": "keyed one-way hash (HMAC-SHA256) with the cedant's own secret; same value -> same token in every run of that cedant; never comparable across cedants",
+  "provider": "keyed one-way hash with the pool's provider secret of the provider name (trimmed, upper case, single spaces); the same spelling gives the same ID in every cedant; the name itself does not leave the run",
+  "month": "a date cut to the first day of its month",
+  "age_at_month": "completed age in years at the first day of the exposure month, from the date of birth; the date of birth does not leave the run",
+  "tag": "a value of the submission, the same on every row",
+  "regulator": "pool regulator of the life's Region Group (crosswalk.json regulator.from_region_group); blank or Not Available stays Not Available; any other value is Unmapped",
+  "method_class": "the class of Merit's ultimate method, read from the start of ultimates.Method by the 'method_classes' list below; the method text itself does not leave the run",
+  "regulator_of_life": "the regulator of the row's life (its dim_life row, by LifeID); Not Available for a row linked to no life",
+  "listed": "text kept only when it is on the named list of 'vocabulary' (compared without case, written in the list's spelling); any other value leaves the run as 'Unlisted-' plus 8 hex of a keyed hash of the cedant, so no raw text can pass, and is counted (manifest, G2.3)",
+  "pattern": "text kept only when it has the named shape of 'vocabulary' (a code, a band); any other value as for 'listed'",
+  "network": "the network kept only when the crosswalk lists it for the row's TPA (written trimmed, upper case); any other value as for 'listed'",
+  "icd_range": "the code range at the start of the ICD chapter (e.g. A00-B99); the chapter's wording does not leave the run; a value with no range as for 'listed'"
+ },
+ "tags": {
+  "_basis": "SPEC Stream 1 step 4",
+  "all_tables": [
+   "pool_id",
+   "submission_id",
+   "market",
+   "valuation_date",
+   "contract_version"
+  ],
+  "premium_tables": [
+   "premium_extract_date",
+   "premium_workflow_version"
+  ],
+  "claims_tables": [
+   "claims_extract_date",
+   "claims_workflow_version"
+  ],
+  "merit_version": {
+   "status": "decided",
+   "rule": "the run manifests carry no pack version, so 'Merit version' is tagged as the premium and claims workflow versions (HANDOVER R3)",
+   "_decision": "Owner 2026-12-20 08:23 Dubai: \"Confirm\" (the six proposals in use, HANDOVER \"P2\"); R3"
+  },
+  "data_tier": {
+   "status": "open",
+   "rule": "SPEC asks for a data tier T0-T3 'as in SPEC section 5', which belongs to the retired ETE spec; no tier is defined for Merit AI (HANDOVER R3). Not tagged until the owner defines the tiers"
+  },
+  "ingest_time": {
+   "rule": "kept once per submission in the ingest register and shown on every row through the pool views; not written into the submission files, so the same run always gives the same files and the same submission hash (G1.6)"
+  },
+  "regulator": {
+   "rule": "dim_life, fact_member_month and fact_claims carry the regulator of the row's life; cf_selected and ultimates are per TPA and carry none"
+  }
+ },
+ "tables": {
+  "dim_life": {
+   "tags": "premium_tables",
+   "columns": [
+    [
+     "LifeID",
+     "keep",
+     "LifeID"
+    ],
+    [
+     "life_token",
+     "token",
+     "LifeKey",
+     "life"
+    ],
+    [
+     "member_token",
+     "token",
+     "MemKey",
+     "member"
+    ],
+    [
+     "policy_token",
+     "token",
+     "PolKey",
+     "policy"
+    ],
+    [
+     "policyholder_token",
+     "token",
+     "Master Contract ID",
+     "policyholder"
+    ],
+    [
+     "plan_token",
+     "token",
+     "Plan / Category",
+     "plan"
+    ],
+    [
+     "TPA",
+     "listed",
+     "TPA",
+     "tpa"
+    ],
+    [
+     "regulator",
+     "regulator",
+     "Region Group"
+    ],
+    [
+     "UWY",
+     "keep",
+     "UWY"
+    ],
+    [
+     "PolicyStartMonth",
+     "month",
+     "PolicyStart"
+    ],
+    [
+     "PolicyEndMonth",
+     "month",
+     "PolicyEndAdj"
+    ],
+    [
+     "CovStartMonth",
+     "month",
+     "CovStart"
+    ],
+    [
+     "CovEndMonth",
+     "month",
+     "CovEnd"
+    ],
+    [
+     "AnnualBasisDays",
+     "keep",
+     "AnnualBasisDays"
+    ],
+    [
+     "CovDays",
+     "keep",
+     "CovDays"
+    ],
+    [
+     "EarnedDays",
+     "keep",
+     "EarnedDays"
+    ],
+    [
+     "ZP_Gross",
+     "keep",
+     "ZP_Gross"
+    ],
+    [
+     "ZP_Net",
+     "keep",
+     "ZP_Net"
+    ],
+    [
+     "WrittenLY_Gross",
+     "keep",
+     "WrittenLY_Gross"
+    ],
+    [
+     "WrittenLY_Net",
+     "keep",
+     "WrittenLY_Net"
+    ],
+    [
+     "EarnedLY_Gross",
+     "keep",
+     "EarnedLY_Gross"
+    ],
+    [
+     "EarnedLY_Net",
+     "keep",
+     "EarnedLY_Net"
+    ],
+    [
+     "WrittenPrem_Gross",
+     "keep",
+     "WrittenPrem_Gross"
+    ],
+    [
+     "WrittenPrem_Net",
+     "keep",
+     "WrittenPrem_Net"
+    ],
+    [
+     "EarnedPrem_Gross",
+     "keep",
+     "EarnedPrem_Gross"
+    ],
+    [
+     "EarnedPrem_Net",
+     "keep",
+     "EarnedPrem_Net"
+    ],
+    [
+     "PolicyTypeUsed",
+     "listed",
+     "PolicyTypeUsed",
+     "policy_type"
+    ],
+    [
+     "Relation",
+     "listed",
+     "Relation",
+     "relation"
+    ],
+    [
+     "Gender",
+     "listed",
+     "Gender",
+     "gender"
+    ],
+    [
+     "Gender Group",
+     "listed",
+     "Gender Group",
+     "gender_group"
+    ],
+    [
+     "Nationality Group",
+     "listed",
+     "Nationality Group",
+     "nationality_group"
+    ],
+    [
+     "Region Group",
+     "listed",
+     "Region Group",
+     "region_group"
+    ],
+    [
+     "Network",
+     "network",
+     "Network"
+    ],
+    [
+     "AgeAtInception",
+     "keep",
+     "AgeAtInception"
+    ],
+    [
+     "AgeBand",
+     "pattern",
+     "AgeBand",
+     "band"
+    ],
+    [
+     "GroupSize",
+     "keep",
+     "GroupSize"
+    ],
+    [
+     "GroupSizeBand",
+     "pattern",
+     "GroupSizeBand",
+     "band"
+    ],
+    [
+     "NewRenewal",
+     "listed",
+     "NewRenewal",
+     "new_renewal"
+    ],
+    [
+     "Joiner",
+     "keep",
+     "Joiner"
+    ],
+    [
+     "Leaver",
+     "keep",
+     "Leaver"
+    ],
+    [
+     "Tenure",
+     "keep",
+     "Tenure"
+    ],
+    [
+     "Currency",
+     "pattern",
+     "Currency",
+     "currency"
+    ],
+    [
+     "Country",
+     "listed",
+     "Country",
+     "country"
+    ]
+   ],
+   "measures": [
+    "CovDays",
+    "EarnedDays",
+    "WrittenLY_Gross",
+    "WrittenLY_Net",
+    "EarnedLY_Gross",
+    "EarnedLY_Net",
+    "WrittenPrem_Gross",
+    "WrittenPrem_Net",
+    "EarnedPrem_Gross",
+    "EarnedPrem_Net"
+   ]
+  },
+  "fact_member_month": {
+   "tags": "premium_tables",
+   "columns": [
+    [
+     "LifeID",
+     "keep",
+     "LifeID"
+    ],
+    [
+     "life_token",
+     "token",
+     "LifeKey",
+     "life"
+    ],
+    [
+     "UWY",
+     "keep",
+     "UWY"
+    ],
+    [
+     "TPA",
+     "listed",
+     "TPA",
+     "tpa"
+    ],
+    [
+     "regulator",
+     "regulator_of_life",
+     "LifeID"
+    ],
+    [
+     "MonthStart",
+     "month",
+     "MonthStart"
+    ],
+    [
+     "AgeAtMonth",
+     "age_at_month",
+     "MonthStart"
+    ],
+    [
+     "EarnedDays",
+     "keep",
+     "EarnedDays"
+    ],
+    [
+     "EarnedLY_Gross",
+     "keep",
+     "EarnedLY_Gross"
+    ],
+    [
+     "EarnedLY_Net",
+     "keep",
+     "EarnedLY_Net"
+    ],
+    [
+     "EarnedPrem_Gross",
+     "keep",
+     "EarnedPrem_Gross"
+    ],
+    [
+     "EarnedPrem_Net",
+     "keep",
+     "EarnedPrem_Net"
+    ],
+    [
+     "WrittenPrem_Gross",
+     "keep",
+     "WrittenPrem_Gross"
+    ],
+    [
+     "WrittenPrem_Net",
+     "keep",
+     "WrittenPrem_Net"
+    ],
+    [
+     "WrittenLY_Gross",
+     "keep",
+     "WrittenLY_Gross"
+    ],
+    [
+     "WrittenLY_Net",
+     "keep",
+     "WrittenLY_Net"
+    ]
+   ],
+   "measures": [
+    "EarnedDays",
+    "EarnedLY_Gross",
+    "EarnedLY_Net",
+    "EarnedPrem_Gross",
+    "EarnedPrem_Net",
+    "WrittenPrem_Gross",
+    "WrittenPrem_Net",
+    "WrittenLY_Gross",
+    "WrittenLY_Net"
+   ]
+  },
+  "fact_claims": {
+   "tags": "claims_tables",
+   "columns": [
+    [
+     "claim_line_token",
+     "token",
+     "ClaimKey",
+     "claim_line"
+    ],
+    [
+     "claim_token",
+     "token",
+     "ClaimID",
+     "claim"
+    ],
+    [
+     "LifeID",
+     "keep",
+     "LifeID"
+    ],
+    [
+     "life_token",
+     "token",
+     "LifeKey",
+     "life"
+    ],
+    [
+     "claimant_token",
+     "token",
+     "ClaimantKey",
+     "claimant"
+    ],
+    [
+     "member_token",
+     "token",
+     "MemKey",
+     "member"
+    ],
+    [
+     "policy_token",
+     "token",
+     "PolKey",
+     "policy"
+    ],
+    [
+     "TPA",
+     "listed",
+     "TPA",
+     "tpa"
+    ],
+    [
+     "regulator",
+     "regulator_of_life",
+     "LifeID"
+    ],
+    [
+     "UWY",
+     "keep",
+     "UWY"
+    ],
+    [
+     "MatchTier",
+     "listed",
+     "MatchTier",
+     "match_tier"
+    ],
+    [
+     "MatchStatus",
+     "listed",
+     "MatchStatus",
+     "match_status"
+    ],
+    [
+     "InCover",
+     "keep",
+     "InCover"
+    ],
+    [
+     "InExperience",
+     "keep",
+     "InExperience"
+    ],
+    [
+     "StatusClass",
+     "listed",
+     "StatusClass",
+     "status_class"
+    ],
+    [
+     "Claim Type",
+     "listed",
+     "Claim Type",
+     "claim_type"
+    ],
+    [
+     "FOB",
+     "listed",
+     "FOB",
+     "fob"
+    ],
+    [
+     "FOC",
+     "listed",
+     "FOC",
+     "foc"
+    ],
+    [
+     "ICD Code",
+     "pattern",
+     "ICD Code",
+     "icd_code"
+    ],
+    [
+     "ICD Chapter",
+     "icd_range",
+     "ICD Chapter"
+    ],
+    [
+     "provider_id",
+     "provider",
+     "Provider Name"
+    ],
+    [
+     "Provider Type",
+     "listed",
+     "Provider Type",
+     "provider_type"
+    ],
+    [
+     "Provider Region Group",
+     "pattern",
+     "Provider Region Group",
+     "region_code"
+    ],
+    [
+     "TreatmentMonth",
+     "month",
+     "TreatmentDate"
+    ],
+    [
+     "IncurredMonth",
+     "month",
+     "IncurredMonth"
+    ],
+    [
+     "ReportedMonth",
+     "month",
+     "ReportedMonth"
+    ],
+    [
+     "PaidMonth",
+     "month",
+     "PaidMonth"
+    ],
+    [
+     "RepLag",
+     "keep",
+     "RepLag"
+    ],
+    [
+     "PaidLag",
+     "keep",
+     "PaidLag"
+    ],
+    [
+     "Claimed",
+     "keep",
+     "Claimed"
+    ],
+    [
+     "Declined",
+     "keep",
+     "Declined"
+    ],
+    [
+     "Discounts",
+     "keep",
+     "Discounts"
+    ],
+    [
+     "Approved",
+     "keep",
+     "Approved"
+    ],
+    [
+     "BeneficiaryShare",
+     "keep",
+     "BeneficiaryShare"
+    ],
+    [
+     "PayerShare",
+     "keep",
+     "PayerShare"
+    ],
+    [
+     "Paid",
+     "keep",
+     "Paid"
+    ],
+    [
+     "OS",
+     "keep",
+     "OS"
+    ],
+    [
+     "CountFlag",
+     "keep",
+     "CountFlag"
+    ],
+    [
+     "DevLag",
+     "keep",
+     "DevLag"
+    ],
+    [
+     "CF_Basis",
+     "listed",
+     "CF_Basis",
+     "cf_basis"
+    ],
+    [
+     "CF_Amount",
+     "keep",
+     "CF_Amount"
+    ],
+    [
+     "CF_Count",
+     "keep",
+     "CF_Count"
+    ],
+    [
+     "UltimateAmount",
+     "keep",
+     "UltimateAmount"
+    ],
+    [
+     "UltimateCount",
+     "keep",
+     "UltimateCount"
+    ],
+    [
+     "CF_Basis_IBNP",
+     "listed",
+     "CF_Basis_IBNP",
+     "cf_basis"
+    ],
+    [
+     "CF_Amount_IBNP",
+     "keep",
+     "CF_Amount_IBNP"
+    ],
+    [
+     "CF_Count_IBNP",
+     "keep",
+     "CF_Count_IBNP"
+    ],
+    [
+     "UltimateAmount_IBNP",
+     "keep",
+     "UltimateAmount_IBNP"
+    ],
+    [
+     "UltimateCount_IBNP",
+     "keep",
+     "UltimateCount_IBNP"
+    ],
+    [
+     "VisitPayerShare",
+     "keep",
+     "VisitPayerShare"
+    ]
+   ],
+   "measures": [
+    "Claimed",
+    "Declined",
+    "Discounts",
+    "Approved",
+    "BeneficiaryShare",
+    "PayerShare",
+    "Paid",
+    "OS",
+    "CountFlag",
+    "UltimateAmount",
+    "UltimateCount",
+    "UltimateAmount_IBNP",
+    "UltimateCount_IBNP",
+    "VisitPayerShare"
+   ]
+  },
+  "cf_selected": {
+   "tags": "claims_tables",
+   "columns": [
+    [
+     "TPA",
+     "listed",
+     "TPA",
+     "tpa"
+    ],
+    [
+     "Basis",
+     "listed",
+     "Basis",
+     "basis"
+    ],
+    [
+     "Measure",
+     "listed",
+     "Measure",
+     "measure"
+    ],
+    [
+     "Lag",
+     "keep",
+     "Lag"
+    ],
+    [
+     "CF_Derived",
+     "keep",
+     "CF_Derived"
+    ],
+    [
+     "CF_Override",
+     "keep",
+     "CF_Override"
+    ],
+    [
+     "CF_Used",
+     "keep",
+     "CF_Used"
+    ],
+    [
+     "Source",
+     "listed",
+     "Source",
+     "cf_source"
+    ],
+    [
+     "Credible",
+     "keep",
+     "Credible"
+    ],
+    [
+     "Cohorts",
+     "keep",
+     "Cohorts"
+    ],
+    [
+     "Claims",
+     "keep",
+     "Claims"
+    ]
+   ],
+   "measures": []
+  },
+  "ultimates": {
+   "tags": "claims_tables",
+   "_why": "SPEC Stream 1 step 2 does not list ultimates. Only these columns are taken, for the maturity control (the month's lag and factor, and whether Merit's ultimate of the month is an assumed loss ratio: HANDOVER R5, proposed). No amount of this table enters the pool: reported and ultimate claims come from fact_claims",
+   "columns": [
+    [
+     "TPA",
+     "listed",
+     "TPA",
+     "tpa"
+    ],
+    [
+     "UWY",
+     "keep",
+     "UWY"
+    ],
+    [
+     "IncurredMonth",
+     "month",
+     "IncurredMonth"
+    ],
+    [
+     "Lag",
+     "keep",
+     "Lag"
+    ],
+    [
+     "CF_Used",
+     "keep",
+     "CF_Used"
+    ],
+    [
+     "CF_Used_IBNP",
+     "keep",
+     "CF_Used_IBNP"
+    ],
+    [
+     "MethodClass",
+     "method_class",
+     "Method"
+    ]
+   ],
+   "measures": []
+  }
+ },
+ "absent_in_earlier_versions": {
+  "_note": "Columns a run of an accepted earlier contract version does not carry (thresholds.json G1.1 accepted_earlier): left empty in the pool",
+  "fact_claims": [
+   "VisitPayerShare"
+  ]
+ },
+ "dropped": {
+  "_note": "Why the main columns of a Merit run that are not listed above stay behind (SPEC Stream 1 step 3 and the decisions named)",
+  "names": "Payer Name, Risk Carrier, MasterCedantName, RI Name, Contract Name: the cedant is the pool ID; no company name enters the pool",
+  "dates": "Member DOB (becomes age at each exposure month); day-level dates (kept at month level)",
+  "free_text": "Opt_1 to Opt_5 (owner 2026-11-16, Q13 b); Claim_Report_Status, Treatment Country, Activity Type, COpt_1 to COpt_3 (IP4-15: raw source text); ICD Description; ScopeRule; Provider Name and the supplied Provider Region; the raw Policy Type, Nationality, Region and Distribution; Merit's method and source wording other than cf_selected.Source",
+  "not_pool_factors": "Marital Status, PolicyTypeSource, NewRenewalSource, Periods, the endorsement columns, SrcOrder, LargeFlag (set at each run's own threshold; D-7 sets the pool's)",
+  "defaults_in_use": "ReinsuredPct, ReinsuredPctSource, TreatyCededPct, CededPct (Q13 c: the pool stays on the 100% basis); PayerShareCapped, PayerShareExcess and the *_excluded twin tables (Q12 b: main tables only, amounts as reported)"
+ },
+ "readings": {
+  "_note": "Readings taken where SPEC leaves the form open. Each is for the owner to confirm (HANDOVER 'P2' questions)",
+  "plan": "SPEC Stream 2 step 4 carries the plan, Stream 1 step 3 drops free text: Plan / Category is carried as a token of the cedant, so plans can be grouped within a cedant and no plan name enters the pool (Q16)",
+  "provider_id": "SPEC asks for a standardised provider ID; Merit has none. The ID is a keyed hash of the normalised name with one pool-wide secret, so one spelling is one provider across cedants; two spellings of one provider are two IDs until a provider register exists (Q17)",
+  "claims_grain": "one row per claim line (ClaimKey), with the claim (ClaimID: the TPA claim number where Merit's intake mapped one) as an attribute",
+  "exceptions_summary": "rows per step (premium / claims), Code, Severity and TPA; no message, key, amount or file name",
+  "recon": "recon_premium.csv and recon_claims.csv only, as TPA, Measure, Value; numeric values only; a measure name of another shape than a column name is left out and counted",
+  "factor_shares": "G2.3 and G2.4: exposure factors are measured on gross earned life-years; claims factors on reported claim amount and on claim lines, the larger share counting",
+  "exact": "G1.5 and G2.1 'exact': row counts equal, and every amount total equal to 10 decimals",
+  "benefit_design": "Merit carries no annual limit and no co-pay; the plan is a token of the cedant; network tier is the proxy for benefit richness, and the base manifest says so (SPEC Stream 2 step 4)"
+ },
+ "manifest_keys": {
+  "_note": "Run manifest keys copied into the submission manifest (the contract's key list); a key starting with a listed prefix is copied too",
+  "exact": [
+   "valuation_date",
+   "claims_extract_date",
+   "premium_extract_date",
+   "workflow",
+   "workflow_version",
+   "claims_workflow",
+   "claims_workflow_version",
+   "default_premium_basis",
+   "currency",
+   "large_claim_threshold",
+   "has_member_dob",
+   "has_claim_dob",
+   "has_paid_date",
+   "has_reported_date",
+   "has_icd",
+   "has_provider",
+   "has_fob",
+   "contract_version",
+   "development_factors",
+   "development_bf"
+  ],
+  "prefix": [
+   "reported_date_coverage|"
+  ],
+  "value_pattern": "vocabulary.patterns.manifest_value: a copied value of another shape is written as 'invalid'"
+ },
+ "exception_code_pattern": "^[A-Z]{1,3}(-[A-Z0-9]+){1,4}$",
+ "basis": {
+  "_basis": "SPEC Stream 2 step 2 and G2.2: a submission declares its basis; one with an undeclared basis does not pass the gate",
+  "fields": {
+   "premium_vat": {
+    "values": [
+     "included",
+     "excluded"
+    ],
+    "plain": "Premium with or without VAT"
+   },
+   "premium_fees": {
+    "values": [
+     "included",
+     "excluded"
+    ],
+    "plain": "Premium with or without policy and TPA fees"
+   },
+   "claims_amount": {
+    "values": [
+     "payer_share",
+     "gross_claimed"
+    ],
+    "plain": "Claims as the payer's share or as the gross amount claimed"
+   },
+   "claims_pre_adjudication": {
+    "values": [
+     "included",
+     "excluded"
+    ],
+    "plain": "Whether claims the TPA has not adjudicated are in the claims"
+   },
+   "fronted_business": {
+    "values": [
+     "none",
+     "included",
+     "excluded"
+    ],
+    "plain": "Whether fronted or ASO business is in the run"
+   }
+  },
+  "currency": {
+   "status": "decided",
+   "required": "AED",
+   "country": "UAE",
+   "rule": "every life's Currency is AED and Country is UAE, else Stop for the submission (HANDOVER R4; SPEC Stream 2 step 2 lists currency under the basis)",
+   "_decision": "Owner 2026-12-20 08:23 Dubai: \"Confirm\" (the six proposals in use, HANDOVER \"P2\"); R4"
+  },
+  "conversion": {
+   "status": "open",
+   "rule": "SPEC says the pool converts every submission to one standard, and names neither the standard nor the conversion. Nothing is converted: the declared bases are listed in the basis register, and submissions on different bases are visible there (Q18)"
+  }
+ },
+ "g1_2": {
+  "_basis": "Merit user manual, core checks: premium ties out (FanDiff under 0.01 per TPA), claims tie out (payer share in = paid in + OS in), no Stop exception",
+  "fan_diff_prefix": "FanDiff_",
+  "claims_tie": {
+   "total": "payer_share_in",
+   "parts": [
+    "paid_in",
+    "os_in"
+   ]
+  },
+  "claims_tie_abs_max": {
+   "value": 0.01,
+   "status": "proposed",
+   "rule": "the manual says 'equals'; amounts are in cents, so the tolerance is the rounding tolerance the owner set for the fan-out (Q8)"
+  },
+  "stop_codes_ignored": {
+   "status": "decided",
+   "codes": [
+    "E-CL-MATCHRATE"
+   ],
+   "rule": "Merit writes E-CL-MATCHRATE with Severity Stop below a 95% match and the run continues; D-2 admits runs between 85% and 95% as restricted, so G1.2 leaves this code to G1.3 (HANDOVER R1). Only once G1.3 is built: until then nothing else guards the match rate, and the code stays a Stop, as SPEC G1.2 reads",
+   "applies_when_built": "G1.3",
+   "_decision": "Owner 2026-12-20 08:23 Dubai: \"Confirm\" (the six proposals in use, HANDOVER \"P2\"); R1, as built: applies once G1.3 is built"
+  }
+ },
+ "g1_3": {
+  "status": "open",
+  "rule": "D-2: rate = matched / in-scope claims, less pre-inception, out-of-cover and reversals; count and amount must both pass. Merit's recon_claims counts out-of-cover lines as matched and has no reversals column (HANDOVER R2), so the rate is not defined on the columns Merit writes. Not built: the owner states the formula as numerator and denominator columns below (or raises a Merit change request); the banding (thresholds.json G1.3) is ready and tested",
+  "count": {
+   "numerator": null,
+   "denominator": null
+  },
+  "amount": {
+   "numerator": null,
+   "denominator": null
+  }
+ },
+ "maturity": {
+  "_basis": "SPEC Stream 2 step 3; threshold in thresholds.json G2.7",
+  "factor": {
+   "rule": "the factor Merit applied to the month's developed amount: ultimates CF_Used of the TPA and month (the smallest, when UW years differ). A month with no ultimates row (no claim): the TPA's factor at the month's lag from cf_selected, on the basis its ultimates use (IBNP for a paid-basis TPA, else IBNR), Measure Amount; 1 beyond the last lag; 0 for a month after the run's last complete claims month",
+   "measure": "Amount"
+  },
+  "exclude_assumed_months": {
+   "status": "decided",
+   "classes": [
+    "BF",
+    "Benktander"
+   ],
+   "rule": "a month whose Merit ultimate is Bornhuetter-Ferguson or Benktander rests on an assumed loss ratio, not experience: left out of calibration as well as months below the threshold (HANDOVER R5)",
+   "_decision": "Owner 2026-12-20 08:23 Dubai: \"Confirm\" (the six proposals in use, HANDOVER \"P2\"); R5"
+  },
+  "no_factor_months": {
+   "status": "open",
+   "in_use": "not mature",
+   "rule": "a month for which Merit applied no development factor ('No factors (CF = 1)', a TPA with no factor, a lag whose factor is missing) has no completion factor to hold against the threshold. Default in use: left out of calibration, reason 'no development factor'; marked no_factor in month_maturity and counted by G2.7 (Q21; independent review M1)"
+  },
+  "unrecognised_method": {
+   "status": "open",
+   "in_use": "not mature",
+   "rule": "a month whose method wording matches no class is left out of calibration and counted by G2.7"
+  }
+ },
+ "segments": {
+  "mandatory_basic": {
+   "status": "decided",
+   "rule": "a life on a network listed in crosswalk.json segments.mandatory_basic.networks (Q5). The 'plan marked EBP / Basic' part of the proposal is not built: plan names do not enter the pool and no marking rule is on record",
+   "_decision": "Owner 2026-12-20 08:23 Dubai: \"Confirm\" (the six proposals in use, HANDOVER \"P2\"); Q5: the network list; the plan part stays unbuilt"
+  },
+  "government_schemes": {
+   "status": "open",
+   "rule": "D-1 excludes government-funded schemes; no Merit field is named that marks one (Q4). No row is excluded on this ground"
+  },
+  "labels": {
+   "mandatory_basic": "Mandatory basic",
+   "other": "Enhanced"
+  }
+ },
+ "factors": {
+  "_basis": "SPEC Stream 3 step 1 (cube dimensions) and Stream 2 step 1 (pool vocabulary)",
+  "exposure": [
+   "age_band",
+   "gender",
+   "relation",
+   "regulator",
+   "network_tier",
+   "policy_type",
+   "group_size_band",
+   "nationality_group"
+  ],
+  "claims": [
+   "benefit",
+   "provider_type",
+   "icd_chapter"
+  ],
+  "not_available": [
+   "",
+   "NOT AVAILABLE"
+  ],
+  "unmapped": {
+   "rule": "a value that left the run as unlisted, or that the crosswalk does not map (network tier, regulator, benefit), is Unmapped for G2.3",
+   "_open": "the lists of 'vocabulary' are proposed (Q19)"
+  }
+ },
+ "comparability": {
+  "_basis": "SPEC Stream 2 step 5 and G2.5",
+  "robust_z": {
+   "constant": 0.6745,
+   "rule": "modified z = 0.6745 x (value - median) / MAD across the pool's current submissions; the 3.5 threshold of G2.5 is the usual one for this score"
+  },
+  "burning_cost": {
+   "rule": "ultimate claims (IBNR basis) of mature incurred months, in experience and linked to a life, divided by the gross earned life-years of the same months"
+  },
+  "metrics": [
+   "mean_age",
+   "premium_per_ly_gross",
+   "premium_per_ly_net",
+   "claims_per_ly",
+   "loss_ratio_gross",
+   "loss_ratio_net"
+  ],
+  "profile": {
+   "_basis": "SPEC Stream 2 step 5: age mix, premium per LY, claims per LY, loss ratio, Not Available shares",
+   "age_mix": "mean age, and the share of gross earned life-years in each age band",
+   "not_available": "the Not Available share of each exposure factor"
+  }
+ },
+ "dominance": {
+  "_basis": "SPEC Stream 2 step 6, G2.6 and the glossary's cell",
+  "cell": {
+   "rule": "one combination of the exposure dimensions of the benchmark cube (factors.exposure); exposure = gross earned life-years of the pool's current submissions"
+  },
+  "_note": "With every dimension crossed, small cells are common and most cedants dominate some. Stream 3 sets the roll-up hierarchy; until then G2.6 reports the cells as SPEC defines them (Q20)"
+ },
+ "_order": "Rows keep the order of the Merit run's table.",
+ "method_classes": {
+  "_note": "Merit's wording of ultimates.Method (engine/reference/claims.py at ete-dashboard 134e4d4) -> class. First match wins. 'IBNR on factors': the assumed loss ratio is on the paid (IBNP) ultimate only, and the pool's developed amount is the IBNR-basis ultimate, which is on factors. 'paid_basis': a TPA with no reported-date coverage, whose IBNR columns carry its IBNP-basis ultimate and factor.",
+  "blank": "none",
+  "contains_first": [
+   [
+    "IBNR on factors",
+    "factors"
+   ]
+  ],
+  "starts_with": [
+   [
+    "BF",
+    "BF"
+   ],
+   [
+    "Benktander",
+    "Benktander"
+   ],
+   [
+    "No factors",
+    "none"
+   ],
+   [
+    "IBNP-basis ultimate",
+    "paid_basis"
+   ]
+  ],
+  "contains": [
+   [
+    "factors",
+    "factors"
+   ]
+  ],
+  "else": "other"
+ },
+ "vocabulary": {
+  "_note": "Closed lists and shapes of every text column that leaves a Merit run. Merit keeps a value its value maps do not know as the raw source text, so a 'standard value' column can hold anything; only what is listed here passes as text (independent review 20 Dec 2026, finding B1). 'Not Available' is always allowed.",
+  "status": "proposed",
+  "_source": "compiled from Merit's contract descriptions and the synthetic plant; the owner confirms and completes it (HANDOVER Q19). A value missing here is not lost: it is counted as unlisted and shows in G2.3",
+  "not_available": "Not Available",
+  "unlisted_prefix": "Unlisted-",
+  "lists": {
+   "tpa": {
+    "from": "crosswalk.network.by_tpa",
+    "_basis": "D-1: the TPAs of the tier map"
+   },
+   "region_group": {
+    "from": "crosswalk.regulator.from_region_group",
+    "_basis": "D-1"
+   },
+   "fob": {
+    "from": "crosswalk.benefit.fob_values",
+    "_basis": "Merit's FOB list as held in the crosswalk (Q2, Q3)"
+   },
+   "gender": [
+    "Male",
+    "Female"
+   ],
+   "gender_group": [
+    "Male",
+    "Female",
+    "Maternity Eligible Female"
+   ],
+   "relation": [
+    "Principal",
+    "Dependant",
+    "Spouse",
+    "Child"
+   ],
+   "nationality_group": [
+    "Indian-Subcontinent",
+    "Asian",
+    "Other Arab",
+    "GCC Arab",
+    "Western Expat"
+   ],
+   "policy_type": [
+    "SME",
+    "GROUP",
+    "INDIVIDUAL"
+   ],
+   "new_renewal": [
+    "New",
+    "Renewal",
+    "Unknown"
+   ],
+   "match_tier": [
+    "T1 policy + member, in cover",
+    "T1 policy + member, out of cover",
+    "T2 member + treatment date",
+    "Ambiguous",
+    "Unmatched"
+   ],
+   "match_status": [
+    "Matched",
+    "Matched-OutOfCover",
+    "Ambiguous",
+    "Unmatched"
+   ],
+   "status_class": [
+    "Paid",
+    "Outstanding",
+    "Rejected",
+    "Unknown",
+    "Reversed"
+   ],
+   "claim_type": [
+    "Pre-adjudication",
+    "Authorized"
+   ],
+   "foc": [
+    "Physical Illness",
+    "Maternity"
+   ],
+   "provider_type": [
+    "Hospital",
+    "Clinic",
+    "Medical Center",
+    "Clinic / Medical Center",
+    "Pharmacy",
+    "Diagnostic Center",
+    "Dental Center",
+    "Optical Center"
+   ],
+   "cf_basis": [
+    "IBNR",
+    "IBNP",
+    "No factor"
+   ],
+   "basis": [
+    "IBNR",
+    "IBNP"
+   ],
+   "measure": [
+    "Amount",
+    "Count"
+   ],
+   "cf_source": [
+    "Inputs workbook",
+    "Inputs workbook (placeholder)",
+    "Inputs workbook (synthetic placeholder)",
+    "03b derived",
+    "03b fallback: inputs workbook",
+    "03b fallback: 1 (no user factor)",
+    "synthetic truth"
+   ],
+   "country": [
+    "UAE"
+   ]
+  },
+  "patterns": {
+   "band": "^[0-9]{1,5}(-[0-9]{1,5}|\\+)$",
+   "icd_code": "^([A-Z][0-9][0-9A-Z](\\.[0-9A-Z]{1,4})?|[0-9]{3}(\\.[0-9]{1,2})?)$",
+   "icd_range": "^[A-Z][0-9]{2}-[A-Z][0-9][0-9A-Z]",
+   "region_code": "^[A-Z0-9]{1,6}$",
+   "currency": "^[A-Z]{3}$",
+   "recon_measure": "^[A-Za-z][A-Za-z0-9_]{0,60}$",
+   "manifest_value": "^[A-Za-z0-9_.:;+\\- ]{0,80}$"
+  }
+ },
+ "privacy_notes": {
+  "_note": "Residual routes a holder of the raw run could use, for the owner to weigh against the anonymisation standard (independent review 20 Dec 2026; Q22)",
+  "source_hash": "the submission ID and manifest carry a hash of the Merit run's files: someone holding the same files can confirm which pool ID they are",
+  "earned_days": "EarnedDays per member-month lets the day a cover started or ended inside a month be worked out",
+  "group_size": "GroupSize is the exact number of lives of the policy"
+ }
+}
