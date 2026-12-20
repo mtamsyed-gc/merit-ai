@@ -107,7 +107,7 @@ def g2_2(ctx):
     details += [{"field": f, "problem": "not an allowed value"} for f in invalid]
     cur = B["currency"]
     if cur.get("status") in ("proposed", "decided") and r["all_lives_aed_uae"] != "yes":
-        problems.append(f"not every life is {cur['required']} / {cur['country']} (proposed rule, HANDOVER R4)")
+        problems.append(f"not every life is {cur['required']} / {cur['country']} ({cur['status']} rule, HANDOVER R4)")
         details.append({"field": "currency / country", "problem": "another value present"})
     if problems:
         return Result("G2.2", fail_level("G2.2"), "; ".join(problems), value=len(details), threshold=0, details=details)
@@ -240,7 +240,7 @@ def g2_7(ctx):
     share = float(ly_im or 0) / float(ly) if ly else 0.0
     return Result("G2.7", "INFO", f"{im} of {n} TPA-months are left out of calibration ({share:.1%} of the cedant's "
                                   f"life-years): completion factor below {thr}, or an assumed loss ratio ({a} "
-                                  f"TPA-month(s), proposed rule R5). They stay in monitoring, labelled immature"
+                                  f"TPA-month(s), rule R5). They stay in monitoring, labelled immature"
                                   + (f". Of these, {nf} TPA-month(s) have no development factor from Merit (default in "
                                      f"use, HANDOVER Q21)" if nf else "")
                                   + (f" and {un} have a method wording that is not recognised" if un else ""),

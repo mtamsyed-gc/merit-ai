@@ -1,6 +1,6 @@
 # Handover — Merit AI
 
-Last updated: 2026-12-20 Dubai (P2 Pool v1 built as far as SPEC and the decided items reach, version 0.2.0, on branch `claude/p2-pool-v1`, draft PR; G1.3 not built; owner decisions Q15-Q24 and R1-R5 below; independent review done, its blocker and majors fixed or listed; 9 suites pass; not run on the laptop or the pool. Same day, before: contract re-pinned to IP4-15 = Merit v11.6.0 onwards, current Merit v12.8.0, ete-dashboard 134e4d4, owner 20 Dec 01:29 Dubai: "Downstream contract re-pin sweep"; synthetic runs carry the six claims fields kept as reported, blank; thresholds TH-1.3; 6 suites pass. Before: 2026-12-01 Dubai (text only: the current Merit release is v11.5.0, released 1 Dec 2026, ete-dashboard main 2093986; its contract is still IP4-14, so the pin holds and nothing was re-pinned or re-run. Before: 2026-11-30 Dubai (contract re-pinned to IP4-14 = Merit v10.9.0 onwards, Merit v11.3.1 at the time, ete-dashboard fc67bc6, owner's overnight approval of 29 Nov: "re-pin merit-ai from IP4-13 to IP4-14 with a regression run"; synthetic runs carry VisitPayerShare; 6 suites pass. Before: 2026-11-16 (packages aligned with Merit v10: Python 3.14, duckdb 2.0.0, no fetchone(); owner answered Q1, Q8 and Q13(b); thresholds TH-1.1. Before: 2026-11-15 (contract re-pinned to IP4-13 = Merit v8.0.9 onwards, current Merit v10.7.0, ete-dashboard 52da4ce, owner: "If MeritAI needs contract pinning do that"; synthetic runs carry the IP4-12 / IP4-13 columns; the exceptions files are checked per file. Before: 2026-10-31 (contract re-pinned to IP4-11 = Merit v7.8.2, ete-dashboard 0fa7e5b, owner's instruction; synthetic runs carry the IP4-10 scope columns. Before: 2026-10-26 (contract re-pinned to IP4-9 = Merit v7.5.0, ete-dashboard 3eaaa30, owner's instruction; before: 2026-10-25 P1 Foundations, re-pin to the Merit v7.3.2 source a350841, synthetic runs stamped).
+Last updated: 2026-12-20 Dubai (owner confirmed the six proposals in use, 08:23: now decided, PO-1.2 / CW-1.4; laptop run: see "Laptop run" below. Earlier the same day: P2 Pool v1 built as far as SPEC and the decided items reach, version 0.2.0, on branch `claude/p2-pool-v1`, draft PR; G1.3 not built; owner decisions Q15-Q24 and R1-R5 below; independent review done, its blocker and majors fixed or listed; 9 suites pass; not run on the laptop or the pool. Same day, before: contract re-pinned to IP4-15 = Merit v11.6.0 onwards, current Merit v12.8.0, ete-dashboard 134e4d4, owner 20 Dec 01:29 Dubai: "Downstream contract re-pin sweep"; synthetic runs carry the six claims fields kept as reported, blank; thresholds TH-1.3; 6 suites pass. Before: 2026-12-01 Dubai (text only: the current Merit release is v11.5.0, released 1 Dec 2026, ete-dashboard main 2093986; its contract is still IP4-14, so the pin holds and nothing was re-pinned or re-run. Before: 2026-11-30 Dubai (contract re-pinned to IP4-14 = Merit v10.9.0 onwards, Merit v11.3.1 at the time, ete-dashboard fc67bc6, owner's overnight approval of 29 Nov: "re-pin merit-ai from IP4-13 to IP4-14 with a regression run"; synthetic runs carry VisitPayerShare; 6 suites pass. Before: 2026-11-16 (packages aligned with Merit v10: Python 3.14, duckdb 2.0.0, no fetchone(); owner answered Q1, Q8 and Q13(b); thresholds TH-1.1. Before: 2026-11-15 (contract re-pinned to IP4-13 = Merit v8.0.9 onwards, current Merit v10.7.0, ete-dashboard 52da4ce, owner: "If MeritAI needs contract pinning do that"; synthetic runs carry the IP4-12 / IP4-13 columns; the exceptions files are checked per file. Before: 2026-10-31 (contract re-pinned to IP4-11 = Merit v7.8.2, ete-dashboard 0fa7e5b, owner's instruction; synthetic runs carry the IP4-10 scope columns. Before: 2026-10-26 (contract re-pinned to IP4-9 = Merit v7.5.0, ete-dashboard 3eaaa30, owner's instruction; before: 2026-10-25 P1 Foundations, re-pin to the Merit v7.3.2 source a350841, synthetic runs stamped).
 
 Read this, then CLAUDE.md, then the SPEC.md sections the task names.
 
@@ -90,7 +90,14 @@ Built:
 - Synthetic pack: runs now carry Merit's own E-CL-MATCHRATE Stop where a TPA is under 95% (as Merit writes it), the
   method wording of Merit's ultimates, and a declared basis per cedant (`basis.json`).
 
-Rules resting on a proposal (status `proposed`; each is one control edit to confirm or change):
+**Owner 2026-12-20 08:23 Dubai: "Confirm".** Read as: the six proposals in use tabled below (R1 as built, R3, R4, R5,
+Q2 / Q3, Q5) are DECIDED. `pool.json` PO-1.2 and `crosswalk.json` CW-1.4 carry them with status `decided` and the
+decision line; SPEC.md is unchanged (the Claude Doc is the master: carry R1, R3, R4, R5, Q2, Q3, Q5 into it and re-export).
+NOT taken as confirmed, because the instruction did not name them: the closed lists (`pool.json` `vocabulary`, Q19:
+still `proposed`, and incomplete), the claims-tie tolerance of G1.2 (0.01, `proposed`), and the readings Q16, Q17, Q20.
+9 of 9 suites pass after the change.
+
+The six rules, decided 2026-12-20 (were `proposed`):
 | # | Proposal on record | As built |
 | --- | --- | --- |
 | R1 | G1.2 ignores E-CL-MATCHRATE; G1.3 governs the match rate | The code is left to G1.3 **only once G1.3 is built** (`g1_2.stop_codes_ignored.applies_when_built`). Until then it stays a Stop at G1.2, as SPEC reads: otherwise nothing would guard the match rate. Consequence today: a run Merit marks under 95% is rejected |
@@ -339,7 +346,7 @@ Open questions for the owner (defaults in use):
 ## Next step
 1. Owner: R2 first (the D-2 match rate on Merit's recon_claims columns). It unlocks G1.3, completes gate G1 and switches
    R1 on. With `pool.json` `g1_3` filled, G1.3 is a short build: the banding is written and tested.
-2. Owner: confirm or change the six proposals in use (R1, R3, R4, R5, Q2 / Q3, Q5) and the readings Q16, Q17, Q20;
+2. Owner: the six proposals in use are decided (20 Dec). Still to confirm or change: the readings Q16, Q17, Q20;
    decide Q4, Q15, Q18, Q19 (the lists), Q21 to Q24 and the two open parts of R4. Each is listed in "P2" above with what it changes.
 3. Owner: `launchers\00_Self_test.cmd` and `01_Run_tests.cmd` on the laptop after `py -m pip install --user -r requirements.txt`
    (expected: SELF-TEST PASSED with 4 cedants in the pool and 2 held back at G1 as planted; ALL PASS, 9 suites).

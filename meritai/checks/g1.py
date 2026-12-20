@@ -200,11 +200,11 @@ def g1_2(ctx):
     if stops:
         held = sorted(set(stops) & set(ign["codes"]))
         problems.append(f"Merit raised Stop finding(s): {', '.join(sorted(stops))}"
-                        + (f" ({', '.join(held)} stays a Stop until {ign['applies_when_built']} is built; proposed, "
+                        + (f" ({', '.join(held)} stays a Stop until {ign['applies_when_built']} is built; {ign['status']}, "
                            f"HANDOVER R1)" if held else ""))
         details += [{"code": c, "rows": n, "kind": "Stop exception"} for c, n in sorted(stops.items())]
     if left:
-        notes.append(f"{', '.join(sorted(left))} left to G1.3 (proposed, HANDOVER R1)")
+        notes.append(f"{', '.join(sorted(left))} left to G1.3 ({ign['status']}, HANDOVER R1)")
     if problems:
         uniq = list(dict.fromkeys(problems))
         return Result("G1.2", fail_level("G1.2"), "; ".join(uniq), value=len(details) or len(uniq), threshold=0,

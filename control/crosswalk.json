@@ -1,6 +1,6 @@
 {
  "_note": "Pool vocabulary (D-1). Translates each submission's Merit standard values into one pool list per factor. Network tiers are a monitoring dimension placed by rate-table column position, not a burning-cost ranking. Values not found map to 'Unmapped' and are counted by G2.3; nothing is guessed. Entries marked status 'proposed' need the owner's confirmation before Stream 2 uses them on real data.",
- "version": "CW-1.3",
+ "version": "CW-1.4",
  "network": {
   "_decision": "D-1, tier map v1 2026-10-25; roll-up accepted 2026-10-25 16:35",
   "tiers": [
@@ -98,7 +98,7 @@
   "source_column": "Region Group"
  },
  "benefit": {
-  "_decision": "D-1: six groups; bundled pharmacy labelled, never split",
+  "_decision": "Owner 2026-12-20 08:23 Dubai: \"Confirm\" (the six proposals in use, HANDOVER \"P2\"); Q2, Q3: the FOB map",
   "values": [
    "IP",
    "OP",
@@ -124,13 +124,14 @@
    "OPTICAL": "Optical"
   },
   "pharmacy_rule": {
-   "status": "proposed",
+   "status": "decided",
    "rule": "FOB Out-Patient on a line whose Provider Type is Pharmacy -> Pharmacy; a TPA with no Pharmacy provider type in the submission -> its Out-Patient lines are OP_INCL_PHARMACY",
    "why": "Merit's FOB list has no Pharmacy class; pharmacy is visible only through Provider Type",
    "fob": "OUT-PATIENT",
    "provider_type": "PHARMACY",
    "to": "Pharmacy",
-   "if_tpa_has_no_pharmacy": "OP_INCL_PHARMACY"
+   "if_tpa_has_no_pharmacy": "OP_INCL_PHARMACY",
+   "_decision": "Owner 2026-12-20 08:23 Dubai: \"Confirm\" (the six proposals in use, HANDOVER \"P2\"); Q2: the pharmacy rule"
   },
   "unmapped_fob": {
    "status": "open",
@@ -143,7 +144,7 @@
    ],
    "note": "Merit standard FOB values outside the six groups: Unmapped (G2.3) until the owner assigns them"
   },
-  "status": "proposed",
+  "status": "decided",
   "_open": "D-1 decided six groups; the group codes, labels and the FOB -> group map below are proposed by Claude from Merit's FOB list and need the owner's confirmation (HANDOVER Q2, Q3).",
   "fob_values": [
    "Alternative Medicine",
@@ -161,7 +162,7 @@
  },
  "segments": {
   "mandatory_basic": {
-   "status": "proposed",
+   "status": "decided",
    "rule": "Network or plan marked EBP / Basic (e.g. AAFIYA APN (Enhanced EBP)); never blended with enhanced plans",
    "networks": [
     [
@@ -169,7 +170,8 @@
      "APN (ENHANCED EBP)"
     ]
    ],
-   "_networks_note": "CW-1.2: the one network SPEC's D-1 notes name as mandatory basic (AAFIYA APN (Enhanced EBP)); [TPA, network] pairs, trimmed upper case. Proposed (HANDOVER Q5)."
+   "_networks_note": "CW-1.2: the one network SPEC's D-1 notes name as mandatory basic (AAFIYA APN (Enhanced EBP)); [TPA, network] pairs, trimmed upper case. Proposed (HANDOVER Q5).",
+   "_decision": "Owner 2026-12-20 08:23 Dubai: \"Confirm\" (the six proposals in use, HANDOVER \"P2\"); Q5: the network list"
   },
   "excluded": {
    "_decision": "D-1: government-funded schemes (Thiqa-type) excluded",

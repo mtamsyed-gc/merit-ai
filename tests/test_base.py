@@ -156,7 +156,7 @@ ok(br.loc["P002", "premium_fees"] == "" and br.loc["P003", "claims_amount"] == "
 man = json.loads((out / "base_manifest.json").read_text(encoding="utf-8"))
 st = base.rules_by_status()
 ok(man["snapshot_id"] == snap["snapshot_id"] and man["incomplete_gate"] and man["proposed_rules_in_use"] == st["proposed"]
-   and man["open_rules"] == st["open"] and "pool.maturity.exclude_assumed_months" in st["proposed"] and "pool.vocabulary" in st["proposed"]
+   and man["open_rules"] == st["open"] and st["proposed"] == ["pool.g1_2.claims_tie_abs_max", "pool.vocabulary"]
    and "pool.g1_3" in st["open"] and "pool.basis.conversion" in st["open"],
    "the base manifest lists the proposed and open rules as the control files mark them")
 S = pq(out / "dominance_shares.parquet")

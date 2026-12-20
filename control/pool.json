@@ -1,6 +1,6 @@
 {
  "_note": "Pool control (SPEC Streams 1-2): what the submission export takes from a Merit run, how each column is treated, the basis a submission must declare, and the switches that rest on a proposal not yet decided by the owner. A column not listed under 'tables' does not leave the Merit run. Every entry with status 'proposed' is a default in use from HANDOVER.md (R- and Q- numbers); status 'open' means not built because no rule is on record. Changing a value is a recorded decision: bump 'version' and log it in HANDOVER.md.",
- "version": "PO-1.1",
+ "version": "PO-1.2",
  "market": {
   "value": "UAE",
   "_basis": "SPEC 'Scope': the pool is UAE medical only; other markets get their own pools"
@@ -38,8 +38,9 @@
    "claims_workflow_version"
   ],
   "merit_version": {
-   "status": "proposed",
-   "rule": "the run manifests carry no pack version, so 'Merit version' is tagged as the premium and claims workflow versions (HANDOVER R3)"
+   "status": "decided",
+   "rule": "the run manifests carry no pack version, so 'Merit version' is tagged as the premium and claims workflow versions (HANDOVER R3)",
+   "_decision": "Owner 2026-12-20 08:23 Dubai: \"Confirm\" (the six proposals in use, HANDOVER \"P2\"); R3"
   },
   "data_tier": {
    "status": "open",
@@ -894,10 +895,11 @@
    }
   },
   "currency": {
-   "status": "proposed",
+   "status": "decided",
    "required": "AED",
    "country": "UAE",
-   "rule": "every life's Currency is AED and Country is UAE, else Stop for the submission (HANDOVER R4; SPEC Stream 2 step 2 lists currency under the basis)"
+   "rule": "every life's Currency is AED and Country is UAE, else Stop for the submission (HANDOVER R4; SPEC Stream 2 step 2 lists currency under the basis)",
+   "_decision": "Owner 2026-12-20 08:23 Dubai: \"Confirm\" (the six proposals in use, HANDOVER \"P2\"); R4"
   },
   "conversion": {
    "status": "open",
@@ -920,12 +922,13 @@
    "rule": "the manual says 'equals'; amounts are in cents, so the tolerance is the rounding tolerance the owner set for the fan-out (Q8)"
   },
   "stop_codes_ignored": {
-   "status": "proposed",
+   "status": "decided",
    "codes": [
     "E-CL-MATCHRATE"
    ],
    "rule": "Merit writes E-CL-MATCHRATE with Severity Stop below a 95% match and the run continues; D-2 admits runs between 85% and 95% as restricted, so G1.2 leaves this code to G1.3 (HANDOVER R1). Only once G1.3 is built: until then nothing else guards the match rate, and the code stays a Stop, as SPEC G1.2 reads",
-   "applies_when_built": "G1.3"
+   "applies_when_built": "G1.3",
+   "_decision": "Owner 2026-12-20 08:23 Dubai: \"Confirm\" (the six proposals in use, HANDOVER \"P2\"); R1, as built: applies once G1.3 is built"
   }
  },
  "g1_3": {
@@ -947,12 +950,13 @@
    "measure": "Amount"
   },
   "exclude_assumed_months": {
-   "status": "proposed",
+   "status": "decided",
    "classes": [
     "BF",
     "Benktander"
    ],
-   "rule": "a month whose Merit ultimate is Bornhuetter-Ferguson or Benktander rests on an assumed loss ratio, not experience: left out of calibration as well as months below the threshold (HANDOVER R5)"
+   "rule": "a month whose Merit ultimate is Bornhuetter-Ferguson or Benktander rests on an assumed loss ratio, not experience: left out of calibration as well as months below the threshold (HANDOVER R5)",
+   "_decision": "Owner 2026-12-20 08:23 Dubai: \"Confirm\" (the six proposals in use, HANDOVER \"P2\"); R5"
   },
   "no_factor_months": {
    "status": "open",
@@ -967,8 +971,9 @@
  },
  "segments": {
   "mandatory_basic": {
-   "status": "proposed",
-   "rule": "a life on a network listed in crosswalk.json segments.mandatory_basic.networks (Q5). The 'plan marked EBP / Basic' part of the proposal is not built: plan names do not enter the pool and no marking rule is on record"
+   "status": "decided",
+   "rule": "a life on a network listed in crosswalk.json segments.mandatory_basic.networks (Q5). The 'plan marked EBP / Basic' part of the proposal is not built: plan names do not enter the pool and no marking rule is on record",
+   "_decision": "Owner 2026-12-20 08:23 Dubai: \"Confirm\" (the six proposals in use, HANDOVER \"P2\"); Q5: the network list; the plan part stays unbuilt"
   },
   "government_schemes": {
    "status": "open",
