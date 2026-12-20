@@ -9,9 +9,12 @@ from helpers import copy_run, done, ok, pack, tmpdir
 from meritai import contract as K
 
 pin, c = K.load_pin()
-ok(pin["version"] == "IP4-14" and c["version"] == "IP4-14", "pinned contract IP4-14 (Merit v10.9.0 onwards) loads, hash verified")
-ok(pin["source_commit"].startswith("fc67bc6"), "pinned from ete-dashboard fc67bc6 (Merit v11.3.1 + plans; contract unchanged since v10.9.0)")
+ok(pin["version"] == "IP4-15" and c["version"] == "IP4-15", "pinned contract IP4-15 (Merit v11.6.0 onwards) loads, hash verified")
+ok(pin["source_commit"].startswith("134e4d4"), "pinned from ete-dashboard 134e4d4 (Merit v12.8.0; contract unchanged since v11.6.0)")
 ok(["VisitPayerShare", "double"] in c["tables"]["fact_claims"]["columns"], "IP4-14: fact_claims carries VisitPayerShare (double)")
+SIX = ["Claim_Report_Status", "Treatment Country", "Activity Type", "COpt_1", "COpt_2", "COpt_3"]
+for t in ("fact_claims", "fact_claims_excluded"):
+    ok(c["tables"][t]["columns"][-6:] == [[n, "text"] for n in SIX], f"IP4-15: {t} ends with the six claims fields kept as reported (text)")
 ok(set(K.MAIN_TABLES) <= set(c["tables"]), "contract holds the five main tables")
 
 # tampered contract is refused

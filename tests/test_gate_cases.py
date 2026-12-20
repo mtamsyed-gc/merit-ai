@@ -10,6 +10,7 @@ from helpers import copy_run, done, ok, pack
 from meritai import gates
 
 EID = "784-1990-1234567-1"
+SIX = ["Claim_Report_Status", "Treatment Country", "Activity Type", "COpt_1", "COpt_2", "COpt_3"]   # IP4-15
 
 
 def _csv(run, table):
@@ -52,6 +53,10 @@ def _restamp(run, file, version):
     df = pd.read_csv(p, dtype=str, keep_default_na=False)
     df.loc[df["Key"] == "contract_version", "Value"] = version
     df.to_csv(p, index=False)
+
+
+def _restamp_all(run, version):
+    return [_restamp(run, f, version) for f in ("run_manifest_premium.csv", "run_manifest_claims.csv")]
 
 
 def _ragged(run, table, extra):
@@ -100,12 +105,17 @@ CASES = {
         ("table missing -> STOP", lambda r: _csv(r, "cf_selected").unlink(), "STOP"),
         ("manifest missing -> STOP", lambda r: [p.unlink() for p in (r / "csv").glob("run_manifest*.csv")], "STOP"),
         ("exceptions file lacks a contract column -> STOP", lambda r: _drop(r, "exceptions", "Message"), "STOP"),
-        ("stamped with the previous pin (IP4-13), no visit payer share -> INFO (owner 2026-11-30, Q14)",
-         lambda r: [_restamp(r, f, "IP4-13") for f in ("run_manifest_premium.csv", "run_manifest_claims.csv")]
-         + [_drop(r, "fact_claims", "VisitPayerShare")], "INFO"),
+        ("stamped with the previous pin (IP4-14), none of the six claims fields -> INFO (default in use, Q15)",
+         lambda r: _restamp_all(r, "IP4-14") + [_drop(r, "fact_claims", c) for c in SIX], "INFO"),
+        ("stamped IP4-14 with the six claims fields present anyway -> INFO",
+         lambda r: _restamp_all(r, "IP4-14"), "INFO"),
+        ("stamped IP4-14 and lacking the visit payer share (an IP4-14 column) -> STOP",
+         lambda r: _restamp_all(r, "IP4-14") + [_drop(r, "fact_claims", c) for c in SIX + ["VisitPayerShare"]], "STOP"),
+        ("stamped IP4-13, no visit payer share and none of the six claims fields -> INFO (owner 2026-11-30, Q14)",
+         lambda r: _restamp_all(r, "IP4-13") + [_drop(r, "fact_claims", c) for c in SIX + ["VisitPayerShare"]], "INFO"),
         ("stamped IP4-13 and lacking another contract column -> STOP",
-         lambda r: [_restamp(r, f, "IP4-13") for f in ("run_manifest_premium.csv", "run_manifest_claims.csv")]
-         + [_drop(r, "fact_claims", "VisitPayerShare"), _drop(r, "fact_claims", "PayerShare")], "STOP"),
+         lambda r: _restamp_all(r, "IP4-13") + [_drop(r, "fact_claims", c) for c in SIX + ["VisitPayerShare", "PayerShare"]],
+         "STOP"),
         ("stamped IP4-12 (not accepted) -> STOP", lambda r: [_restamp(r, f, "IP4-12") for f in
          ("run_manifest_premium.csv", "run_manifest_claims.csv")], "STOP"),
         ("stamped with an older pin (IP4-11) -> STOP", lambda r: [_restamp(r, f, "IP4-11") for f in
@@ -118,6 +128,10 @@ CASES = {
         ("dim_life lacks the reinsured share (IP4-13) -> STOP", lambda r: _drop(r, "dim_life", "ReinsuredPct"), "STOP"),
         ("fact_claims lacks the visit payer share (IP4-14) -> STOP",
          lambda r: _drop(r, "fact_claims", "VisitPayerShare"), "STOP"),
+        ("fact_claims lacks one of the six claims fields (IP4-15) -> STOP",
+         lambda r: _drop(r, "fact_claims", "COpt_2"), "STOP"),
+        ("fact_claims lacks the report status (IP4-15) -> STOP",
+         lambda r: _drop(r, "fact_claims", "Claim_Report_Status"), "STOP"),
         ("visit payer share not a number -> STOP", lambda r: _set(r, "fact_claims", "VisitPayerShare", 0, "n/a"), "STOP"),
         ("reinsured share not a number -> STOP", lambda r: _set(r, "dim_life", "ReinsuredPct", 0, "100%"), "STOP"),
         ("ragged row -> STOP", lambda r: _ragged(r, "fact_member_month", f"1,2,3,{EID}"), "STOP"),
@@ -150,6 +164,10 @@ CASES = {
          "STOP"),
         ("identifier in an optional field (Opt_2, raw cedant text) -> STOP",
          lambda r: _set(r, "dim_life", "Opt_2", 0, EID), "STOP"),
+        ("identifier in a claims optional field (COpt_1, raw source text, IP4-15) -> STOP",
+         lambda r: _set(r, "fact_claims", "COpt_1", 0, EID), "STOP"),
+        ("phone number in the treatment country (raw source text, IP4-15) -> STOP",
+         lambda r: _set(r, "fact_claims", "Treatment Country", 1, "050 123 4567"), "STOP"),
         ("identifier in an exceptions message -> STOP",
          lambda r: _set(r, "exceptions", "Message", 0, "member +971501234567 not found"), "STOP"),
         ("identifier in a recon value -> STOP", lambda r: _set(r, "recon_premium", "Value", 0, "784199012345671"), "STOP"),

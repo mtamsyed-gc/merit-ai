@@ -1149,6 +1149,30 @@
     [
      "VisitPayerShare",
      "double"
+    ],
+    [
+     "Claim_Report_Status",
+     "text"
+    ],
+    [
+     "Treatment Country",
+     "text"
+    ],
+    [
+     "Activity Type",
+     "text"
+    ],
+    [
+     "COpt_1",
+     "text"
+    ],
+    [
+     "COpt_2",
+     "text"
+    ],
+    [
+     "COpt_3",
+     "text"
     ]
    ],
    "grain": "claim line (reversals netted within ClaimID upstream or kept as lines; sums are additive)",
@@ -1398,6 +1422,30 @@
     [
      "VisitPayerShare",
      "double"
+    ],
+    [
+     "Claim_Report_Status",
+     "text"
+    ],
+    [
+     "Treatment Country",
+     "text"
+    ],
+    [
+     "Activity Type",
+     "text"
+    ],
+    [
+     "COpt_1",
+     "text"
+    ],
+    [
+     "COpt_2",
+     "text"
+    ],
+    [
+     "COpt_3",
+     "text"
     ]
    ],
    "grain": "claim line (reversals netted within ClaimID upstream or kept as lines; sums are additive) (excluded by the scope register)",
@@ -1712,5 +1760,5 @@
    "optional": true
   }
  },
- "version": "IP4-14"
+ "version": "IP4-15"
 }
