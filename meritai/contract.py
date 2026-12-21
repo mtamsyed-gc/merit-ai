@@ -50,6 +50,24 @@ def load_pin():
     return pin, contract
 
 
+THREADS = 1
+
+
+def connect():
+    """A DuckDB connection for Merit AI, on one thread. DuckDB's parallel SUM of doubles adds in the order its threads
+    finish, so on a many-core laptop the last digit of a total, and with it the bytes of a base table, moves from run
+    to run (found on the owner's laptop, 12 logical CPUs, 20 Dec 2026: test_base 'building again gives byte-identical
+    base files' failed once in two runs; Merit's headline workbook has the same rule, HS-1.2). CLAUDE.md: same inputs
+    and versions give byte-identical outputs. Every connection in meritai/ is opened here."""
+    return one_thread(duckdb.connect())
+
+
+def one_thread(con):
+    """Put a connection that was opened elsewhere (a test's, a caller's) on the same footing."""
+    con.execute(f"SET threads = {THREADS}")
+    return con
+
+
 def one_row(result):
     """The first row of a result, read to the end. DuckDB 2.0 keeps a result open after fetchone() and refuses the
     next statement on that connection, so nothing here calls fetchone() (as Merit's engine, merit_native.one_row)."""
@@ -121,7 +139,7 @@ def materialise(con, path, name="t"):
 def manifest_values(run_dir):
     """Every Key -> list of (file, Value) across run_manifest*.csv (conflicts stay visible)."""
     out = {}
-    con = duckdb.connect()
+    con = connect()
     try:
         for p in find_family(run_dir, "run_manifest"):
             materialise(con, p)
@@ -170,7 +188,7 @@ def check_schema(run_dir, required=None):
     _, contract = load_pin()
     required = MAIN_TABLES if required is None else required
     issues = []
-    con = duckdb.connect()
+    con = connect()
     try:
         for t in MAIN_TABLES:
             path = find_table(run_dir, t)

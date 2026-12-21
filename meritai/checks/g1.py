@@ -17,7 +17,6 @@ import csv
 import re
 from pathlib import Path
 
-import duckdb
 
 from .. import contract as K
 from .. import control
@@ -83,7 +82,7 @@ def g1_4(ctx):
     th = control.threshold("G1.4")
     pats = sorted(th["patterns"].items())
     _, contract = K.load_pin()
-    con = duckdb.connect()
+    con = K.connect()
     hits, extra_cols, unread = [], [], []
     allowed = ctx.get("allowed_columns")
     try:
@@ -236,7 +235,7 @@ def g1_5(ctx):
     from .. import export
     tabs = control.load("pool")["tables"]
     sub = Path(ctx["submission_dir"])
-    con = duckdb.connect()
+    con = K.connect()
     diffs, checked = [], 0
     try:
         for t, spec in tabs.items():
@@ -302,7 +301,7 @@ def g1_8(ctx):
     bad = _missing("G1.8", ctx, "submission_dir", "submission")
     if bad:
         return bad
-    con = duckdb.connect()
+    con = K.connect()
     try:
         uwy = K.one_row(con.execute('SELECT max("UWY") FROM read_parquet(?)',
                                     [str(Path(ctx["submission_dir"]) / "dim_life.parquet")]))[0]

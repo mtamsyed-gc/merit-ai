@@ -21,9 +21,9 @@ import re
 import shutil
 from pathlib import Path
 
-import duckdb
 
 from . import VERSION
+from . import contract as K
 from . import control, export, gates
 
 REGISTER_COLS = ["ingest_time", "submission_id", "submission_hash", "pool_id", "market", "valuation_date",
@@ -233,7 +233,7 @@ def connect(pool_dir, snap, con=None, exclude=()):
     """DuckDB views over a snapshot: sub_<table> (every submission of the snapshot) and cur_<table> (the latest
     valuation of each cedant, without the cedants in exclude), each row with its submission's ingest time, and the
     table submissions. The row tags come from the files; the folder names are not read as columns."""
-    con = con or duckdb.connect()
+    con = K.one_thread(con) if con is not None else K.connect()
     cur = {f for p, f in snap["current"].items() if p not in set(exclude)}
     times = {r["folder"]: r["ingest_time"] for r in accepted(pool_dir)}
     con.execute("CREATE OR REPLACE TEMP TABLE submissions (submission_id VARCHAR, folder VARCHAR, pool_id VARCHAR, "
