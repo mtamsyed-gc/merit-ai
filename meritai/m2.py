@@ -18,6 +18,7 @@ VALS = ["cnt", "capped", "sv_n", "sv_1", "sv_2"]
 ALL = "All"
 JOIN = " + "
 OUT = "not in the model"      # status of a factor neither model kept: relativity 1, no interval
+NIL = "no visits"             # status of a level with life-years and no visit at all: frequency taken as nil (glm)
 
 
 def _S():
@@ -57,7 +58,7 @@ def benefit_rows(ex, cl, key, benefit):
     cb = cl[cl["benefit"] == benefit].drop(columns=["benefit"])
     out = d.merge(cb, on=key, how="left")
     out[VALS] = out[VALS].fillna(0.0)
-    return out.reset_index(drop=True), float(cb["capped"].sum() - out["capped"].sum())
+    return out.reset_index(drop=True), math.fsum(cb["capped"]) - math.fsum(out["capped"])
 
 
 def candidates(benefit):
@@ -155,6 +156,7 @@ class Model:
         self.balance = 1.0
         self.reason = ""
         self.cedant_mean = {p: 0.0 for p in PARTS}
+        self.no_visit_cedants = 0
 
     def frame(self, d):
         d = d.copy()
@@ -177,12 +179,17 @@ class Model:
                 self.reason = f.reason
                 return self
             self.fits[part] = f
-        ly = cells.groupby("pool_id", sort=True)["ly"].sum()
+        g = cells.groupby("pool_id", sort=True)[["ly", "cnt"]].sum()
+        # spec new_cedant: the mean is over the cedants with visits in the benefit. One with life-years and no visit
+        # has a term of nil (common.estimator.no_visits), which would take the mean, and any new cedant, to nil.
+        live = [p for p in g.index if float(g.loc[p, "cnt"]) > 0]
+        self.no_visit_cedants = len(g) - len(live)
+        tot = math.fsum(float(g.loc[p, "ly"]) for p in live)
         for part in PARTS:
             D, q = self.fits[part].design, getattr(self.fits[part], part)
             self.cedant_mean[part] = math.fsum(
-                float(ly[p]) / float(ly.sum()) * (float(q.params[D.index("pool_id", p)]) if p in D.levels["pool_id"][1:] else 0.0)
-                for p in ly.index)
+                float(g.loc[p, "ly"]) / tot * (float(q.params[D.index("pool_id", p)]) if p in D.levels["pool_id"][1:] else 0.0)
+                for p in live)
         return self
 
     @property
@@ -335,6 +342,7 @@ def fit_benefit(rows, benefit, with_bootstrap=True, progress=None):
     model (or None), fit (one row), relativities, coefficients, notes."""
     S = _S()
     rd = spec()["common"]["round"]
+    cd = spec()["common"]["coefficient_decimals"]
     notes = []
     out = {"model": None, "relativities": [], "coefficients": [], "notes": notes}
     cand = candidates(benefit)
@@ -362,6 +370,9 @@ def fit_benefit(rows, benefit, with_bootstrap=True, progress=None):
     raw = float((n * s).sum())
     act = float(cells["capped"].sum())
     model.balance = act / raw if raw > 0 else float("nan")
+    if model.no_visit_cedants:
+        notes.append(f"{model.no_visit_cedants} cedant(s) have life-years and no visit in this benefit: left out of the "
+                     f"mean cedant term a new cedant is given")
     out["model"], out["cells"], out["rows"], out["thin"], out["kept"] = model, cells, rows, thin, kept
     share_min = {}
     for part in PARTS:
@@ -381,7 +392,7 @@ def fit_benefit(rows, benefit, with_bootstrap=True, progress=None):
     for part in PARTS:
         D, q = model.fits[part].design, model.part(part)
         for j, nm in enumerate(D.names):
-            out["coefficients"].append({"model": part, "term": nm, "estimate": sig(float(q.params[j])), "se": sig(q.se(j)),
+            out["coefficients"].append({"model": part, "term": nm, "estimate": round(float(q.params[j]), cd), "se": round(q.se(j), cd),
                                         "kept": j in q.kept})
     boot = bootstrap(model, rows, kept, progress) if with_bootstrap else {}
     out["relativities"] = _relativities(model, rows, cand, thin, boot, rd)
@@ -400,14 +411,20 @@ def _beta(model, part, factor, level):
     if g == D.levels[col][0]:
         return 0.0, 0.0, "base"
     j = D.index(col, g)
+    if j in q.nil:
+        if q.shift[j] < 0:
+            return float(q.params[j]), 0.0, NIL
+        return 0.0, 0.0, "not estimable"      # the base group has no visit in these cells (a resample): nothing to measure against
     if j not in q.kept:
         return 0.0, 0.0, "not estimable"
     return float(q.params[j]), q.se(j), "fitted"
 
 
 def _reference(rows, factor):
-    w = rows.groupby(factor, sort=True)["ly"].sum()
-    return sorted(w.index, key=lambda k: (-float(w[k]), k))[0]
+    """The level the cost relativities are measured against: the most life-years among the levels with visits."""
+    w = rows.groupby(factor, sort=True)[["ly", "cnt"]].sum()
+    names = sorted(w.index, key=lambda k: (-float(w.loc[k, "ly"]), k))
+    return ([k for k in names if float(w.loc[k, "cnt"]) > 0] or names)[0]
 
 
 def _relativities(model, rows, cand, thin, boot, rd):
@@ -430,10 +447,11 @@ def _relativities(model, rows, cand, thin, boot, rd):
             cost_ref += _beta(model, part, f, ref)[0]
         for level in lv:
             share = float(w.loc[level, "ly"]) / tot
-            logc = 0.0
+            logc, nil = 0.0, False
             for part in PARTS:
                 b, se, status = _beta(model, part, f, level)
                 logc += b
+                nil = nil or status == NIL
                 lo, hi = boot.get((part, f, level), (None, None))
                 grp = model.struct[part]["maps"][f][level] if f in model.struct[part]["factors"] else ""
                 out.append({"part": part, "factor": f, "level": level, "group": grp, "relativity": round(math.exp(b), rd),
@@ -447,7 +465,7 @@ def _relativities(model, rows, cand, thin, boot, rd):
             out.append({"part": "cost", "factor": f, "level": level, "group": "", "relativity": round(math.exp(logc - cost_ref), rd),
                         "se_log": None, "lo": lo if used else None, "hi": hi if used else None, "exposure_share": round(share, rd),
                         "one_way": round(ow, rd) if ow is not None else None,
-                        "status": OUT if not used else "reference" if level == ref else "fitted"})
+                        "status": OUT if not used else "reference" if level == ref else NIL if nil else "fitted"})
     return out
 
 
@@ -487,12 +505,14 @@ def bootstrap(model, rows, kept, progress=None):
             continue
         valid += 1
         for f in cand:
-            cref = sum(_beta(m, p, f, refs[f])[0] for p in PARTS)
+            rb = [_beta(m, p, f, refs[f]) for p in PARTS]
+            cref = sum(x[0] for x in rb)
+            ref_ok = all(x[2] not in (NIL, "not estimable") for x in rb)
             for level in levels[f]:
-                tot, good = 0.0, True
+                tot, good = 0.0, ref_ok
                 for p in PARTS:
                     bb, _se, status = _beta(m, p, f, level)
-                    if status == "not estimable":
+                    if status in (NIL, "not estimable"):       # no visit on the level in this resample: the draw says nothing of it
                         good = False
                         continue
                     tot += bb
@@ -612,7 +632,8 @@ def fit_segment(e, c, with_bootstrap=True, progress=None):
             res[b] = r
             n, s, _u = r["model"].predict(r["cells"])
             f = r["cells"].copy()
-            f["fitted_visits"], f["fitted_cost"] = n, n * s * r["model"].balance
+            f["fitted_visits"] = [sig(float(v)) for v in n]                      # rounded: the same on every machine
+            f["fitted_cost"] = [sig(float(v)) for v in n * s * r["model"].balance]
             f.insert(0, "benefit", b)
             frames.append(f)
         say(f"M2 {b}: {r['fit']['status']}")

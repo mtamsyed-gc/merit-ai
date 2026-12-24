@@ -15,6 +15,7 @@
   {"label": "How to run Merit AI", "doc": "README.md"},
   {"label": "The plan, step by step (SPEC)", "doc": "SPEC.md"},
   {"label": "Where the build is (handover)", "doc": "HANDOVER.md"},
+  {"label": "Release notes 0.6.1", "doc": "docs/RELEASE_NOTES_0.6.1.md"},
   {"label": "Release notes 0.6.0", "doc": "docs/RELEASE_NOTES_0.6.0.md"},
   {"label": "Release notes 0.5.0", "doc": "docs/RELEASE_NOTES_0.5.0.md"},
   {"label": "Release notes 0.4.0", "doc": "docs/RELEASE_NOTES_0.4.0.md"},

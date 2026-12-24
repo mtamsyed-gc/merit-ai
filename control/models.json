@@ -1,6 +1,6 @@
 {
  "_note": "Model specs (SPEC Stream 4, step 1: one page per model, signed by the owner before the model is fitted on the pool). The owner's copy is the Claude Doc named under 'doc'; this file is what the code reads. Where SPEC decides a value its decision is named; where SPEC is silent the value is a reading of Claude's, marked proposed, written to every model manifest and listed for the owner in HANDOVER (P4). An unsigned spec lets a model be built and tested on synthetic data only: every output says so, and no version is released.",
- "version": "MD-1.4",
+ "version": "MD-1.5",
  "doc": "https://claude.ai/artifact/8FsjG9w7qXYG2YUizFHEYn",
  "unsigned": {
   "status": "proposed",
@@ -19,6 +19,8 @@
   },
   "interval_level": 0.9,
   "round": 6,
+  "coefficient_decimals": 8,
+  "_coefficient_decimals": "Estimates and standard errors of the coefficient tables are written to this many decimals (they are on the log scale). Beyond that the last digits move with the machine's maths library; found at laptop run 8.",
   "r_reference": {
    "status": "proposed",
    "rule": "D-8: each fit is repeated offline in R glm() by a person; the build writes the fitted cells (Parquet) and the coefficients (CSV) for it. No R runs in the build, and no gate asks for the R result: the reviewer records it by hand."
@@ -37,12 +39,38 @@
    "status": "proposed",
    "max_iterations": 100,
    "tolerance": 1e-10,
-   "rule": "Iteratively reweighted least squares, at most max_iterations steps, converged when the deviance moves by less than tolerance of itself. A fit that has not settled by then is 'did not converge' and is not used (G4.2 stops)."
+   "rule": "Iteratively reweighted least squares, at most max_iterations steps, converged when the deviance moves by less than tolerance of itself. A fit that has not settled by then is 'did not converge' and is not used (G4.2 stops).",
+   "polish": {
+    "status": "proposed",
+    "max_steps": 50,
+    "param_tolerance": 1e-13,
+    "rule": "For the reported fit the in-house steps go on after the deviance has settled, until no estimate moves by more than param_tolerance or the moves stop shrinking (at most max_steps more). statsmodels then starts from a solution that stands still, so the figures do not depend on which machine stopped a step earlier."
+   },
+   "agreement": {
+    "status": "proposed",
+    "tolerance": 1e-08,
+    "rule": "statsmodels' estimates and the in-house ones must agree within tolerance on every term. If they do not, the data do not pin the model down: it counts as not fitted and G4.2 stops."
+   },
+   "no_visits": {
+    "status": "proposed",
+    "log_shift": 30.0,
+    "rule": "A level of a factor that has life-years and no visit at all in the cells of a frequency fit has no finite estimate (the best fit is a rate of nil, which no step reaches). Its cells are left out of the frequency fit, which gives every other level the estimate and the fitted visits it would have had, and the level is written as nil: its term is the base less log_shift (a rate about 1e-13 of the base). Such a level is never the base the others are measured against: the base, and the reference level of M2's cost relativities, is the level with the most life-years among those with visits. (Where a design is kept for other cells, as in a bootstrap resample, and its base has no visit there, the constant is lowered by log_shift and the levels with visits raised by it; that draw then says nothing of the factor.) What follows from it: the scale (dispersion) and the standard errors are worked out on the cells left in, so they are larger than a fit that counted the nil cells as perfectly fitted would show; the level's status in M2's relativity table is 'no visits', in the cost rows too, it has no interval and is never merged with a neighbour on a test; a client's members on that level are expected to cost nil in that benefit (M3 and the client prediction read the cost relativity as it is); a resample of the bootstrap in which a level happens to have no visit is not counted for that level; a month of the year with no visit has a season factor of nil and is kept out of the season's centre. Open: a level with few life-years and no visit may be chance, not structure; in M2 the thin-level rule merges it before the fit, in M1 nothing does."
+   },
+   "wandering": {
+    "status": "proposed",
+    "last_step_above": 0.01,
+    "rule": "A fit whose deviance has settled while its last step still moved an estimate by more than last_step_above is not converged. This is how a combination of levels with life-years and no visit shows (no single level is empty, so no_visits does not find it): the estimate walks towards minus infinity by about 1 a step while the deviance stands still. A fit the data do hold moves by far less than this at its last step. It applies to every fit, the refits of the holdouts and the bootstrap included, where statsmodels is not run and the agreement rule cannot speak."
+   }
   },
   "non_positive_cost": {
    "status": "proposed",
    "rule": "A cell with visits and a payer cost of zero or less cannot enter a Gamma model. The plan does not say what to do with it (leave the cell out, or floor it), so nothing is done: the severity model of that group is not fitted, says so in these words, and G4.2 stops until the owner decides.",
    "reason": "a cell has visits and a cost of zero or less: the plan does not say how such a cell enters the cost model (owner question)"
+  },
+  "unmapped_factor": {
+   "status": "proposed",
+   "label": "Unmapped",
+   "rule": "SPEC G2.3: a factor with more than 10% of a cedant's exposure (life-years) unmapped is excluded from models. Read as: excluded for that cedant. In the data every model reads, all of that cedant's rows take the label 'Unmapped' on that factor, its mapped values too, so the cedant tells no model anything about the factor (in a fit its rows stand on the cedant's own term) and the factor stays for the other cedants. The share is worked out on the base tables as G2.3 does (limit: thresholds G2.3 flag_max). For a client whose own factor is over the limit, its exposure then counts as outside the model's domain on that factor (G6.4). The pairs of cedant and factor are listed in the model manifest and the prediction manifest (factors_left_out). Open: whether the factor should instead leave the model for every cedant."
   },
   "unseen_level": {
    "status": "proposed",
@@ -59,7 +87,7 @@
   }
  },
  "M1": {
-  "spec_version": "MS-M1 0.2",
+  "spec_version": "MS-M1 0.3",
   "signed_by": "",
   "signed_on": "",
   "name": "Trend and projection",
@@ -166,7 +194,7 @@
   }
  },
  "M2": {
-  "spec_version": "MS-M2 0.2",
+  "spec_version": "MS-M2 0.3",
   "signed_by": "",
   "signed_on": "",
   "name": "Multivariate relativities",
@@ -195,7 +223,7 @@
   },
   "cap": {
    "status": "D-7",
-   "rule": "Per claimant per policy year, all benefits together, excess allocated back pro rata; thresholds large_claim (provisional)."
+   "rule": "Per claimant per policy year, all benefits together, on developed cost (D-7: after development): where a claimant's developed cost of the year is above the level, every line of it is scaled down pro rata, so the claimant stands at the level exactly; thresholds large_claim (provisional). D-7's 'after trend' is not applied inside the models: costs enter in the money of their own year, the time term of each model carries the trend, and the provisional level is not yet indexed by year (D-7: indexed annually once the M5 study sets it). Open: whether the level should be indexed by year already now."
   },
   "unit": {
    "status": "proposed",
@@ -343,7 +371,7 @@
   },
   "new_cedant": {
    "status": "proposed",
-   "rule": "Applied to a cedant the fit did not hold (out-of-cedant holdout, the lift of G5.4, any client), the cedant term is the life-year-weighted mean of the fitted cedants' terms."
+   "rule": "Applied to a cedant the fit did not hold (out-of-cedant holdout, the lift of G5.4, any client), the cedant term is the life-year-weighted mean of the fitted cedants' terms, taken over the cedants that have visits in the benefit. A cedant with life-years and no visit in a benefit (it does not cover the benefit, or its claims are missing) has a term of nil (common.estimator.no_visits); counted in, it would take the mean, and the expectation of any new cedant, to nil. The fit table's notes say how many cedants were left out of the mean. Open: whether such a cedant's life-years belong in the benefit's model at all."
   },
   "structure_and_holdout": {
    "status": "proposed",
@@ -524,7 +552,26 @@
   "rule": "The exits of P4 and P5 are shown on synthetic data. M2's minimum (D-3: 20,000 life-years, five cedants) is beyond the self-test's small pool, so the models are shown on the planted sample written as base tables (meritai/modeldemo.py): six cedants, every one full-use, every month developed, policyholders of very different sizes each with its own planted level, and an earned premium. A pool of that size built through the whole chain is a volume run, made when the owner asks for it. It holds as many life-years as the G4.1 sample, so that sampling noise is small: the demonstration is of the method, not of what a pool of a given size can show.",
   "policyholder_spread": "plant.json heterogeneity.policyholder_sigma",
   "size_spread": "plant.json members.policy_size_lognormal (its spread)",
-  "premium": "the planted cost of each policyholder's mix / a target loss ratio drawn per policyholder (plant.json premium.loss_ratio_target_range)"
+  "premium": "the planted cost of each policyholder's mix / a target loss ratio drawn per policyholder (plant.json premium.loss_ratio_target_range)",
+  "benchmark_columns": {
+   "rule": "So that the benchmark, the client position and the client pack can be shown on the same pool as the models, the demonstration pool also carries the columns the benchmark step reads. They are made up and plant nothing: one TPA, a provider type by benefit group, no diagnosis chapter, a provider drawn from the line number, one provider region, every claim reported in its own month (so every completion factor is 1), and a month-maturity table that says every month is developed.",
+   "tpa": "Demo TPA",
+   "provider_type": {
+    "IP": "Hospital",
+    "Pharmacy": "Pharmacy",
+    "Dental": "Dental Center",
+    "Optical": "Optical Center"
+   },
+   "provider_type_other": "Clinic",
+   "icd_chapter": "Not Available",
+   "providers": 40,
+   "provider_region_group": "Demo region",
+   "factor_basis": "IBNR",
+   "network_rollup_other": "Unmapped",
+   "provider_prefix": "DEMO-",
+   "completion_factor": 1.0,
+   "maturity_reason": "mature"
+  }
  },
  "M3": {
   "spec_version": "MS-M3 0.1",
@@ -702,7 +749,7 @@
    "rule": "The client's own ratio = its capped developed cost / the pool expectation over all its developed UW years. The expectation carries M1's index month by month, so both sides stand at the same date. Developed months only: blending a thin client's completion factors with the pool's development benchmark is not built."
   },
   "credibility": {
-   "status": "SPEC Stream 6 step 5, D-3; proposed: the client is one unit against the K found between policyholders (owner question)",
+   "status": "SPEC Stream 6 step 5, D-3; owner 2026-12-24 22:31 Dubai (Q69): the client is one unit against the K found between policyholders, a Z above z_rule.flag_above is a Flag for the client actuary, and a K between cedants is added once the real pool has enough cedants to estimate it",
    "rule": "Z = w / (w + K): w the client's life-years over those UW years, K the released M3's (D-3: client K at policyholder level). Client adjustment = Z x own ratio + 1 - Z."
   },
   "large_loss": {
@@ -735,7 +782,7 @@
    "rule": "The client's policyholders are listed as in M3's watch list, with the released K. Their complement is the pool expectation on their own mix, not the client's level. In every scenario they stand at M1's trend and the expiring rate."
   },
   "z_rule": {
-   "status": "open: G6.6 names an owner rule and gives none",
+   "status": "owner 2026-12-24 22:31 Dubai (Q69): kept as built until a K between cedants can be estimated; what a small client is stays open",
    "flag_above": 0.9,
    "rule": "A Z above flag_above is a Flag for the client actuary to read against the client's size, until the owner sets what a small client is."
   },
@@ -801,8 +848,8 @@
    "rule": "The client's experience is capped at the large-claim cap the models of the prior were fitted at. Where today's cap is not theirs, no prediction is made."
   },
   "benefits": {
-   "status": "proposed",
-   "rule": "The result holds the benefit groups the prior covers: those M2 fitted and M3 has a base rate for. The client's capped developed cost in any other group, and its cost with no exposure row, is not in the result, while the premium is whole: the amount and its share of the client's cost are printed, and the loss ratio is low by about that share."
+   "status": "the rule proposed; its limits decided by the owner 2026-12-24 22:31 Dubai (Q84)",
+   "rule": "The result holds the benefit groups the prior covers: those M2 fitted and M3 has a base rate for. The client's capped developed cost in any other group, and its cost with no exposure row, is not in the result, while the premium is whole: the amount and its share of the client's cost are printed, and the loss ratio is low by about that share. Gate G6.4 raises a Flag for the client actuary when that share is above thresholds G6.4 cost_not_in_result_flag_above and stops above cost_not_in_result_stop_above."
   }
  }
 }

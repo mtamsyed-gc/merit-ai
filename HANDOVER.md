@@ -1,6 +1,6 @@
 # Handover — Merit AI
 
-Last updated: 2026-12-24 Dubai, late evening (0.6.0: phase P5 built on synthetic data: model M3, check G5.5, the client prediction, gate G6, launchers 20 and 21: see "P5"; the owner has questions Q67 to Q83). Before, 17:50 (0.5.0: phase P4 built on synthetic data: models M1 and M2, gates G4 and G5, model card, inventory, review and release, launchers 14 to 19; an independent review of it, one high and thirteen lesser findings, each fixed or recorded: see "P4"; the owner's reply of 15:50 recorded with a caution: match rate and benchmark readings decided, model specs 0.1 accepted, 0.2 waiting; PR 12 merged to main. Before that, 15:20: 0.4.0: phase P3 built on synthetic data after the owner's "proceed" of 12:08: benchmark tables, gate G3, client position and pack, gate G7; two independent reviews (three blockers in the first, none in the second), all fixed or recorded: see "P3" below. 0.3.0 run on t-surface the same afternoon, all passed: "Laptop run 5". Before, same day: 12:40 (0.3.0: check G1.3 built after the owner's "proceed" of 12:08 on a proposed rate, gate G1 complete, government schemes included, a step that finds Merit runs: see "P2 completion" below. Before, same day, 11:50: 0.2.2 and the Merit AI page run on t-surface: all page checks ok, 11 of 11 suites pass: see "Laptop run 3" below. Before, same day: 0.2.2: contract re-pinned to IP5-0 = Merit v13.0.0 onwards, runs stored as Parquet are read: see "Merit IP5-0" below; 10 suites pass. Before: 2026-12-20 Dubai, 23:55 (owner 23:33: "Take control of my laptop and install all pips you need": statsmodels, patsy and packaging installed on t-surface; self-test PASSED there; the run found base tables not byte-identical on many cores, fixed in 0.2.1, merged to main on the owner's word 21 Dec 08:20 ("Merge", pull request #8), 9 of 9 suites pass on the laptop and in the cloud: see "Laptop run 2" below. Before: merged to main on the owner's word, 13:48: "Merge" - pull requests #6, the IP4-15 re-pin, and #7, P2 Pool v1; P2 is merged, not closed: G1.3, the laptop self-test and the owner decisions below are still open. Before: owner confirmed the six proposals in use, 08:23: now decided, PO-1.2 / CW-1.4; laptop run on t-surface 13:18: 8 of 9 suites pass, the self-test did not start because statsmodels, patsy and packaging are not installed there: see "Laptop run" below. Earlier the same day: P2 Pool v1 built as far as SPEC and the decided items reach, version 0.2.0, built on branch `claude/p2-pool-v1`; G1.3 not built; owner decisions Q15-Q24 and R1-R5 below; independent review done, its blocker and majors fixed or listed; 9 suites pass; not run on the laptop or the pool. Same day, before: contract re-pinned to IP4-15 = Merit v11.6.0 onwards, current Merit v12.8.0, ete-dashboard 134e4d4, owner 20 Dec 01:29 Dubai: "Downstream contract re-pin sweep"; synthetic runs carry the six claims fields kept as reported, blank; thresholds TH-1.3; 6 suites pass. Before: 2026-12-01 Dubai (text only: the current Merit release is v11.5.0, released 1 Dec 2026, ete-dashboard main 2093986; its contract is still IP4-14, so the pin holds and nothing was re-pinned or re-run. Before: 2026-11-30 Dubai (contract re-pinned to IP4-14 = Merit v10.9.0 onwards, Merit v11.3.1 at the time, ete-dashboard fc67bc6, owner's overnight approval of 29 Nov: "re-pin merit-ai from IP4-13 to IP4-14 with a regression run"; synthetic runs carry VisitPayerShare; 6 suites pass. Before: 2026-11-16 (packages aligned with Merit v10: Python 3.14, duckdb 2.0.0, no fetchone(); owner answered Q1, Q8 and Q13(b); thresholds TH-1.1. Before: 2026-11-15 (contract re-pinned to IP4-13 = Merit v8.0.9 onwards, current Merit v10.7.0, ete-dashboard 52da4ce, owner: "If MeritAI needs contract pinning do that"; synthetic runs carry the IP4-12 / IP4-13 columns; the exceptions files are checked per file. Before: 2026-10-31 (contract re-pinned to IP4-11 = Merit v7.8.2, ete-dashboard 0fa7e5b, owner's instruction; synthetic runs carry the IP4-10 scope columns. Before: 2026-10-26 (contract re-pinned to IP4-9 = Merit v7.5.0, ete-dashboard 3eaaa30, owner's instruction; before: 2026-10-25 P1 Foundations, re-pin to the Merit v7.3.2 source a350841, synthetic runs stamped).
+Last updated: 2026-12-24 Dubai, 23:00 (0.6.1: the prediction as a sheet of the client pack, with gate G7 on it: see "P5, the prediction in the pack"; questions Q90 to Q105; the second independent review and the four points of the actuarial note's comparison of code and plan: see the two sections after "Independent review of 0.6.1"; laptop run 8 of 0.6.0 and what it led to: see "Laptop run 8" and "The same files on every machine"). Before, the same evening (0.6.0: phase P5 built on synthetic data: model M3, check G5.5, the client prediction, gate G6, launchers 20 and 21: see "P5"; the owner has questions Q67 to Q83). Before, 17:50 (0.5.0: phase P4 built on synthetic data: models M1 and M2, gates G4 and G5, model card, inventory, review and release, launchers 14 to 19; an independent review of it, one high and thirteen lesser findings, each fixed or recorded: see "P4"; the owner's reply of 15:50 recorded with a caution: match rate and benchmark readings decided, model specs 0.1 accepted, 0.2 waiting; PR 12 merged to main. Before that, 15:20: 0.4.0: phase P3 built on synthetic data after the owner's "proceed" of 12:08: benchmark tables, gate G3, client position and pack, gate G7; two independent reviews (three blockers in the first, none in the second), all fixed or recorded: see "P3" below. 0.3.0 run on t-surface the same afternoon, all passed: "Laptop run 5". Before, same day: 12:40 (0.3.0: check G1.3 built after the owner's "proceed" of 12:08 on a proposed rate, gate G1 complete, government schemes included, a step that finds Merit runs: see "P2 completion" below. Before, same day, 11:50: 0.2.2 and the Merit AI page run on t-surface: all page checks ok, 11 of 11 suites pass: see "Laptop run 3" below. Before, same day: 0.2.2: contract re-pinned to IP5-0 = Merit v13.0.0 onwards, runs stored as Parquet are read: see "Merit IP5-0" below; 10 suites pass. Before: 2026-12-20 Dubai, 23:55 (owner 23:33: "Take control of my laptop and install all pips you need": statsmodels, patsy and packaging installed on t-surface; self-test PASSED there; the run found base tables not byte-identical on many cores, fixed in 0.2.1, merged to main on the owner's word 21 Dec 08:20 ("Merge", pull request #8), 9 of 9 suites pass on the laptop and in the cloud: see "Laptop run 2" below. Before: merged to main on the owner's word, 13:48: "Merge" - pull requests #6, the IP4-15 re-pin, and #7, P2 Pool v1; P2 is merged, not closed: G1.3, the laptop self-test and the owner decisions below are still open. Before: owner confirmed the six proposals in use, 08:23: now decided, PO-1.2 / CW-1.4; laptop run on t-surface 13:18: 8 of 9 suites pass, the self-test did not start because statsmodels, patsy and packaging are not installed there: see "Laptop run" below. Earlier the same day: P2 Pool v1 built as far as SPEC and the decided items reach, version 0.2.0, built on branch `claude/p2-pool-v1`; G1.3 not built; owner decisions Q15-Q24 and R1-R5 below; independent review done, its blocker and majors fixed or listed; 9 suites pass; not run on the laptop or the pool. Same day, before: contract re-pinned to IP4-15 = Merit v11.6.0 onwards, current Merit v12.8.0, ete-dashboard 134e4d4, owner 20 Dec 01:29 Dubai: "Downstream contract re-pin sweep"; synthetic runs carry the six claims fields kept as reported, blank; thresholds TH-1.3; 6 suites pass. Before: 2026-12-01 Dubai (text only: the current Merit release is v11.5.0, released 1 Dec 2026, ete-dashboard main 2093986; its contract is still IP4-14, so the pin holds and nothing was re-pinned or re-run. Before: 2026-11-30 Dubai (contract re-pinned to IP4-14 = Merit v10.9.0 onwards, Merit v11.3.1 at the time, ete-dashboard fc67bc6, owner's overnight approval of 29 Nov: "re-pin merit-ai from IP4-13 to IP4-14 with a regression run"; synthetic runs carry VisitPayerShare; 6 suites pass. Before: 2026-11-16 (packages aligned with Merit v10: Python 3.14, duckdb 2.0.0, no fetchone(); owner answered Q1, Q8 and Q13(b); thresholds TH-1.1. Before: 2026-11-15 (contract re-pinned to IP4-13 = Merit v8.0.9 onwards, current Merit v10.7.0, ete-dashboard 52da4ce, owner: "If MeritAI needs contract pinning do that"; synthetic runs carry the IP4-12 / IP4-13 columns; the exceptions files are checked per file. Before: 2026-10-31 (contract re-pinned to IP4-11 = Merit v7.8.2, ete-dashboard 0fa7e5b, owner's instruction; synthetic runs carry the IP4-10 scope columns. Before: 2026-10-26 (contract re-pinned to IP4-9 = Merit v7.5.0, ete-dashboard 3eaaa30, owner's instruction; before: 2026-10-25 P1 Foundations, re-pin to the Merit v7.3.2 source a350841, synthetic runs stamped).
 
 Read this, then CLAUDE.md, then the SPEC.md sections the task names.
 
@@ -47,8 +47,20 @@ pools.
 **Caution (independent review of P4, 24 Dec).** One short reply is read here as the answer to four different asks, and
 in the list he answered only the match rate carried the words "I recommend yes". The table above is Claude's reading
 of his reply, not his own statement point by point. Nothing real rests on it yet: no real run is loaded, no benchmark is
-published outside synthetic pools, and no model can be released while spec 0.2 is unsigned. **Before the first real
+published outside synthetic pools, and no model can be released while the specs in force (0.3 for M1 and M2 since 24 Dec evening; 0.2 before) are unsigned. **Before the first real
 run, ask him to confirm in his own words: the match rate, the benchmark readings (Q32 to Q52) and the model specs.**
+
+## The owner's word of 2026-12-24, 22:31 Dubai: "Yes"
+At 22:24 he wrote "Explain context to both". Claude read "both" as the two questions flagged in its reply before (Q69
+and Q84), explained each with what is built and a recommendation, and ended "Say 'yes to both' and I build them that
+way". He answered "Yes" at 22:31. Recorded as:
+| Question | Decided |
+| --- | --- |
+| Q69, the weight of a client's own experience | Kept as built: K between policyholders; a Z above 0.9 is a Flag the client actuary signs. A second K, measured between cedants, is added once the real pool has enough cedants to estimate it (how many is enough is not set) |
+| Q84, client cost in benefit groups the models do not cover | A Flag for the client actuary above 2% of the client's cost, a Stop above 10%. Built in check G6.4 (`control/thresholds.json` G6.4, TH-1.7). The numbers were Claude's suggestion and he accepted them |
+What G6.4 tests: the share is held against the amounts recorded beside it, and the two amounts (cost in the result,
+cost not in it) must add up to the client's capped cost worked out again from its base tables. The figure also holds
+cost with no exposure behind it, and the message says so.
 
 ## Status
 | Phase | State |
@@ -56,8 +68,8 @@ run, ask him to confirm in his own words: the match rate, the benchmark readings
 | P1 Foundations | Built 2026-10-25 — see "P1" below |
 | P2 Pool v1 (Streams 1-2) | **Built on synthetic data; gates G1 and G2 complete (0.3.0, 2026-12-24); NOT closed**: no real run loaded yet — see "P2 completion" and "P2" below. Three rules rest on proposals (the match rate was recorded as decided on 24 Dec 15:50, see "The owner's word" and its caution); five are open and not applied |
 | P3 Benchmarks (Streams 3, 7) | **Built on synthetic data; gates G3 and G7 complete (0.4.0, 2026-12-24); NOT closed**: no real pool, no pilot client, and twenty rules are Claude's readings for the owner to confirm — see "P3" below. Not built: Power BI report, manual, model cards, PDF, LenAI narrative |
-| P4 Models I (M1, M2) | **Built 2026-12-24 on synthetic data (0.5.0): M1, M2, gates G4 and G5, model card, inventory, review, release.** Not released: specs 0.2 not signed. See "P4" below |
-| P5 Client application (M3, Stream 6) | **Built 2026-12-24 on synthetic data (0.6.0): M3, check G5.5, the client prediction, gate G6.** Not closed: specs not signed, no pilot renewal, the prediction is not yet in the client pack (G7). See "P5" below |
+| P4 Models I (M1, M2) | **Built 2026-12-24 on synthetic data (0.5.0): M1, M2, gates G4 and G5, model card, inventory, review, release.** Not released: specs not signed (0.3 since the estimator rules of 24 Dec evening). See "P4" below |
+| P5 Client application (M3, Stream 6) | **Built 2026-12-24 on synthetic data (0.6.0): M3, check G5.5, the client prediction, gate G6.** Not closed: specs not signed, no pilot renewal. **0.6.1 (24 Dec): the prediction is a sheet of the client pack, held by gate G7.** See "P5" and "P5, the prediction in the pack" below |
 | P6-P7 | Not started |
 
 ## The page (2026-12-24)
@@ -582,6 +594,45 @@ Fix (0.2.1): `contract.connect()` opens every connection on one thread; `pool.co
 same footing; test_contract checks both and that no module opens a connection of its own. The defect was in the P2 code
 merged at 13:48 and was not caught in the cloud (2 CPUs) or by the first laptop run.
 
+## Laptop run 8 (24 Dec 2026, about 20:50 to 22:10 Dubai; M3 and the client prediction)
+Version 0.6.0, commit 96e38b9, in `C:\Users\mtams\Documents\20261224_v16`, Python 3.14.6, synthetic data only, nothing
+installed, no code changed.
+| Step | Result |
+| --- | --- |
+| Self-test | PASSED (exit 0, 98 s) |
+| Model demonstration | PASSED (exit 0, 2,056 s), snapshot S6263f842d528 as in the cloud. M3: G4.1 15.04% against 15.08% planted; K = 74 life-years from 1,200 policyholders; G5.5 blend 0.0915, pool alone 0.2059, own alone 0.0936: all as in the cloud. The three releases refused (specs not signed) |
+| Same bytes as the cloud, 22 model files | **15 the same, 7 not.** The same: m1_trend, m1_projection, m1_season, m1_holdout; m2_relativities, m2_levels, m2_holdout, m2_notes and **m2_lift (the file that differed at run 7: confirmed)**; all seven M3 tables. Not the same: m1_coefficients, m1_fit, m1_cells; m2_coefficients, m2_fit, m2_cells; m3_cells |
+| Client prediction for P003, the whole pool as prior | As expected: exit 1, G6 STOP (G6.2, G6.3), G6.6 FLAG, five PASS; `NOT_FOR_USE.txt` written; prediction.csv, prediction_policyholders.csv and prediction_domain.csv have the cloud's SHA256 (AED 1,206,975,365; loss ratio 89.9%) |
+| A typed trend under the name base | Refused, exit 2 |
+| Tests, each suite through run_all.py, three at a time | 15 of 15 passed (gate cases 1,609 s, models 936 s). No Merit copy beside the folder |
+| Launchers 20 and 21 | There, CRLF on every line; not run |
+Found: (1) M1's frequency model for Maternity had estimates the data do not pin down (constant -28.87 with a standard
+error of 754 on the laptop, -28.87 with other digits in the cloud): the made-up pool has no maternity visit for men nor
+for four age bands, and the gates passed. (2) The fit tables printed the gap between the two estimators to three
+digits, which is rounding noise. (3) The fit tables held "claims without exposure" such as -4.77e-07 where 0 is meant.
+(4) The cell files hold fitted values to the last digit. All four are taken up in "The same files on every machine".
+Run 7 had compared seven files only, so the coefficient and fit tables had never been held against the cloud before.
+
+## The same files on every machine (24 Dec 2026, after laptop run 8; in 0.6.1; specs MS-M1 0.3 and MS-M2 0.3)
+The difference was reproduced in the cloud by running the same fit twice, once with the maths library told to behave
+as on an older processor with eight threads (OPENBLAS_CORETYPE=Haswell, OPENBLAS_NUM_THREADS=8, numpy's AVX512 paths
+off): the same files differed as on the laptop. Causes and what was done, all in `meritai/glm.py` unless said:
+| Cause | Rule now (control/models.json common.estimator, all proposed) |
+| --- | --- |
+| A level with life-years and no visit at all has no finite frequency estimate; the steps wandered toward minus infinity and stopped at a different place on each machine. The dispersion of that model was wrong with it (0.23 where it is 1.03) | `no_visits`: the level's cells are left out of the frequency fit (every other level keeps the estimate and the fitted visits it would have had) and the level is written as nil: the base less 30 on the log scale. Named in the fit table. Such a level is never the base: the base, and the reference of M2's cost relativities, is the level with the most life-years among those with visits. In M2 its status in the relativity table is "no visits", in the cost rows too; it has no interval and is never merged with a neighbour on a test. The dispersion and the standard errors are worked out on the cells left in. A client's members on such a level are expected to cost nil in that benefit |
+| A combination of levels with life-years and no visit, which no single level shows, sent a refit (holdout, bootstrap) toward minus infinity without a word | `wandering`: a fit whose deviance has settled while its last step still moved an estimate by more than 0.01 is not converged, in every fit |
+| Where the steps stop turned on the last digit of a deviance (the Gamma model closes in slowly) | `polish`: for the reported fit the in-house steps go on until no estimate moves; statsmodels then starts from a solution that stands still |
+| The gap between statsmodels and the in-house solution was printed as a number | `agreement`: the two must agree within 1e-08 on every term, and the fit table says only that they do. If they do not, the model counts as not fitted and G4.2 stops (the laptop's suggestion of a gate on a large gap) |
+| Estimates written to 10 significant digits: for a small coefficient that is the 13th decimal | `common.coefficient_decimals`: estimates and standard errors to 8 decimals |
+| "Claims without exposure" was the difference of two sums added in different orders | Added exactly (`math.fsum`): nil is 0 |
+| Fitted values in the cell files unrounded | Rounded to 10 significant digits |
+Shown: with the imitated processor every CSV table of M1 and M2 has the same SHA256 as without it. **Not byte-identical
+across machines: m1_cells.parquet and m2_cells.parquet** (about ten of a million fitted values differ in the 10th digit:
+no rounding closes that for a million numbers), and m3_cells with them where it reads them. They are identical when
+built twice on one machine, which is what the review of a model tests. To confirm on the laptop at the next run.
+Effect on figures: M1's Maternity trend interval is wider than before (its dispersion was understated); nothing else
+moved beyond the digits now rounded away. The specs of M1 and M2 are 0.3 for it; the spec document has the rules.
+
 ## Laptop run 7 (24 Dec 2026, about 17:45 to 18:15 Dubai; the models)
 Version 0.5.0, commit b4ac44c, in `C:\Users\mtams\Documents\20261224_v13`, Python 3.14.6 (duckdb 2.0.0, pandas 3.0.6,
 numpy 2.5.3, statsmodels 0.15.0, scipy 1.18.1), synthetic data only, nothing installed, no code changed. Steps a, b and
@@ -697,6 +748,11 @@ Tests on the code as committed (cloud, 24 Dec): `py tests/run_all.py` 15 of 15 s
   the higher. Error on a left-out cedant's total: model 0.122, pool average 0.287, one-way tables 0.091. So the model
   beats the one-way tables on ranking on both holdouts and not on the totals of cedants left out, where both miss by
   the cedant's own level (planted at about 10%). G5.4 judges the ranking; the totals' figure is shown in G5.3 (Q64).
+  **Corrected at 0.6.1:** on the totals of cedants left out the result is not settled. The demonstration pool of 0.6.1
+  is another draw (it gained the benchmark columns), and there the model is the nearer: 0.116 against 0.129 for the
+  one-way tables (pool average 0.295); ranking as before in the model's favour (cedants left out: Gini 0.2642 against
+  0.2551, error by tenth 1.80% against 12.12%; a year on: 0.2735 against 0.2646, 1.68% against 13.48%). So on a cedant's
+  total neither method wins: both miss by the cedant's own level, and which is nearer turns on the draw.
 - On a pool built through the whole chain (the tests' six small cedants, D-3 minimum lowered in the test only) both
   models run, tie to the base tables (G4.3 PASS, by the check's own query, with the cap biting) and leave the restricted
   cedant out. **Gate G4 is STOP there all the same**: the in-patient cost model does not settle within the 100 steps
@@ -746,7 +802,7 @@ determinism of a second fit in a fresh process, the DuckDB rules and the data bo
 | Q61 | Monitoring, champion and challenger (Stream 5 steps 7 and 8) | Left to P7, as SPEC's build sequence has it |
 | Q62 | M2: the held-out year and cedants help choose merging, grouping and selection (SPEC step 5 selects on the holdout). Should G5 be scored on a structure worked out without them (a nested holdout, slower)? | As built: structure fixed once, coefficients refitted; said on the card |
 | Q63 | Who signs: names are typed at the launcher and compared, not proven. Is that enough for D-9, or should sign-offs come from a file SB or the reviewer keeps? | Typed names; owner signs G4 Flags, reviewer G5 Flags |
-| Q64 | "Beats one-way tables out-of-cedant" (build sequence 4): by which measure? Built: by ranking (Gini and double lift on the cedants left out, G5.4). Not judged: the error on each left-out cedant's total, where on the demonstration pool the one-way tables are closer (0.091 against 0.122). Should that be a Stop as well? Then M2 would stop on the demonstration pool | Ranking is the Stop; the totals' error is shown in G5.3 |
+| Q64 | "Beats one-way tables out-of-cedant" (build sequence 4): by which measure? Built: by ranking (Gini and double lift on the cedants left out, G5.4). Not judged: the error on each left-out cedant's total, where the two are close and which is nearer turns on the draw of the demonstration pool (one-way 0.091 against the model's 0.122 at 0.5.0; 0.129 against 0.116 at 0.6.1). Should that be a Stop as well? Then M2 would stop on some pools for a reason that is not the model's | Ranking is the Stop; the totals' error is shown in G5.3 |
 | Q65 | A cell with visits and a payer cost of zero or less (reversals): leave it out of the cost model, floor it, or stop? | Stops: the cost model of that group is not fitted and says why |
 | Q66 | Claims whose cell has no exposure are left out of the fit and shown. Should a limit stop the model? | No limit; shown on the card and in the fit table |
 
@@ -815,7 +871,7 @@ a prior without the client passes every Stop of G6; G6.6 is a Flag (Z 0.999 from
 | --- | --- | --- |
 | Q67 | Sign model spec MS-M3 0.1 and the client-run spec CA 0.1 (`control/models.json`; not yet in the spec document) | In use, not signed: M3 is not released, G6.2 stops every prediction |
 | Q68 | D-3 names a floor and a cap for K and gives no values | None applied |
-| Q69 | **Z for a client.** K is estimated between policyholders (D-3). A whole cedant against that K has Z close to 1 (test pool 0.999), so its own experience is the result. Is the client the cedant with a K of its own (D-3: reviewed at 10 cedants), or is the blend meant per policyholder? | The cedant as one unit with the policyholder K; its policyholders listed beneath with their own Z |
+| Q69 | **Z for a client.** K is estimated between policyholders (D-3). A whole cedant against that K has Z close to 1 (test pool 0.999), so its own experience is the result. Is the client the cedant with a K of its own (D-3: reviewed at 10 cedants), or is the blend meant per policyholder? | The cedant as one unit with the policyholder K; its policyholders listed beneath with their own Z **DECIDED 24 Dec 22:31 Dubai (see "The owner's word of 2026-12-24, 22:31"): kept as built; a K between cedants is added once the real pool has enough cedants.** |
 | Q70 | G6.6, "a small client cannot get Z above 0.9": what is small? | Every Z above 0.9 is a Flag for the client actuary |
 | Q71 | The prior may hold nothing of the client (G6.3). For a pool member that means M1, M2 and M3 fitted, reviewed and released on the pool without it: one set per client | As written; launcher 20 takes that snapshot |
 | Q72 | The premium "at the proposed rate" (Stream 6 step 7) | The window's earned premium x (1 + a typed rate change); M3's watch list: the expiring rate |
@@ -830,7 +886,7 @@ a prior without the client passes every Stop of G6; G6.6 is a Flag (Z 0.999 from
 | Q81 | G4.1 for M3: how close to the planted spread | Within 1.5 points on a 2,000,000 life-year sample (seeds gave 14.3% to 15.7% against 15.1%) |
 | Q82 | The demonstration pool: with a few very large policyholders the blend equals the own experience and G5.5 cannot tell them apart | 200 policyholders per cedant with a wide spread of sizes |
 | Q83 | Cap override (Stream 6 step 8) | Not built: the models are fitted at one cap |
-| Q84 | **Benefit groups the models do not cover** (a group M2 did not fit, lines with no benefit group, cost with no exposure row) are not in the result, while the premium is whole. Should a share above some level be a Flag or a Stop? The same holds for M3's watch list | Printed with the amount and its share; G6.8 stops if it is not printed; no limit |
+| Q84 | **Benefit groups the models do not cover** (a group M2 did not fit, lines with no benefit group, cost with no exposure row) are not in the result, while the premium is whole. Should a share above some level be a Flag or a Stop? The same holds for M3's watch list | Printed with the amount and its share; G6.8 stops if it is not printed; no limit **DECIDED 24 Dec 22:31 Dubai: a Flag for the client actuary above 2% of the client's cost, a Stop above 10% (check G6.4, thresholds TH-1.7).** |
 | Q85 | The review dates are held against the day of the run. A typed as-of date replaces it. Should a date before the day of the run be refused? | Allowed, recorded and printed with the overrides |
 | Q86 | The spec of the client run (CA 0.1) is not signed. The gate table has no row for it | Every output says so and G6.8 stops if it does not; no check stops the prediction itself. The pack is to refuse such a prediction once it carries one |
 | Q87 | Stream 6 step 1: "even if the client never joins the pool". The run reads the client from the pool | A client outside the pool cannot be predicted yet; said in the control file |
@@ -871,14 +927,151 @@ order, the runtime rules and determinism in order.
 | 26 | Launchers did not strip quotes from every typed value | **Fixed** |
 
 
+## P5, the prediction in the pack (2026-12-24, version 0.6.1)
+Governing text: SPEC Stream 7 step 6 (the client deliverable holds "prediction with interval and decomposition"),
+Stream 6 step 7 (the decomposition: pool expectation, client adjustment, Z, trend, large-loss load), gate G7 (its five
+rows), the build sequence ("P5 ... Exit: ... G6 and G7 on a pilot renewal"). The plan does not say when a pack may take a
+prediction in, which figures the sheet shows or what G7 checks of it: all of that is Claude's reading, marked
+`"status": "proposed"` in `control/pack.json` ("prediction"), written into the pack's manifest as `pack.prediction`
+and listed below.
+
+What was built
+- `meritai/pack.py`: `build(..., scenario=None, signoffs=None)`. With a scenario named, the pack reads
+  `<client folder>\prediction\<scenario>`, refuses it unless the spec of the client run is signed, the prediction was
+  made under the signed spec and under the spec version and control files in force, it is this client's prediction
+  of that name on the snapshot of the published benchmarks and its manifest says G6 passed; then writes the sheet
+  "Prediction" after "Benchmarks" (up to 16 figures per segment, each tied to `prediction.csv` by market and
+  segment, each with the client's badge and a basis: the result with its 90% range, the decomposition of Stream 6
+  step 7, the rate change, the share outside the models' domain, the cost not in the result and its share), the
+  notes under it and two sentences of the narrative. The notes are the pack's own client-facing wording
+  (`control/pack.json` prediction.notes and prediction.not_included: the models, the level of the range, the trend
+  and rate used, what was typed, what is not included, the benefit groups in and out); no amount is written in a
+  note; an item the client run lists as not included and the template has no entry for stops the build. The
+  manifest gets a "prediction" entry (scenario, prior snapshot, who prepared it, spec version, model versions,
+  hash of the prediction's manifest and files). `review(..., signoffs=None)` keeps that entry and refuses the
+  prediction's preparer as reviewer.
+- `meritai/checks/g7.py`: G7.1 holds the prediction's manifest and files against the pack's manifest and runs the whole
+  of gate G6 again on the prediction as it stands, with the sign-offs given (so a model withdrawn or changed, a prior
+  that now holds the client, an unsigned Flag or a prediction made again stops the pack), holds the review date of
+  each model against the day G7 runs (G6 holds it against the date stored in the prediction), and writes into its
+  finding what G6 said this time and who had signed its Flags; the figures of the sheet are
+  tied to `prediction.csv`; the sheets expected are the template's with or without the Prediction sheet, as the
+  manifest says. G7.2 holds the badge of each of those figures against the badge and the Z of `prediction.csv`. G7.3
+  needs no change (the new sentences hold only figures of the pack). G7.4 applies G6.7 again and stops figures of a
+  prediction in a pack whose manifest names none. G7.5 stops a review by the person who prepared the prediction.
+- `run.py pack --scenario --signoffs`, `run.py review --signoffs`; launchers 10 and 11 ask for them.
+- `meritai/modeldemo.py`, `control/models.json` ("demonstration.benchmark_columns"): the demonstration pool holds the
+  columns the benchmark step reads (TPA, network rollup, provider type, ICD chapter, provider, region, reported month)
+  and `month_maturity.parquet` (every month mature, factor 1). All made up. Its snapshot ID changed.
+- Tests: `tests/test_gate_cases.py`, section "gate G7 on a client pack that carries a prediction": the refusals, the
+  pack end to end on the demonstration pool (benchmark published, models released on the prior without P003,
+  prediction with its Flag signed), 30 fail-on-purpose cases and 5 as-built cases over G7.1 to G7.5, the review,
+  the command line, and the same pack built twice byte-identical. Not exercised end to end: a pool with two
+  segments, a client without premium, a typed trend (their notes are tested on the note builder alone).
+
+What was shown: on the demonstration pool at test size the pack with the prediction passes G7.1 to G7.4 and is released
+by the second actuary's review; the model demonstration at full size passes on the changed pool with the same fitted
+figures as 0.6.0 (M3: K = 74 life-years, G4.1 15.04% against 15.08%, G5.5 0.0915 / 0.2059 / 0.0936).
+What was not: nothing on real data; no pilot renewal (P5's exit); on a real pool no pack can carry a prediction until
+the owner signs the spec of the client run (CA 0.1, Q67).
+
+### For the owner (P5, the prediction in the pack)
+| # | The plan is silent on | Built as (proposed) |
+| --- | --- | --- |
+| Q90 | When a pack may carry a prediction | Only when asked for by scenario name; the spec of the client run signed; made under the signed spec; G6 passed with every Flag signed. One scenario per pack |
+| Q91 | What gate G7 checks of the prediction | Its files unchanged since the pack was built, and the whole of gate G6 run again at the build and at the review. So the sign-off file of G6 is needed again, and a model withdrawn after the pack was built stops it |
+| Q92 | Which figures the sheet shows | Per segment: expected capped claims with the 90% range, pool expectation, trend factor, client adjustment, Z, large-loss load (nil), projected premium, expected loss ratio with its range. Not shown: the client's policyholders (the watch list), the domain table, K |
+| Q93 | The badge of each figure of the sheet (Stream 7 step 5: a badge on every figure) | The client's badge, from the Z of its own experience, on all of them, the pool expectation included. Should the pool expectation carry a badge of the prior instead? |
+| Q94 | The wording of the sheet and of the two sentences | A draft in `control/pack.json`, with the rest of the pack's wording (Q45) |
+| Q95 | The prediction's snapshot and the benchmarks' snapshot | The pack takes a prediction only when the client's snapshot is the one the published benchmarks stand on |
+| Q96 | Which day the models' review dates are held against when a pack is released. G6 holds them against the day of the prediction, or a typed date (Q85) | G7.1 holds them against the day G7 runs (build and review). A model past its review date that day stops the pack, whatever date was typed for the prediction |
+| Q98 | A factor level with life-years and no visit at all in a frequency model (men and maternity; a benefit nobody of an age band used) | Taken as nil and named (see "The same files on every machine"); never the base or the reference level; its relativity is nil with status "no visits", so a client's members on it are expected to cost nil in that benefit; dispersion and standard errors come from the cells left in. Open: a level with few life-years and no visit may be chance; M2's thin-level rule merges it first, M1 has no such rule. Should M1 fit Maternity on eligible females only, as M2 does? |
+| Q99 | How close statsmodels and the in-house solution must be | 1e-08 on every term, else not fitted (G4.2 stops) |
+| Q100 | Byte-identical "same inputs and versions" across machines | Every CSV table; the files of fitted cells to 9 significant digits only |
+| Q101 | A cedant with life-years and no visit in a benefit group (it does not cover the benefit, or its claims are missing) | Its own term is nil; it is left out of the mean cedant term that a new cedant or a client is given, and the fit notes count such cedants. Open: do its life-years belong in that benefit's model at all, and should G2 flag a cedant with members and no claim in a benefit? |
+| Q102 | When a fit counts as not pinned down by the data | When its last step still moves an estimate by more than 0.01 after the deviance has settled (a combination of levels with no visit), or when statsmodels and the in-house solution differ (Q99). Then "did not converge": G4.2 stops the reported fit, a holdout is not scored, a bootstrap resample is not counted |
+| Q103 | SPEC G2.3 "more than 10% unmapped: factor excluded from models": excluded how? | For that cedant only: all its rows take the label "Unmapped" on the factor in the data every model reads, so its values are not read and the factor stays for the other cedants; listed in the manifests (factors_left_out). The other reading drops the factor from the model for every cedant. Before 0.6.1 G2.3 reported the exclusion and no model applied it |
+| Q104 | D-7 "applied after development and trend" inside the models | After development: yes, from 0.6.1 (the cap is worked out on developed cost; before, on reported cost, so a claimant could stand above the level once developed). After trend: not applied; costs enter in the money of their own year and the provisional AED 500,000 is the same for every year. Should the level be indexed by year already now, and at which rate? |
+| Q105 | Thin levels are merged on their share of life-years alone (under 1%, SPEC G4.2). On the demonstration pool the newborns (age 00-01, 0.9% of life-years) are merged with ages 02-18 although they cost about 2.5 times what the merged band expects | Built as SPEC says; G5.2 shows the band (actual / expected by level) and raises its Flag. Proposal for the owner: keep age 00-01 as a level of its own whenever it has enough visits to be measured (a floor on visits beside the floor on life-years), or state that newborns are always their own band |
+| Q97 | Who may be the second actuary of a pack that carries a prediction | Not the pack's preparer and not the prediction's preparer. Open: may it be the client actuary who signed the prediction's Flags, or the reviewer of the models? Not restricted |
+
+### Independent review of 0.6.1 (24 Dec; a fresh agent given the task, SPEC Streams 6 and 7 with gates G6 and G7, CLAUDE.md and the diff only)
+No high finding; 4 medium, 7 lesser. It found in order: tampering with any file of the prediction or the pack, stale
+state after a rebuild, the review path, the scenario name as a path, disclosure, determinism, the demonstration pool,
+the runtime rules and the launchers.
+
+| # | Finding | What was done |
+| --- | --- | --- |
+| 1 | The review dates were re-tested only against the date stored in the prediction | **Fixed:** G7.1 holds them against the day the gate runs (Q96) |
+| 2 | The sheet did not say "90%", nor what was typed (trend, rate change, as-of date) | **Fixed:** the level is in the labels and a note; the rate change is a figure; a typed trend, start month and as-of date each have a note |
+| 3 | The second actuary could be the prediction's preparer | **Fixed** as the stricter reading; the rest is Q97 |
+| 4 | "Made under the signed spec" was only a yes or no | **Fixed:** the spec version and the control file versions of the prediction must be those in force, at the build and in G7.1 |
+| 5 | Some fail-on-purpose cases were stopped by the hash of the workbook, not by the check they named; several branches had no case | **Fixed:** cases with the manifest brought in line, so that only the named check is left (sheet list, tie to the table, trend factor), and cases for another client, another spec, other files, the review date, each refusal |
+| 6 | A segment not predicted, or without premium, was left off the sheet without a word | **Fixed:** a note for each |
+| 7 | The cost not in the result was written as text, outside the tie-out | **Fixed:** it and its share are figures; no note holds an amount |
+| 8 | Internal wording on a client sheet (decision numbers, Merit's PNLR, model and gate names) | **Fixed:** the notes are the pack's own text. The model versions and the snapshot ID stay, as on the cover |
+| 9 | The second run of G6 left no record | **Fixed:** G7.1's finding lists each G6 check, its status and the signer |
+| 10 | "22 fail-on-purpose cases" counted 4 as-built cases | **Corrected** |
+| 11 | Made-up values of the demonstration pool in code; test writes without a fixed line ending; G7's messages are in code | The first two **fixed**. The messages stay in code, as in every other check |
+| - | Two segments, a client without premium and a typed trend are not run end to end | **Recorded** (see Tests above) |
+
+
+### Second independent review (24 Dec; a fresh agent given the task, CLAUDE.md, SPEC Streams 4 and 6, the estimator rules and the diff of the fitting fix and of G6.4 only)
+One high finding, four medium, five lesser. Found in order: the arithmetic of the no-visit rule on six layouts (fitted
+visits add up to actual, the other cells match a long statsmodels fit on all rows to 1e-11), start values, the polish,
+the agreement test and how a failure reaches G4.2, the rounding, the denominator of the G6.4 share, crash paths.
+
+| # | Finding | What was done |
+| --- | --- | --- |
+| 1 (high) | A cedant with life-years and no visit in a benefit became a nil level of the cedant term and took the mean cedant term, and with it the expectation of any new cedant, towards nil (4,099 visits expected where 68,190 were fitted) | **Fixed:** the mean is over the cedants with visits; the notes count the others (Q101). Test: a new cedant is expected within 2% of the fitted cedants |
+| 2 | Where the level with the most life-years had no visit it stayed the base: the live levels read relativities of 1e13 with status "fitted" and no standard error | **Fixed:** the base of a design and the reference of M2's cost relativities is the largest level with visits. Tests for an age band and for a cedant |
+| 3 | The cost row of a no-visit level read "fitted" with relativity 0; G4.6 then flagged it as "no interval" | **Fixed:** status "no visits" in the cost row; G4.4 and G4.6 do not count it. That a client's members on it are expected to cost nil is now said in the rule and in Q98 |
+| 4 | The owner's Stop of G6.4 rested on two recorded figures tested only against each other | **Fixed:** G6.4 works the client's capped cost out again from its base tables; the cost in the result and the cost not in it must add up to it. Case: figures that agree with each other and not with the base tables stop |
+| 5 | A combination of levels with no visit (no single level empty) was caught in the reported fit only; refits kept wandering values | **Fixed:** the `wandering` rule, for every fit (Q102). Test: both fits say "did not converge" |
+| 6 | Tests proved the bookkeeping more than the claim; nothing on M2's side; no case at exactly 2% and 10% | **Fixed:** tests for M2 (statuses, reference, cedant mean, a resample with an empty base), for the base rule and the season; cases at exactly 2% (PASS), exactly 10% (FLAG), a negative amount |
+| 7 | G6.4: limits judged on the share as recorded (6 decimals); the Stop level is in code while gates.json says Flag; the message said "benefit groups the models do not cover" where cost with no exposure behind it is in the figure too; SPEC's G6.4 row does not carry the owner's rule | Wording **fixed** in the message and in gates.json. The rest **recorded**: the rounding is that of the table; the Stop is the owner's word of 24 Dec and stands in the check's plain text; the plan document has a tracked suggestion for the G6.4 row (laid 24 Dec, the 14th that waits for the owner) |
+| 8 | "The same fit for every other level" holds for estimates and fitted values, not for the dispersion | **Fixed** in the rule's wording and in Q98 |
+| 9 | A resample in which a level is empty by chance put a draw of minus 30 into the percentiles; M1's season would centre on such a value | **Fixed:** the draw is not counted for that level; a month of the year with no visit is nil and kept out of the season's centre |
+| 10 | The owner's "Yes" of 22:31 answers Claude's reading of "both" and Claude's numbers | **Recorded** as such in "The owner's word of 2026-12-24, 22:31"; he was told what was recorded and can correct it |
+
+### The actuarial note's comparison of the code with the plan (24 Dec, passed on by the coordinator; its findings, not the owner's words)
+| # | Point | Checked against the code | What was done |
+| --- | --- | --- | --- |
+| 1 | D-7 applies the cap after development and trend; the code worked it out on reported cost | **Holds.** `modeldata.prepare` took the factor from the claimant's reported cost and applied it to developed cost | **Fixed** for development: the factor is worked out on developed cost, so no claimant-year is above the level (test with a claimant reported under and developed above it). "After trend" is not applied inside the models and is Q104. The benchmark's use of the cap (spread of visit costs, on reported amounts) is Q51, unchanged |
+| 2 | SPEC G2.3: a factor more than 10% unmapped is excluded from models; nothing in the model code did it | **Holds.** G2.3 and `factor_status.csv` said "excluded from models"; no model read it | **Fixed** as the cautious reading (Q103): excluded for that cedant, in the data every model and the client run read. Test at 17% and at 5% |
+| 3 | The left-out cedant's total: M2 0.116 against 0.129 for the one-way tables at 0.6.0, 0.122 against 0.091 before | **Holds.** The two are close and which is nearer changed with the draw of the demonstration pool | Text changed in "What was shown" and Q64: neither wins there; ranking (G5.4) is what is judged |
+| 4 | Newborns are merged with ages 02-18 and cost 2.5 times the expectation | **Holds** on the demonstration pool: 0.9% of life-years, under the 1% of SPEC G4.2 | Not changed (SPEC's rule). Put to the owner as Q105 |
+
+### Checks on the final code of 0.6.1 (cloud, 24 Dec about 23:40 Dubai)
+- `py tests/run_all.py`: ALL PASS, 15 of 15 suites in 2,766 s (gate cases 1,494 s, models 838 s).
+- `py run.py model-demo`, full size: MODEL DEMONSTRATION PASSED, snapshot S65c7ce155d31. Fitted figures as at 0.6.0
+  (K = 74; G5.3 0.116 against 0.129 one-way; G5.4 Gini 0.2642 against 0.2551 and 0.2735 against 0.2646). G5.2 raises its
+  Flag for age 00-01 at 2.488 (Q105). The demonstration pool has no named claimant and no factor over the unmapped
+  limit, so the two changes to the model data do not move it; they are shown by `tests/test_models.py`.
+- The same fit with the imitated laptop processor: every CSV table of M1 and M2 has the same SHA256 as without it;
+  `m1_cells.parquet` and `m2_cells.parquet` differ (Q100).
+- First 12 characters of the SHA256 of the demonstration's tables, to hold the laptop against:
+
+| File | SHA256 | File | SHA256 |
+| --- | --- | --- | --- |
+| M1/m1_coefficients.csv | f9f6e207429c | M2/m2_lift.csv | 8136fc36dc61 |
+| M1/m1_fit.csv | 00bea5849e6b | M2/m2_notes.csv | f4e5f610232c |
+| M1/m1_holdout.csv | 1e73bb09a9fc | M2/m2_relativities.csv | eefbdf151e2e |
+| M1/m1_projection.csv | 800c9a2d08ec | M3/m3_bases.csv | 8e8fc1efbdc6 |
+| M1/m1_season.csv | fe1de1395039 | M3/m3_fit.csv | a011da990e07 |
+| M1/m1_trend.csv | fc7145d68496 | M3/m3_holdout.csv | a34ce4778c7f |
+| M2/m2_coefficients.csv | 4514fcd813ac | M3/m3_levels.csv | e5f7e29ac48b |
+| M2/m2_fit.csv | c34b2277a2ff | M3/m3_notes.csv | dc5c97080f5c |
+| M2/m2_holdout.csv | 522393a7982a | M3/m3_scored.csv | 1e07416fbe01 |
+| M2/m2_levels.csv | fa5dd933345f | M3/m3_watch.csv | febd3166a877 |
+
 ## Next step
-1. P4 (0.5.0) is built on synthetic data: see "P4". Owner: say yes to spec 0.2 (Q53) so that a model can be released;
+1. P4 (0.5.0) is built on synthetic data: see "P4". Owner: say yes to the specs of M1 and M2, now 0.3 (0.2 and the estimator rules of 24 Dec; Q53, Q98 to Q104), so that a model can be released;
    Q54 to Q66; confirm in his own words what his reply of 15:50 covered (see the caution under "The owner's word"). Laptop: 0.5.0 passed ("Laptop run 7"), with one file not byte-identical to the cloud's (fixed; to confirm at the next run).
-2. P5 (0.6.0) is built on synthetic data: see "P5". Still to do in P5: the prediction inside the client pack with gate
-   G7 on it (needs one synthetic pool with a published benchmark and released models); M3 and the client run in the
-   spec document. Owner: Q67 to Q83. Then P6 (M4 reserve ranges, M5 tail, G5.6) and P7, on synthetic data.
+2. P5 (0.6.0 and 0.6.1) is built on synthetic data: see "P5" and "P5, the prediction in the pack". Left of P5: the
+   pilot renewal, which needs real data and the owner. Owner: sign the specs (Q53, Q67); Q67 to Q105 (Q69 and Q84 were decided on 24 Dec 22:31). Then P6 (M4 reserve ranges, M5 tail, G5.6) and P7, on synthetic data.
    Owner, from before: Q25, Q26, Q28 to Q31, the ranges of G3.7 (Q44), the pack's wording (Q45), Q47.
-3. Plan document: thirteen tracked suggestions wait for the owner. After he decides them, re-export SPEC.md. Until then
+3. Plan document: fourteen tracked suggestions wait for the owner (the 14th, of 24 Dec: the owner's limits in the G6.4 row). After he decides them, re-export SPEC.md. Until then
    SPEC.md is the rev 44 text and differs from the build in: D-1 (government schemes), D-2 (the rate), the contract pin,
    the page and the run finder. Stream 3 and Stream 7 need suggestions for what P3 settled (Q32 to Q52, decided 24 Dec),
    Streams 4 and 5 for the model specs once 0.2 is signed.

@@ -359,13 +359,16 @@ def cmd_withdraw(a):
 
 def cmd_pack(a):
     try:
-        man, out, run = client_pack.build(a.pool, a.pool_id, a.snapshot, prepared_by=a.prepared_by, client_name=a.client_name or "")
+        man, out, run = client_pack.build(a.pool, a.pool_id, a.snapshot, prepared_by=a.prepared_by, client_name=a.client_name or "",
+                                          scenario=a.scenario or None, signoffs=gates.load_signoffs(a.signoffs))
     except (bench.BenchError, pool.PoolError) as e:
         say(f"Not built: {e}")
         return 2
     say(f"  {run.subject}: {run.outcome}")
     _show(run)
     say(f"client pack: {out / man['workbook']}   G7 report: {out / 'G7.xlsx'}")
+    if man.get("prediction"):
+        say(f"  It carries the prediction of scenario {man['prediction']['scenario']} (prior snapshot {man['prediction']['prior_snapshot']}).")
     if man["wording"] != "decided":
         say("  The pack's wording is a draft that the owner has not approved; its cover says so.")
     return _outcome(run)
@@ -373,7 +376,7 @@ def cmd_pack(a):
 
 def cmd_review(a):
     try:
-        man, out, run = client_pack.review(a.pool, a.pool_id, a.reviewer, a.snapshot)
+        man, out, run = client_pack.review(a.pool, a.pool_id, a.reviewer, a.snapshot, signoffs=gates.load_signoffs(a.signoffs))
     except (bench.BenchError, pool.PoolError) as e:
         say(f"Not recorded: {e}")
         return 2
@@ -623,11 +626,14 @@ def main(argv=None):
     s.add_argument("--prepared-by", required=True)
     s.add_argument("--client-name")
     s.add_argument("--snapshot")
+    s.add_argument("--scenario")
+    s.add_argument("--signoffs")
     s = sub.add_parser("review")
     s.add_argument("--pool", required=True)
     s.add_argument("--pool-id", required=True)
     s.add_argument("--reviewer", required=True)
     s.add_argument("--snapshot")
+    s.add_argument("--signoffs")
     for name in ("model", "model-gate", "model-review", "model-release", "model-withdraw"):
         s = sub.add_parser(name)
         s.add_argument("model")

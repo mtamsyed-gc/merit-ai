@@ -184,6 +184,22 @@ def g6_3(ctx):
 
 
 # ------------------------------------------------------------------------------------------------------------ G6.4
+def _client_cost(ctx):
+    """{(market, segment): the client's capped cost in its base tables}, on the member-months the prediction reads
+    (full use, developed, linked to a member): what the cost in the result and the cost not in it must add up to."""
+    base = Path(ctx["pool_dir"]) / "base" / man(ctx)["client_snapshot"]
+    bm = json.loads((base / "base_manifest.json").read_text(encoding="utf-8"))
+    con = K.connect()
+    try:
+        modeldata.prepare(con, base, bm)
+        got = con.execute("""SELECT coalesce(market, ''), coalesce(segment, ''), sum(capped) FROM mc
+                             WHERE full_use AND mature AND linked AND pool_id = ? GROUP BY ALL ORDER BY ALL""",
+                          [ctx["pool_id"]]).fetchall()
+    finally:
+        con.close()
+    return {(str(a), str(b)): float(v or 0.0) for a, b, v in got}
+
+
 @check("G6.4")
 def g6_4(ctx):
     cid = "G6.4"
@@ -228,10 +244,40 @@ def g6_4(ctx):
             out.append(txt + ": " + "; ".join(t for _w, t in sorted(worst, reverse=True)[:SHOW]))
         else:
             seen.append(txt)
-    if out:
-        return Result(cid, fail_level(cid), f"partly outside model domain (more than {T['out_of_domain_share_max']:.0%} on levels M2's "
-                                            f"table does not hold or with Z under {T['z_low']}): {'; '.join(out)}", value=len(out), details=out)
-    return Result(cid, "PASS", f"inside the model's domain (at most {T['out_of_domain_share_max']:.0%} outside): {'; '.join(seen)}")
+    # owner 2026-12-24 (Q84): the client's cost that is not in the result (benefit groups the models do not cover, cost
+    # with no exposure behind it), against its whole cost. The whole cost is worked out again from the base tables.
+    fl, st = T["cost_not_in_result_flag_above"], T["cost_not_in_result_stop_above"]
+    try:
+        whole = _client_cost(ctx)
+    except Exception as e:
+        return Result(cid, "STOP", f"the client's cost cannot be worked out again from its base tables ({type(e).__name__})")
+    over, stop, cost = [], [], []
+    for r in predicted(ctx):
+        left, share, act = num(r["cost_not_in_result"]) or 0.0, num(r["cost_not_in_result_share"]), num(r["actual"]) or 0.0
+        want = left / (left + act) if left + act > 0 else 0.0
+        if share is None or left < 0 or act < 0 or abs(share - want) > 1e-5:
+            return Result(cid, "STOP", f"{_seg(r)}: the recorded share of cost not in the result does not agree with the amounts beside it")
+        base = whole.get((r["market"], r["segment"]), 0.0)
+        if abs(left + act - base) > tol * max(abs(base), abs(left + act), 1.0):
+            return Result(cid, "STOP", f"{_seg(r)}: the cost in the result and the cost not in it do not add up to the client's cost "
+                                       f"in its base tables")
+        txt = f"{_seg(r)}: {share:.1%} of the client's cost is not in the result ({r['benefits_not_in_result'] or 'none'})"
+        (stop if share > st else over if share > fl else cost).append(txt)
+    if stop:
+        return Result(cid, "STOP", f"more than {st:.0%} of the client's cost is not in the result (benefit groups the models do not "
+                                   f"cover, or cost with no exposure behind it), while the premium is whole: "
+                                   f"{'; '.join(stop)}", value=len(stop), details=stop)
+    if out or over:
+        said = []
+        if out:
+            said.append(f"partly outside model domain (more than {T['out_of_domain_share_max']:.0%} on levels M2's table does not "
+                        f"hold or with Z under {T['z_low']}): {'; '.join(out)}")
+        if over:
+            said.append(f"more than {fl:.0%} of the client's cost is not in the result (benefit groups the models do not cover, or "
+                        f"cost with no exposure behind it), while the premium is whole: {'; '.join(over)}")
+        return Result(cid, fail_level(cid), "; ".join(said), value=len(out) + len(over), details=out + over)
+    return Result(cid, "PASS", f"inside the model's domain (at most {T['out_of_domain_share_max']:.0%} outside): {'; '.join(seen)}; "
+                               f"cost not in the result at most {fl:.0%}: {'; '.join(cost)}")
 
 
 # ------------------------------------------------------------------------------------------------------------ G6.5

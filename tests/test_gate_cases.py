@@ -1563,6 +1563,7 @@ ok(gates.REGISTRY["G4.4"](_mctx("M3", d)).fingerprint() != f1 and "Z is 0.33 at 
 # A case = (label, change a copy of the prediction folder or None, expect, change the pool for one check or None).
 # =====================================================================================================================
 from meritai import client  # noqa: E402
+from meritai.checks import g7 as checks_g7  # noqa: E402
 
 for _m in models.MODELS:
     MD[_m]["signed_by"], MD[_m]["signed_on"] = "Owner One", "2026-12-24"
@@ -1596,6 +1597,21 @@ def _ct(table, fn):
         f = d / f"{table}.csv"
         fn(pd.read_csv(f, dtype=str, keep_default_na=False)).to_csv(f, index=False, lineterminator="\n")
     return change
+
+
+def _cost_out(share):
+    """The prediction with this share of the client's cost moved out of the result: the two amounts still add up to the
+    client's cost in its base tables, so only the owner's limits (Q84) speak."""
+    def fn(x):
+        x = x.copy()
+        ok = x["status"] == "predicted"
+        whole = x.loc[ok, "actual"].astype(float) + x.loc[ok, "cost_not_in_result"].astype(float)
+        x.loc[ok, "cost_not_in_result"] = [repr(float(w) * float(share)) for w in whole]
+        x.loc[ok, "actual"] = [repr(float(w) * (1.0 - float(share))) for w in whole]
+        x.loc[ok, "cost_not_in_result_share"] = share
+        x.loc[ok, "benefits_not_in_result"] = "Other"
+        return x
+    return _ct("prediction", fn)
 
 
 def _cman(fn):
@@ -1740,6 +1756,17 @@ CASES7 = {
         ("a prior snapshot that does not exist -> STOP", _cman(lambda m: m.update(prior_snapshot="S000000000000")), "STOP", None),
     ],
     "G6.4": [
+        ("1.5% of the client's cost not in the result -> PASS (the owner's limits, Q84)", _cost_out("0.015"), "PASS", None),
+        ("exactly 2% of the client's cost not in the result -> PASS (a Flag above 2%)", _cost_out("0.02"), "PASS", None),
+        ("3% of the client's cost not in the result -> FLAG for the client actuary", _cost_out("0.03"), "FLAG", None),
+        ("exactly 10% of the client's cost not in the result -> FLAG (a Stop above 10%)", _cost_out("0.1"), "FLAG", None),
+        ("15% of the client's cost not in the result -> STOP", _cost_out("0.15"), "STOP", None),
+        ("the recorded share of cost not in the result does not agree with the amount beside it -> STOP",
+         _ct("prediction", lambda x: x.assign(cost_not_in_result_share="0.5")), "STOP", None),
+        ("a cost not in the result of less than nil -> STOP", _cost_out("-0.01"), "STOP", None),
+        ("share and amounts agree with each other, but do not add up to the client's cost in its base tables -> STOP",
+         _ct("prediction", lambda x: x.assign(cost_not_in_result=[str(float(v) * 0.015 / (1 - 0.015)) for v in x["actual"]],
+                                              cost_not_in_result_share="0.015", benefits_not_in_result="Other")), "STOP", None),
         ("every level of the client's mix is in M2's table with Z of 0.3 or more -> PASS", _dom(), "PASS", _levels(False)),
         ("most of the window on an age band with Z 0.1 -> FLAG", _dom(low=True), "FLAG", _levels(True)),
         ("a level M2's table does not hold, one life-year of the window -> PASS", _all(_unknown_level("no"), _dom()), "PASS", _levels(False)),
@@ -1821,6 +1848,273 @@ for cid in CASES7:
     ok(res.status == "STOP" and "another client" in res.message, f"{cid}: another client's prediction -> STOP")
 again = client.predict(MPOOL, CLI, CPRIOR, MSID, prepared_by="Actuary One", as_of="2027-01-15", signoffs=_so6, when="2027-01-15T00:00:00Z")[2]
 ok(again.outcome == "PASS", "after every case the pool is as it was: the same run passes gate G6 again")
+
+# =====================================================================================================================
+# P5: gate G7 on a client pack that carries a prediction (control/pack.json prediction.rule). The demonstration pool
+# gets its benchmark and a published version; the prediction of P003 is the one above, made again under a signed spec.
+# A case = (check, label, change a copy of the client folder or None, expect, words the finding holds, change the pool or None).
+# =====================================================================================================================
+_, _, _g3m = bench.build_gated(MPOOL, MSID)
+_, _, _g3m = bench.build_gated(MPOOL, MSID, signoffs=sign_flags([_g3m], MPOOL / "g3_signoffs.json", "Lead actuary"))
+ok(_g3m.outcome == "PASS", f"the demonstration pool takes the benchmark step: gate G3 passes once its Flags are signed (got {_g3m.outcome})")
+bench.publish(MPOOL, MSID, label="demo", published="2027-01-10T00:00:00Z")
+
+
+def _refused(words, **kw):
+    try:
+        pack.build(MPOOL, CLI, MSID, prepared_by="Preparer One", **kw)
+    except bench.BenchError as e:
+        return words in str(e)
+    return False
+
+
+ok(_refused("not signed", scenario="base", signoffs=_so6), "a pack takes in no prediction while the spec of the client run is a draft")
+PK0, PD0, _ = pack.build(MPOOL, CLI, MSID, prepared_by="Preparer One")
+ok(PK0["prediction"] is None and "Prediction" not in load_workbook(PD0 / PK0["workbook"], read_only=True).sheetnames
+   and "pack.prediction" not in PK0["proposed_rules_in_use"], "a pack built without a scenario carries no prediction and no sheet for one")
+MD["client"]["signed_by"], MD["client"]["signed_on"] = "Owner One", "2026-12-27"
+ok(_refused("not signed", scenario="base", signoffs=_so6),
+   "... nor one that was made under the draft, after the spec is signed: it is made again first")
+_kw6 = dict(prepared_by="Actuary One", as_of="2027-01-15", when="2027-01-15T00:00:00Z")
+_mf, _df, _rf = client.predict(MPOOL, CLI, CPRIOR, MSID, **_kw6)
+ok(_rf.outcome == "FLAG" and _refused("G6 of the prediction is FLAG", scenario="base"),
+   "a prediction whose gate G6 holds an unsigned Flag is not taken into a pack")
+ok(_refused("no prediction named other", scenario="other"), "a scenario that was never run is refused by name")
+_so6p = sign_flags([_rf], MPOOL / "g6_signoffs.json", G6_ROLE, "Client Actuary One")
+_mp, PDIR, _rp = client.predict(MPOOL, CLI, CPRIOR, MSID, signoffs=_so6p, **_kw6)
+ok(_rp.outcome == "PASS" and _mp["spec_signed"], "the prediction made again under the signed spec, its Flag signed: gate G6 passes")
+PMF = PDIR / client.MANIFEST
+for _words, _edit in (("is not P003's prediction of that name", _pjson(PMF, lambda j: j.update(client="P001"))),
+                      ("is not P003's prediction of that name", _pjson(PMF, lambda j: j["form"].update(scenario="high"))),
+                      ("another spec or other control files", _pjson(PMF, lambda j: j.update(spec_version="CA 0.0"))),
+                      ("another spec or other control files", _pjson(PMF, lambda j: j["control"].update(thresholds="TH-0"))),
+                      ("has no entry for it", _pjson(PMF, lambda j: j["not_included"].update(something_new="A new rule."))),
+                      ("predicts no segment", _pcsv(PDIR / "prediction.csv", lambda x: x.assign(status="not predicted: a test")))):
+    _undo = _edit()
+    try:
+        ok(_refused(_words, scenario="base", signoffs=_so6p), f"a pack is not built on a prediction that {_words.split(':')[0]} (refused in those words)")
+    finally:
+        _undo()
+DAY = "2027-01-16"
+PKM, PKD, G7P = pack.build(MPOOL, CLI, MSID, prepared_by="Preparer One", scenario="base", signoffs=_so6p, as_of=DAY)
+p7 = {x.check_id: x.status for x in G7P.results}
+PWB = PKM["workbook"]
+PFIG = pd.read_csv(PKD / "figures.csv", dtype=str, keep_default_na=False)
+PPRED = pd.read_csv(PDIR / "prediction.csv", dtype=str, keep_default_na=False)
+PF = PFIG[PFIG["table"] == "prediction.csv"]
+PKC = control.load("pack")
+ok(all(p7[k] == "PASS" for k in ("G7.1", "G7.2", "G7.3", "G7.4")) and p7["G7.5"] == "STOP",
+   f"the pack that carries the prediction passes every check of gate G7 but the review still to come (got {p7})")
+ok(load_workbook(PKD / PWB, read_only=True).sheetnames == pack.sheets(True) and pack.sheets(True).index("Prediction") == pack.sheets(True).index("Benchmarks") + 1
+   and pack.sheets(False) == PKC["sheets"], "its workbook has the Prediction sheet after the benchmarks; without a prediction the sheets are the old ones")
+_shown = {r[0] for r in PKC["prediction"]["rows"] if PPRED.loc[0, r[0]] != ""}
+ok(len(PF) == len(_shown) >= 14 and set(PF["column"]) == _shown and {"z", "trend_factor", "rate_change", "outside_domain_share"} <= _shown
+   and all("90%" in x for x in PF[PF["column"].isin(["result_lo", "result_hi", "lr_lo", "lr_hi"])]["label"])
+   and all(abs(float(v) - float(PPRED.loc[0, c])) <= 1e-9 * max(abs(float(v)), 1) for v, c in zip(PF["value"], PF["column"]))
+   and set(PF["badge"]) == {PPRED.loc[0, "badge"]}, "every figure of the sheet is a figure of prediction.csv with the client's badge")
+ok(PKM["prediction"]["scenario"] == "base" and PKM["prediction"]["prior_snapshot"] == CPRIOR
+   and PKM["prediction"]["manifest_sha256"] == export.sha256_file(PDIR / client.MANIFEST) and PKM["prediction"]["files"] == _mp["files"]
+   and "pack.prediction" in PKM["proposed_rules_in_use"] and sorted(PKM["prediction"]["models"]) == list(models.MODELS)
+   and PKM["prediction"]["prepared_by"] == "Actuary One" and PKM["prediction"]["spec_version"] == _mp["spec_version"],
+   "the pack's manifest names the prediction: scenario, prior, models, the hash of its manifest and files; the rule is listed as proposed")
+_nar = (PKD / "narrative.md").read_text(encoding="utf-8")
+ok(PF.iloc[0]["shown"] in _nar and "loss ratio of" in _nar, "the narrative gives the predicted claims and the loss ratio as the workbook shows them")
+_notes = [str(v) for v in checks_g7._cells(PKD / PWB).values() if isinstance(v, str)]
+_want = pack.prediction_notes(_mp, PPRED.to_dict("records"))
+_sheet = [str(v) for (sh, _a), v in checks_g7._cells(PKD / PWB).items() if sh == "Prediction" and isinstance(v, str)]
+ok(all(t in _sheet for t in _want) and any("90% range" in t for t in _want) and PKC["prediction"]["notes"]["rate_none"] in _want
+   and PKC["prediction"]["notes"]["trend_model"] in _want and PKC["prediction"]["not_included"]["large_loss"] in _want
+   and any(t.startswith("Synthetic - Sample: the result holds these benefit groups") for t in _want),
+   "the sheet says what the prediction rests on and what is not in it: the 90% level, the trend and rate used, the large-loss load, the benefit groups")
+ok(not any(w in t for t in _sheet for w in ("D-6", "PNLR", "G5", "M5", "AED 1", "AED 2")) and set(_mp["not_included"]) <= set(PKC["prediction"]["not_included"]),
+   "its notes are the pack's own wording: no rule number, no internal tool, no amount written in a sentence")
+_typed = pack.prediction_notes({**_mp, "form": {**_mp["form"], "trend": 0.08, "rate_change": 0.05, "target_start": "2027-03", "as_of_typed": True}},
+                               [{**PPRED.iloc[0].to_dict(), "projected_lr": ""}, {**PPRED.iloc[0].to_dict(), "segment": "Other", "status": "not predicted: a test"}])
+_N = PKC["prediction"]["notes"]
+ok(all(t in _typed for t in (_N["trend_typed"], _N["rate_typed"], _N["target_typed"], _N["as_of_typed"].format(date=_mp["form"]["as_of"]),
+                             _N["no_premium"].format(segment="Synthetic - Sample"), _N["not_predicted"].format(segment="Synthetic - Other"))),
+   "a typed trend, rate change, start month and as-of date, a segment without premium and one not predicted are each said on the sheet")
+PCLIENT = PKD.parent
+
+
+def _pwb(fn):
+    def change(c):
+        wb = load_workbook(c / "pack" / PWB)
+        fn(wb)
+        wb.save(c / "pack" / PWB)
+    return change
+
+
+def _pman(fn):
+    def change(c):
+        f = c / "pack" / "pack_manifest.json"
+        j = json.loads(f.read_text(encoding="utf-8"))
+        fn(j, c)
+        f.write_text(json.dumps(j, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    return change
+
+
+def _ppred(fn):
+    """Change a file of the prediction inside the copied client folder."""
+    return lambda c: fn(c / "prediction" / "base")
+
+
+def _both(*fs):
+    def change(c):
+        for f in fs:
+            f(c)
+    return change
+
+
+def _resign(c):
+    """The pack's manifest as if the pack had been built on the prediction as it now stands."""
+    d = c / "prediction" / "base"
+    _cman(lambda m: m["files"].update({f: export.sha256_file(d / f) for f in client.FILES}))(d)
+    _pman(lambda j, c_: j["prediction"].update(manifest_sha256=export.sha256_file(d / client.MANIFEST),
+                                               files=json.loads((d / client.MANIFEST).read_text(encoding="utf-8"))["files"]))(c)
+
+
+def _pfigs(fn):
+    def change(c):
+        x = pd.read_csv(c / "pack" / "figures.csv", dtype=str, keep_default_na=False)
+        fn(x).to_csv(c / "pack" / "figures.csv", index=False, lineterminator="\n")
+    return change
+
+
+def _badge_low(x):
+    x.loc[x["table"] == "prediction.csv", "badge"] = "Low"
+    return x
+
+
+def _rebuilt(c):
+    """The pack's manifest as if the build had written the workbook as it now stands (so only the checks of the content speak)."""
+    _pman(lambda j, c_: j["built"].update({PWB: export.sha256_file(c_ / "pack" / PWB)}))(c)
+
+
+def _review_by(who):
+    def change(c):
+        d = c / "pack"
+        (d / "peer_review.json").write_text(json.dumps({"reviewer": who, "role": control.load("gates")["gates"]["G7"]["signer"], "date": DAY,
+                                                        "files": {f: export.sha256_file(d / f) for f in (PWB, "figures.csv", "narrative.md")}}),
+                                            encoding="utf-8", newline="\n")
+    return change
+
+
+F0 = PF.iloc[0]
+OTHER = sorted(set(json.loads((MPOOL / "bench" / MSID / "bench_manifest.json").read_text(encoding="utf-8"))["cedants"]) - {CLI})[0]
+CASES5P = [
+    ("G7.1", "as built, the sign-offs of gate G6 given -> PASS", None, "PASS", "gate G6 passes on it again", None, True),
+    ("G7.1", "the sign-offs of gate G6 not given: its Flag is unsigned again -> STOP", None, "STOP", "G6.6", None, False),
+    ("G7.1", "a figure of prediction.csv changed after the pack was built -> STOP",
+     _ppred(_ct("prediction", lambda x: x.assign(result="1"))), "STOP", "changed since it was made", None, True),
+    ("G7.1", "the prediction was made again after the pack was built (its manifest is another) -> STOP",
+     _ppred(_cman(lambda m: m["form"].update(prepared_by="Someone Else"))), "STOP", "build the pack again", None, True),
+    ("G7.1", "a prediction made under a draft spec, the pack's manifest naming it as it stands -> STOP",
+     _both(_ppred(_cman(lambda m: m.update(spec_signed=False))), _resign), "STOP", "draft spec", None, True),
+    ("G7.1", "a prediction on another prior than the one the pack names -> STOP",
+     _pman(lambda j, c: j["prediction"].update(prior_snapshot=MSID)), "STOP", "not the one its manifest names", None, True),
+    ("G7.1", "a figure changed in prediction.csv and the pack's manifest brought in line: gate G6 run again stops it -> STOP",
+     _both(_ppred(_ct("prediction", lambda x: x.assign(result="1"))), _resign), "STOP", "G6.5", None, True),
+    ("G7.1", "a model behind the prediction is no longer released -> STOP", None, "STOP", "G6.2",
+     _pcsv(INVF, _put(lambda x: (x["model"] == "M2") & (x["snapshot_id"] == CPRIOR), status="fitted")), True),
+    ("G7.1", "a released model's table changed after the pack was built -> STOP", None, "STOP", "G6.2",
+     _pfile(RELF, lambda p_: p_.write_bytes(p_.read_bytes() + b"\n")), True),
+    ("G7.1", "the Prediction sheet taken out of the workbook -> STOP", _pwb(lambda wb: wb.remove(wb["Prediction"])), "STOP",
+     "figure(s) of the pack do not tie", None, True),
+    ("G7.1", "... and the manifest saying the build wrote that workbook: the sheets are not the template's -> STOP",
+     _both(_pwb(lambda wb: wb.remove(wb["Prediction"])), _rebuilt), "STOP", "the sheets of the workbook are not the template's", None, True),
+    ("G7.1", "a figure of the Prediction sheet typed over -> STOP", _pwb(lambda wb: wb["Prediction"].__setitem__(F0["cell"], 1.0)), "STOP",
+     "figure(s) of the pack do not tie", None, True),
+    ("G7.1", "... and the manifest saying the build wrote that workbook: the figure differs from prediction.csv -> STOP",
+     _both(_pwb(lambda wb: wb["Prediction"].__setitem__(F0["cell"], 1.0)), _rebuilt), "STOP", "differs from the output table", None, True),
+    ("G7.1", "the trend factor changed in prediction.csv, both manifests brought in line: only the tie to the table is left -> STOP",
+     _both(_ppred(_ct("prediction", lambda x: x.assign(trend_factor="1.5"))), _resign), "STOP", "differs from the output table", None, True),
+    ("G7.1", "a model behind the prediction is past its review date on the day of the gate -> STOP", None, "STOP",
+     "past the review date on 2027-05-01", None, {"as_of": "2027-05-01"}),
+    ("G7.1", "a model behind the prediction has no review date any more -> STOP", None, "STOP", "G6.2",
+     _pcsv(INVF, _put(lambda x: (x["model"] == "M3") & (x["snapshot_id"] == CPRIOR), next_review="")), True),
+    ("G7.1", "the prediction in the folder is another client's, the pack's manifest in line with it -> STOP",
+     _both(_ppred(_cman(lambda m: m.update(client="P001"))), _resign), "STOP", "not the one its manifest names", None, True),
+    ("G7.1", "the prediction was prepared by another person than the pack's manifest names -> STOP",
+     _pman(lambda j, c: j["prediction"].update(prepared_by="Reviewer Two")), "STOP", "not the one its manifest names", None, True),
+    ("G7.1", "made under another spec than the one in force, the pack's manifest in line with it -> STOP",
+     _both(_ppred(_cman(lambda m: m.update(spec_version="CA 0.0"))), _resign), "STOP", "another spec or other control files", None, True),
+    ("G7.1", "the pack's manifest lists other files of the prediction than the prediction does -> STOP",
+     _pman(lambda j, c: j["prediction"]["files"].pop("prediction.md")), "STOP", "changed since it was made", None, True),
+    ("G7.5", "reviewed by the person who prepared the prediction -> STOP", _review_by("actuary one"), "STOP", "prepared the prediction", None, True),
+    ("G7.5", "reviewed by a third person -> PASS", _review_by("Reviewer Two"), "PASS", "reviewed by a second actuary", None, True),
+    ("G7.1", "the pack's manifest says it carries no prediction, the sheet still there -> STOP",
+     _pman(lambda j, c: j.update(prediction=None)), "STOP", "figure(s) of the pack do not tie", None, True),
+    ("G7.2", "as built: the prediction's figures carry the client's badge and a basis -> PASS", None, "PASS", "", None, True),
+    ("G7.2", "the badge of the prediction's figures written lower than the prediction gives -> STOP",
+     _both(_pfigs(_badge_low), _pwb(lambda wb: [wb["Prediction"].__setitem__(c_, "Low") for c_ in PF["badge_cell"]])), "STOP",
+     "without a badge or a basis", None, True),
+    ("G7.2", "the badge in prediction.csv is not the one its Z gives -> STOP",
+     _ppred(_ct("prediction", lambda x: x.assign(z="0.01"))), "STOP", "without a badge or a basis", None, True),
+    ("G7.2", "the basis beside a figure of the prediction wiped -> STOP",
+     _pwb(lambda wb: wb["Prediction"].__setitem__(F0["basis_cell"], None)), "STOP", "without a badge or a basis", None, True),
+    ("G7.3", "as built: the numbers of the prediction's sentences are figures of the pack -> PASS", None, "PASS", "", None, True),
+    ("G7.3", "the predicted claims changed in the narrative -> STOP",
+     lambda c: (c / "pack" / "narrative.md").write_text((c / "pack" / "narrative.md").read_text(encoding="utf-8").replace(F0["shown"], "123,456,789"),
+                                                         encoding="utf-8", newline="\n"), "STOP", "not figures of the pack", None, True),
+    ("G7.4", "as built: the prior behind the prediction meets its disclosure class -> PASS", None, "PASS", "figures of the prediction rest on a prior", None, True),
+    ("G7.4", "another cedant named in a file of the prediction -> STOP",
+     _ppred(lambda d: (d / "prediction.md").write_text((d / "prediction.md").read_text(encoding="utf-8") + f"\nAs for {OTHER}.\n", encoding="utf-8",
+                                                       newline="\n")),
+     "STOP", "finding(s) when the disclosure rule was applied again", None, True),
+    ("G7.4", "another cedant named on the Prediction sheet -> STOP",
+     _pwb(lambda wb: wb["Prediction"].__setitem__("A40", f"Compared with {OTHER}")), "STOP", "finding(s) when the disclosure rule", None, True),
+    ("G7.4", "figures of a prediction in a pack whose manifest says it carries none -> STOP",
+     _pman(lambda j, c: j.update(prediction=None)), "STOP", "finding(s) when the disclosure rule", None, True),
+]
+for cid, label, change, expect, words, pre, signed in CASES5P:
+    c = PCLIENT
+    if change:
+        c = tmpdir("meritai_pclient_") / "c"
+        shutil.copytree(PCLIENT, c)
+        change(c)
+    undo = pre() if pre else None
+    try:
+        res = gates.REGISTRY[cid]({"pool_dir": MPOOL, "pool_id": CLI, "client_dir": c, "pack_dir": c / "pack", "as_of": DAY,
+                                   "bench_dir": MPOOL / "bench" / MSID, "signoffs": _so6p if signed else [],
+                                   **(signed if isinstance(signed, dict) else {})})
+    finally:
+        if undo:
+            undo()
+    ok(res.status == expect and (words in res.message or words in json.dumps(res.details)),
+       f"{cid} with a prediction: {label}  (got {res.status}: {res.message[:140]})")
+_g71 = gates.REGISTRY["G7.1"]({"pool_dir": MPOOL, "pool_id": CLI, "client_dir": PCLIENT, "pack_dir": PKD, "as_of": DAY,
+                               "bench_dir": MPOOL / "bench" / MSID, "signoffs": _so6p})
+ok({x["check"]: x["run_again"] for x in _g71.details}.get("G6.6") == "FLAG" and len(_g71.details) == 8
+   and {x["check"]: x["signed_by"] for x in _g71.details}["G6.6"] == "Client Actuary One",
+   "G7.1 records what gate G6 said when it was run again, and who had signed its Flag")
+try:
+    pack.review(MPOOL, CLI, "Actuary One", MSID, signoffs=_so6p)
+    ok(False, "the person who prepared the prediction cannot review the pack that carries it")
+except bench.BenchError as e:
+    ok("prepared the prediction" in str(e), "the person who prepared the prediction cannot review the pack that carries it")
+try:
+    pack.review(MPOOL, CLI, "preparer one", MSID, signoffs=_so6p)
+    ok(False, "the preparer cannot review the pack that carries the prediction")
+except bench.BenchError:
+    ok(True, "the preparer cannot review the pack that carries the prediction")
+_, _, G7R0 = pack.review(MPOOL, CLI, "Reviewer Two", MSID, date=DAY)
+ok(G7R0.outcome == "STOP" and [x.check_id for x in G7R0.results if x.status == "STOP"] == ["G7.1"],
+   "a review recorded without the sign-offs of gate G6 does not release the pack")
+PKR, _, G7R = pack.review(MPOOL, CLI, "Reviewer Two", MSID, date=DAY, signoffs=_so6p)
+ok(G7R.outcome == "PASS" and PKR["prediction"] == PKM["prediction"] and PKR["g7"] == "PASS",
+   "reviewed by a second actuary with the sign-offs given, the pack that carries the prediction is released")
+_, _, G7L = pack.review(MPOOL, CLI, "Reviewer Two", MSID, date="2027-05-01", signoffs=_so6p)
+ok(G7L.outcome == "STOP" and "past the review date" in [x for x in G7L.results if x.check_id == "G7.1"][0].message,
+   "a review on a day when a model behind the prediction is past its review date does not release the pack")
+import run as RUN  # noqa: E402
+ok(RUN.main(["pack", "--pool", str(MPOOL), "--pool-id", CLI, "--prepared-by", "Preparer One", "--snapshot", MSID, "--scenario", "base",
+             "--signoffs", str(MPOOL / "g6_signoffs.json")]) == 1
+   and json.loads((PKD / "pack_manifest.json").read_text(encoding="utf-8"))["prediction"]["scenario"] == "base",
+   "run.py pack --scenario builds the same pack from the command line (exit 1: its review is still to come)")
+ok({f: export.sha256_file(PKD / f) for f in (PWB, "figures.csv", "narrative.md")} == PKM["built"],
+   "built twice from the same prediction, the workbook, the figure list and the narrative are byte-identical")
+MD["client"]["signed_by"], MD["client"]["signed_on"] = "", ""
 
 built = set(gates.built())
 ok(built == set(CASES) | set(CASES2) | set(CASES3) | set(CASES4) | set(CASES5) | set(CASES6) | set(CASES7),

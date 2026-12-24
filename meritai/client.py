@@ -354,6 +354,7 @@ def predict(pool_dir, pool_id, prior_snapshot, client_snapshot=None, prepared_by
     man = {"client": pool_id, "client_snapshot": csid, "prior_snapshot": psid, "meritai_version": VERSION,
            "spec_version": S["spec_version"], "spec_signed": signed(), "spec": stamp(), "form": form, "models": used,
            "client_base_files": cman["files"], "large_claim_cap_aed": info["cap_aed"],
+           "factors_left_out": info["factors_left_out"],
            "control": {n: control.load(n)["version"] for n in models.CONTROL},
            "not_included": {k: S[k]["rule"] for k in S["not_included"]},
            "proposed_rules_in_use": proposed_rules(), "g6": "not run"}

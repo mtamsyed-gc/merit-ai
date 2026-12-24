@@ -436,6 +436,7 @@ def _fit(pool_dir, model, out, snap, base, man, fitted_by, target, progress, wit
           "control": {n: control.load(n)["version"] for n in CONTROL},
           "base_files": man["files"], "data_use": man["data_use"],
           "cedants": sorted(p for p, u in man["data_use"].items() if u == "full"),
+          "factors_left_out": info["factors_left_out"],
           "large_claim_cap": {"aed": info["cap_aed"], "status": "provisional (D-7: until the large-claim study sets the level)",
                               "used_for": "M2 severity and the spread behind Z; not inside the M1 trend"},
           "target": {"from": m1.month_name(tgt[0]), "months": tgt[1]} if tgt else None,

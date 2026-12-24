@@ -3,6 +3,7 @@ versions, card, inventory, review and release.
 Synthetic data only. The fail-on-purpose cases of gates G4 and G5 are in test_gate_cases.py."""
 import csv
 import json
+import math
 import shutil
 
 import numpy as np
@@ -40,6 +41,142 @@ ok(conv and np.abs(b - ref.params).max() < 1e-7 and np.abs(np.sqrt(np.diag(cov))
 Xd = np.column_stack([X, X[:, 1]])                                   # a column that repeats another
 kept = glm.independent(Xd)
 ok(list(kept) == [0, 1, 2, 3], "a column that repeats another is left out of the fit, the first one kept")
+
+# ---- levels with life-years and no visit at all (models.json common.estimator.no_visits), the polish and the agreement
+rng = np.random.default_rng(11)
+nz = 3000
+dz = pd.DataFrame({"gender": rng.choice(["Male", "Female"], nz, p=[0.6, 0.4]), "age": rng.choice(["a", "b", "c", "d"], nz, p=[0.4, 0.3, 0.2, 0.1]),
+                   "tier": rng.choice(["x", "y"], nz), "t": rng.uniform(0, 3, nz), "ly": rng.uniform(5, 60, nz)})
+rate = 0.05 * np.where(dz["age"] == "b", 1.4, 1.0) * np.where(dz["tier"] == "y", 0.8, 1.0) * np.exp(0.03 * dz["t"])
+rate = rate * (dz["gender"] == "Female") * (dz["age"] != "d")                # no visit for men (the base level) nor at age d
+dz["cnt"] = rng.poisson(dz["ly"] * rate).astype(float)
+dz["amount"] = dz["cnt"] * 300.0 * rng.gamma(20.0, 1 / 20.0, nz)
+Dz = glm.Design.of(dz, ["gender", "age", "tier"], numeric=["t"], live=None)     # a design kept from other cells: its base has no visit here
+fz = glm.fit(Dz, dz, reported=True)
+live = (dz["gender"] == "Female") & (dz["age"] != "d")
+sub_ = dz[live].reset_index(drop=True)
+fs = glm.fit(glm.Design.of(sub_, ["age", "tier"], numeric=["t"]), sub_, reported=True)
+nz_, sz_, _ = glm.predict(fz, dz)
+ns_, _ss, _ = glm.predict(fs, sub_)
+MD0 = control.load("models")
+shift = MD0["common"]["estimator"]["no_visits"]["log_shift"]
+ok(Dz.levels["gender"][0] == "Male" and fz.ok and fs.ok and fz.frequency.converged,
+   "a frequency fit with a base level and another level that have life-years and no visit at all still settles")
+ok(float(nz_[~live.to_numpy()].max()) <= float(dz["ly"].max()) * math.exp(-shift) * 2 and abs(float(nz_.sum()) - float(dz["cnt"].sum())) < 1e-6,
+   "... the levels with no visit read as nil, and the fitted visits add up to the actual ones")
+ok(float(np.abs(nz_[live.to_numpy()] - ns_).max()) < 1e-9 * float(ns_.max()),
+   "... every other cell is fitted exactly as in a fit on the cells with visits alone")
+ok(fz.frequency.nil == {Dz.index("gender", "Female"), Dz.index("age", "d")} and Dz.index("age", "d") not in fz.frequency.kept
+   and float(fz.frequency.params[Dz.index("age", "d")]) == -shift and float(fz.frequency.shift[0]) == -shift
+   and any("no visit at all on gender=Male, age=d: taken as nil" in x for x in fz.notes),
+   "... the levels are named in the notes and carry the shift of the control file, not an estimate")
+ok(all(float(fz.frequency.unshifted()[j]) == 0.0 for j in fz.frequency.nil) and float(fz.frequency.unshifted()[0]) == float(fz.frequency.params[0]) + shift,
+   "... and without the shift the solution is the one a later fit starts from")
+fz2 = glm.fit(Dz, dz.sample(frac=1.0, random_state=3).reset_index(drop=True), reported=True)
+ok([glm.sig(float(v)) for v in fz2.frequency.params] == [glm.sig(float(v)) for v in fz.frequency.params],
+   "... the same estimates whatever the order of the cells")
+ok(all("agree within" in x for x in fz.notes if "statsmodels" in x) and len([x for x in fz.notes if "statsmodels" in x]) == 2,
+   "the fit table says that statsmodels and the in-house solution agree within the tolerance: no figure that moves with the machine")
+bp, _c, _s, cv, _d = glm.irls(X, sev, vis, np.zeros(n), "gamma", polish=True)
+ok(cv and np.abs(bp - ref.params).max() < 1e-11, "the polished in-house Gamma solution stands at statsmodels' tightly converged one")
+_tol = MD0["common"]["estimator"]["agreement"]["tolerance"]
+MD0["common"]["estimator"]["agreement"]["tolerance"] = -1.0
+try:
+    fbad = glm.fit(Dz, dz, reported=True)
+finally:
+    MD0["common"]["estimator"]["agreement"]["tolerance"] = _tol
+ok(not fbad.ok and "not pinned down by the data" in fbad.reason, "two solutions further apart than the tolerance: the model counts as not fitted")
+Dl = glm.Design.of(dz, ["gender", "age", "tier"], numeric=["t"])
+fl = glm.fit(Dl, dz, reported=True)
+nl_, _sl, _ = glm.predict(fl, dz)
+ok(Dl.levels["gender"][0] == "Female" and Dl.levels["age"][0] == "a" and float(dz[dz["gender"] == "Male"]["ly"].sum()) > float(dz[dz["gender"] == "Female"]["ly"].sum()),
+   "a design made from the cells: the base is the level with the most life-years among those with visits, never one without")
+ok(fl.ok and fl.frequency.nil == {Dl.index("gender", "Male"), Dl.index("age", "d")} and float(fl.frequency.shift[0]) == 0.0
+   and float(np.abs(nl_ - nz_).max()) < 1e-9 * float(nz_.max()),
+   "... the levels with no visit carry the shift on their own terms, the constant none, and every cell is fitted as before")
+# a combination of levels with life-years and no visit that no single level shows: (a1, b2) has no visit, (a2, b1) no row
+rw = np.random.default_rng(5)
+dw = pd.DataFrame([{"A": a, "B": b, "t": float(t), "ly": float(rw.uniform(50, 150))} for a, b in (("a1", "b1"), ("a1", "b2"), ("a2", "b2"))
+                   for t in range(12)])
+dw["cnt"] = rw.poisson(dw["ly"] * 0.3).astype(float) * ~((dw["A"] == "a1") & (dw["B"] == "b2"))
+dw["amount"] = dw["cnt"] * 200.0
+Dw = glm.Design.of(dw, ["A", "B"], numeric=["t"])
+fw = [glm.fit(Dw, dw, reported=r, which=("frequency",)) for r in (False, True)]
+ok(glm.no_visit_levels(Dw, dw, dw["cnt"].to_numpy())[0] == {} and not fw[0].ok and not fw[1].ok and "did not converge" in fw[0].reason,
+   "no visit on a combination of levels that no single level shows: the estimate is on the move when the deviance settles, "
+   "so the fit is not converged, in a refit as in the reported fit")
+ok(MD0["common"]["estimator"]["wandering"]["status"] == "proposed" and MD0["common"]["estimator"]["no_visits"]["status"] == "proposed",
+   "... both rules are marked as proposed in the control file")
+# the season of M1: a month of the year with no visit stays nil and is kept out of the centre
+from meritai import m1 as M1_
+Ds = glm.Design({"moy": [f"{m:02d}" for m in range(1, 13)]})
+ps = np.zeros(len(Ds.names))
+ps[Ds.index("moy", "02")], ps[Ds.index("moy", "03")] = 0.2, -shift
+sh = np.zeros(len(Ds.names))
+sh[Ds.index("moy", "03")] = -shift
+ss_ = M1_._season(glm.Fit(Ds, glm.Part(ps, np.zeros((len(ps), len(ps))), [], 1.0, True, shift=sh), None))
+ok(ss_[2] == 0.0 and abs(ss_[1] / ss_[0] - math.exp(0.2)) < 1e-12 and abs(sum(math.log(x) for i, x in enumerate(ss_) if i != 2)) < 1e-12,
+   "M1's season: a month of the year with no visit has a factor of nil and the other eleven are centred among themselves")
+
+# ---- M2 on levels and cedants with no visit (the second independent review of 0.6.1)
+from meritai import m2 as M2_
+
+
+def _m2rows(zero, seed=3):
+    r_ = np.random.default_rng(seed)
+    tiers = control.load("crosswalk")["network"]["tiers"]
+    out = []
+    for p, pw in zip(["P1", "P2", "P3", "P4", "P5"], [0.3, 0.25, 0.2, 0.15, 0.1]):
+        for ph in range(40):
+            for uwy in (2023, 2024, 2025):
+                for a, aw in zip(["00-18", "19-35", "36-50", "51-60"], [0.2, 0.4, 0.25, 0.15]):
+                    for g_, gw in (("Male", 0.55), ("Female", 0.45)):
+                        ly = 400 * pw * aw * gw * r_.uniform(0.5, 1.5)
+                        rt = 0.8 * {"00-18": 1.2, "19-35": 1.0, "36-50": 1.3, "51-60": 1.7}[a] * (1.1 if g_ == "Female" else 1.0)
+                        row = dict(pool_id=p, policyholder_token=f"{p}-{ph}", uwy=uwy, year=str(uwy), age_band=a, gender=g_,
+                                   network_tier_pooled=tiers[0], regulator="R", policy_type="T", group_size_band="1-50",
+                                   nationality_group="N", relation="E", ly=ly)
+                        row["cnt"] = 0.0 if zero(row) else float(r_.poisson(ly * rt))
+                        row["capped"] = row["cnt"] * 250 * r_.gamma(30, 1 / 30)
+                        row["sv_n"] = row["sv_1"] = row["sv_2"] = row["cnt"]
+                        out.append(row)
+    return pd.DataFrame(out)
+
+
+def _rel(res, part, level, factor="age_band"):
+    return [x for x in res["relativities"] if x["part"] == part and x["factor"] == factor and x["level"] == level][0]
+
+
+NV = M2_.NIL
+ra = M2_.fit_benefit(_m2rows(lambda r: r["age_band"] == "51-60"), "OP")
+ok(ra["fit"]["status"] == "fitted" and _rel(ra, "frequency", "51-60")["status"] == NV and _rel(ra, "cost", "51-60")["status"] == NV
+   and _rel(ra, "cost", "51-60")["relativity"] == 0.0 and _rel(ra, "cost", "51-60")["lo"] is None
+   and _rel(ra, "cost", "19-35")["status"] == "reference",
+   "M2: an age band with life-years and no visit reads 'no visits' in the frequency and the cost rows, relativity nil, no interval")
+ok(abs(_rel(ra, "cost", "36-50")["relativity"] / 1.3 - 1) < 0.05 and _rel(ra, "cost", "36-50")["lo"] is not None,
+   "... the other bands keep their relativity and their interval")
+rb = M2_.fit_benefit(_m2rows(lambda r: r["age_band"] == "19-35"), "OP")
+ok(rb["fit"]["status"] == "fitted" and _rel(rb, "cost", "19-35")["status"] == NV and _rel(rb, "cost", "36-50")["status"] == "reference"
+   and _rel(rb, "frequency", "36-50")["status"] == "base" and _rel(rb, "frequency", "51-60")["status"] == "fitted"
+   and abs(_rel(rb, "cost", "51-60")["relativity"] / (1.7 / 1.3) - 1) < 0.05 and _rel(rb, "frequency", "51-60")["se_log"] > 0,
+   "M2: where the band with the most life-years has no visit, the reference is the largest band with visits; the others "
+   "are measured against it with their standard errors")
+rc_ = M2_.fit_benefit(_m2rows(lambda r: r["pool_id"] == "P5"), "OP")
+mc_ = rc_["model"]
+n_fit, _s1, _u1 = mc_.predict(rc_["cells"])
+n_new, _s2, _u2 = mc_.predict(rc_["cells"], new_cedant=True)
+with_v = (rc_["cells"]["pool_id"] != "P5").to_numpy()
+ok(mc_.no_visit_cedants == 1 and abs(mc_.cedant_mean["frequency"]) < 0.05 and abs(float(n_new[with_v].sum()) / float(n_fit[with_v].sum()) - 1) < 0.02
+   and float(n_fit[~with_v].sum()) < 1e-6 and any("1 cedant(s) have life-years and no visit" in x for x in rc_["notes"]),
+   "M2: a cedant with life-years and no visit in the benefit is left out of the mean cedant term, so a new cedant is "
+   "expected to cost what the cedants with visits cost, and the notes say so")
+rd_ = M2_.fit_benefit(_m2rows(lambda r: r["pool_id"] == "P1"), "OP")
+ok(rd_["model"].fits["frequency"].design.levels["pool_id"][0] == "P2" and abs(rd_["model"].cedant_mean["frequency"]) < 0.05,
+   "... the same where it is the largest cedant: the base cedant is the largest with visits")
+bs = M2_.Model(ra["model"].struct).fit(M2_.aggregate(_m2rows(lambda r: r["age_band"] in ("51-60", "19-35")).assign(), ra["kept"]),
+                                         designs={p: ra["model"].fits[p].design for p in M2_.PARTS})
+ok(bs.ok and M2_._beta(bs, "frequency", "age_band", "36-50")[2] == "not estimable" and M2_._beta(bs, "frequency", "age_band", "51-60")[2] in (NV, "not estimable"),
+   "... in a resample where the base band itself has no visit, the draw says nothing of the factor (not a relativity of e^30)")
 
 # ---- the measures of G5.4 and the merging of thin levels, against values worked by hand
 from meritai import m2 as M2_
@@ -118,6 +255,57 @@ rc = RUN.main(["model-demo", "--out", str(other)])
 ok(modeldemo.is_demo(P) and not modeldemo.is_demo(other) and rc == 2 and (other / "base" / "S1" / "base_manifest.json").exists(),
    "model-demo --out on a folder that is not a demonstration pool: refused, nothing deleted")
 shutil.rmtree(other, ignore_errors=True)
+# ---- the data every model reads: D-7's cap on developed cost, and a factor over the unmapped limit of G2.3
+import duckdb as _ddb
+from meritai import contract as K_
+PB = tmpdir("meritai_prep_") / "base"
+shutil.copytree(P / "base" / SID, PB)
+_cl, _ex = pd.read_parquet(PB / "claims.parquet"), pd.read_parquet(PB / "exposure.parquet")
+CAP = TH["large_claim"]["provisional_threshold_aed"]
+# the demonstration pool names no claimant: two are named here, each with all the lines of one member and UW year
+grp_ = _cl[_cl["in_experience"] == 1].groupby(["submission_id", "LifeID", "UWY"])["reported_amount"].agg(["sum", "size"])
+two = grp_[grp_["size"] >= 3].sort_values("sum").index[-2:]
+big = None
+for tok, key, rep_to, dev_to in (("T-UNDER", two[0], 0.9, 1.3), ("T-OVER", two[1], 2.0, 2.2)):
+    pick = ((_cl["submission_id"] == key[0]) & (_cl["LifeID"] == key[1]) & (_cl["UWY"] == key[2]) & (_cl["in_experience"] == 1)).to_numpy()
+    rep_ = float(_cl.loc[pick, "reported_amount"].sum())
+    _cl.loc[pick, "claimant_token"] = tok
+    _cl.loc[pick, "ultimate_amount"] = _cl.loc[pick, "reported_amount"] * (dev_to * CAP / rep_)      # developed above the level ...
+    _cl.loc[pick, "reported_amount"] = _cl.loc[pick, "reported_amount"] * (rep_to * CAP / rep_)      # ... reported under it, or over
+    big = big or (key[0], tok, key[2])
+pids = sorted(_ex["pool_id"].unique())
+i1, i2 = np.flatnonzero((_ex["pool_id"] == pids[0]).to_numpy()), np.flatnonzero((_ex["pool_id"] == pids[1]).to_numpy())
+UL = MD["common"]["unmapped_factor"]["label"]
+_ex.loc[_ex.index[i1[::6]], "age_band"] = UL            # about 17% of the first cedant's exposure: over the 10% of G2.3
+_ex.loc[_ex.index[i2[::20]], "gender"] = UL             # about 5% of the second's: a Flag in G2.3, still read
+_cl.to_parquet(PB / "claims.parquet", index=False)
+_ex.to_parquet(PB / "exposure.parquet", index=False)
+con_ = K_.connect()
+try:
+    info_ = modeldata.prepare(con_, PB, bman)
+    top = con_.execute("""SELECT max(s), count(*) FILTER (WHERE s > ? * (1 + 1e-9)) FROM (
+                            SELECT sum(c.ultimate_amount * k.f) AS s FROM m_c0 c JOIN m_capf k
+                              ON k.submission_id = c.submission_id AND k.claimant_token = c.claimant_token AND k."UWY" = c."UWY"
+                            WHERE c.in_experience = 1 GROUP BY c.submission_id, c.claimant_token, c."UWY")""", [CAP]).fetchall()[0]
+    mine = con_.execute("""SELECT sum(c.ultimate_amount * k.f) FROM m_c0 c JOIN m_capf k
+                             ON k.submission_id = c.submission_id AND k.claimant_token = c.claimant_token AND k."UWY" = c."UWY"
+                           WHERE c.in_experience = 1 AND c.submission_id = ? AND c.claimant_token = ? AND c."UWY" = ?""",
+                        [big[0], big[1], int(big[2])]).fetchall()[0][0]
+    lv1 = [r[0] for r in con_.execute("SELECT DISTINCT age_band FROM mx WHERE pool_id = ?", [pids[0]]).fetchall()]
+    lv1c = [r[0] for r in con_.execute("SELECT DISTINCT age_band FROM mc WHERE pool_id = ? AND linked", [pids[0]]).fetchall()]
+    lv2 = [r[0] for r in con_.execute("SELECT DISTINCT gender FROM mx WHERE pool_id = ?", [pids[1]]).fetchall()]
+    lv3 = [r[0] for r in con_.execute("SELECT DISTINCT age_band FROM mx WHERE pool_id = ?", [pids[2]]).fetchall()]
+finally:
+    con_.close()
+ok(abs(float(mine) - CAP) < 1e-6 * CAP and int(top[1]) == 0 and abs(float(top[0]) - CAP) < 1e-6 * CAP,
+   "D-7: the cap is worked out on developed cost: a claimant reported under the level and developed above it stands at the "
+   "level exactly, and no claimant-year is above it")
+ok(info_["factors_left_out"] == [{"pool_id": pids[0], "factor": "age_band"}] and lv1 == [UL] and lv1c == [UL]
+   and len(lv2) > 2 and UL in lv2 and UL not in lv3 and len(lv3) > 2,
+   "SPEC G2.3: a factor with more than 10% of a cedant's exposure unmapped is not read for that cedant (all its rows take "
+   "the unmapped label, its claims too); at 5% it is still read; the other cedants keep their levels; the pair is reported")
+ok(MD["common"]["unmapped_factor"]["status"] == "proposed", "... as a proposed rule of the control file")
+shutil.rmtree(PB.parent, ignore_errors=True)
 SO = P / "signoffs.json"
 INV = dict(owner="Owner One", risk_rating="Medium", next_review="2027-04-30")
 
@@ -135,7 +323,7 @@ def refused(fn, word):
 
 
 # the spec as it stands: not signed
-ok(not models.signed("M1") and not models.signed("M2"), "the specs in the control file are not signed (0.2 waits for the owner)")
+ok(not models.signed("M1") and not models.signed("M2"), "the specs in the control file are not signed (0.3 waits for the owner)")
 ok(refused(lambda: models.build(P, "M9", fitted_by="A"), "unknown model") and refused(lambda: models.build(P, "M1"), "name")
    and refused(lambda: models.build(P, "M3", fitted_by="A"), "fit M1")
    and refused(lambda: models.build(P, "M1", fitted_by="A", risk_rating="Severe"), "risk rating")

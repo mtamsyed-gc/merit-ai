@@ -93,7 +93,7 @@
     {"id": "G6.3", "gate": "G6", "phase": "P5", "on_fail": "Stop", "title": "Prior excludes the client",
      "plain": "The market expectation was built without the client's own data, so nothing is counted twice."},
     {"id": "G6.4", "gate": "G6", "phase": "P5", "on_fail": "Flag", "title": "Inside the model's domain",
-     "plain": "At most 10% of the client's exposure sits in unmapped or low-credibility levels."},
+     "plain": "At most 10% of the client's exposure sits in unmapped or low-credibility levels. At most 2% of the client's cost is left out of the result because the models do not cover its benefit group or no exposure stands behind it (a Flag above that, a Stop above 10%)."},
     {"id": "G6.5", "gate": "G6", "phase": "P5", "on_fail": "Stop", "title": "Decomposition adds up",
      "plain": "Pool expectation, client adjustment and large-loss load add up exactly to the result."},
     {"id": "G6.6", "gate": "G6", "phase": "P5", "on_fail": "Flag", "title": "Credibility weight consistent with size",

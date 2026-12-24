@@ -46,6 +46,18 @@ def prepare(con, base_dir, man):
         con.execute("INSERT INTO m_uses VALUES (?, ?)", [p, u == full])
     con.execute(f"CREATE OR REPLACE TEMP TABLE m_e0 AS SELECT * FROM {_pq(base_dir / 'exposure.parquet')}")
     con.execute(f"CREATE OR REPLACE TEMP TABLE m_c0 AS SELECT * FROM {_pq(base_dir / 'claims.parquet')}")
+    # SPEC G2.3: a factor with more than 10% of a cedant's exposure unmapped is excluded from models (for that cedant:
+    # spec common.unmapped_factor). All its rows take the unmapped label, so its values of that factor are not read.
+    U = spec()["common"]["unmapped_factor"]
+    over = control.threshold("G2.3")["flag_max"]
+    left = []
+    for c in fc:
+        for (p,) in con.execute(f"""SELECT pool_id FROM m_e0 GROUP BY 1
+                                    HAVING sum(CASE WHEN {c} = ? THEN {E['ly']} ELSE 0 END) > ? * sum({E['ly']})
+                                    ORDER BY 1""", [U["label"], over]).fetchall():
+            left.append({"pool_id": p, "factor": c})
+    for x in left:
+        con.execute(f"UPDATE m_e0 SET {x['factor']} = ? WHERE pool_id = ?", [U["label"], x["pool_id"]])
     att = ["market", "segment", "policyholder_token"] + fc
     pc = spec("M3")["premium"]["column"]
     has = pc in [r[0] for r in con.execute("DESCRIBE m_e0").fetchall()]
@@ -63,8 +75,8 @@ def prepare(con, base_dir, man):
     cap = control.load("thresholds")["large_claim"]["provisional_threshold_aed"]
     cy = B["credibility"]["claimant_year"]
     con.execute(f"""CREATE OR REPLACE TEMP TABLE m_capf AS
-        SELECT {', '.join(cy)}, CASE WHEN sum({E['reported']}) > {cap} THEN {cap} / sum({E['reported']}) ELSE 1.0 END AS f
-        FROM m_c0 WHERE in_experience = 1 AND claimant_token IS NOT NULL GROUP BY ALL""")
+        SELECT {', '.join(cy)}, CASE WHEN sum({E['amount']}) > {cap} THEN {cap} / sum({E['amount']}) ELSE 1.0 END AS f
+        FROM m_c0 WHERE in_experience = 1 AND claimant_token IS NOT NULL GROUP BY ALL""")       # D-7: on developed cost
     on = " AND ".join(f"k.{c} = c.{c}" for c in cy)
     con.execute(f"""CREATE OR REPLACE TEMP TABLE mc AS
         SELECT c.pool_id, c.submission_id, c."UWY" AS uwy, {MONTH.format(d='c.incurred_month')} AS midx, c.mature,
@@ -78,7 +90,7 @@ def prepare(con, base_dir, man):
         LEFT JOIN m_capf k ON {on}
         LEFT JOIN m_uses u ON u.pool_id = c.pool_id
         WHERE coalesce(c.in_experience, 0) = 1""")
-    return {"cap_aed": cap, "factor_columns": fc, "premium": has}
+    return {"cap_aed": cap, "factor_columns": fc, "premium": has, "factors_left_out": left}
 
 
 KEYS = ["market", "segment", "pool_id", "uwy", "midx", "policyholder_token"]

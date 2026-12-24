@@ -6,17 +6,23 @@ ctx keys:
   client_dir  <pool>/client/<snapshot id>/<pool id>   (the positioning output tables)
   pack_dir    <client_dir>/pack                       (workbook, figures.csv, narrative.md, manifest, review)
   bench_dir   <pool>/bench/<snapshot id>              (the published benchmark tables)
+  signoffs    optional: the sign-off rows, for the signed Flags of gate G6 when the pack carries a prediction
+  as_of       optional: the day the review dates of the prediction's models are held against (today when not given)
+
+A pack that carries a prediction (pack_manifest.json "prediction", control/pack.json prediction.rule) is held to the
+prediction as well: its files as they were when the pack was built, and gate G6 run again on them as they stand.
 
 Each check opens the finished workbook itself, not the tables it was written from.
 """
 import csv
+import datetime as dt
 import json
 import math
 import re
 from pathlib import Path
 
 from .. import bench, control, export
-from ..gates import Result, check, fail_level
+from ..gates import Result, check, fail_level, run_gate
 
 SHOW = 20
 BADGES = ("High", "Medium", "Low")
@@ -80,12 +86,76 @@ KEYS = {"position.csv": ("market", "segment"), "position_by_dimension.csv": ("ma
         "client_benchmarks.csv": ("cell_id", "measure")}
 
 
-def _tables(client_dir):
+PREDICTION = "prediction.csv"
+
+
+def _prediction_dir(client_dir, man):
+    """The folder of the prediction the pack carries, or None when it carries none."""
+    pr = man.get("prediction")
+    return Path(client_dir) / "prediction" / str(pr.get("scenario", "")) if pr else None
+
+
+def _tables(client_dir, man=None):
     out = {}
     for name, key in KEYS.items():
         with open(Path(client_dir) / name, newline="", encoding="utf-8") as f:
             out[name] = {"|".join(r[k] for k in key): r for r in csv.DictReader(f)}
+    pd = _prediction_dir(client_dir, man or {})
+    if pd is not None and (pd / PREDICTION).exists():
+        with open(pd / PREDICTION, newline="", encoding="utf-8") as f:
+            out[PREDICTION] = {f"{r['market']}|{r['segment']}": r for r in csv.DictReader(f) if r.get("status") == "predicted"}
     return out
+
+
+def _sheets(man):
+    P = control.load("pack")
+    out = list(P["sheets"])
+    if man.get("prediction"):
+        out.insert(out.index(P["prediction"]["after"]) + 1, P["prediction"]["sheet"])
+    return out
+
+
+def _prediction_stands(ctx, man):
+    """(why the prediction the pack carries no longer stands, or None; what gate G6 said of it this time): its files
+    are the ones the pack was built on, it was made under the signed spec and the control files in force, gate G6
+    passes on it again as it stands (models still released, prior without the client, every Flag signed), and no
+    model behind it is past its review date on the day this gate runs (pack.json prediction.review_date)."""
+    from .. import client, models, pack
+    pr, pd = man["prediction"], _prediction_dir(ctx["client_dir"], man)
+    mf = pd / client.MANIFEST
+    if not mf.exists() or export.sha256_file(mf) != pr.get("manifest_sha256"):
+        return "the prediction the pack carries was made again or changed since the pack was built: build the pack again", []
+    pman = json.loads(mf.read_text(encoding="utf-8"))
+    files = pman.get("files") or {}
+    moved = sorted(f for f, h in files.items() if not (pd / f).exists() or export.sha256_file(pd / f) != h)
+    if moved or files != pr.get("files") or PREDICTION not in files:
+        return f"file(s) of the prediction changed since it was made: {', '.join(moved) or 'the list of files'}", []
+    if not pman.get("spec_signed") or not client.signed() or not pack.in_force(pman):
+        return ("the prediction the pack carries was made under a draft spec, or under another spec or other control files "
+                "than those in force: it is made again"), []
+    if pman.get("client") != ctx["pool_id"] or pman.get("client_snapshot") != man.get("snapshot_id") \
+            or pman.get("prior_snapshot") != pr.get("prior_snapshot") or pman.get("form", {}).get("scenario") != pr.get("scenario") \
+            or pman.get("form", {}).get("prepared_by") != pr.get("prepared_by"):
+        return "the prediction the pack carries is not the one its manifest names for this client on this snapshot", []
+    g6 = run_gate("G6", {"pool_dir": ctx["pool_dir"], "pool_id": ctx["pool_id"], "prediction_dir": pd},
+                  f"{ctx['pool_id']}-{pman['client_snapshot']}-{pman['prior_snapshot']}-{pr['scenario']}",
+                  signoffs=ctx.get("signoffs") or [])
+    if g6.outcome != "PASS":
+        open_ = sorted(r.check_id for r in g6.results if r.status == "STOP" or (r.status == "FLAG" and not r.signed)
+                       or r.status == "NOT_BUILT")
+        return f"gate G6 run again on the prediction the pack carries is {g6.outcome} ({', '.join(open_)}): it is not released", []
+    day = str(ctx.get("as_of") or dt.date.today().isoformat())
+    late = []
+    for M in sorted(pman.get("models") or {}):
+        ent = models.entry(ctx["pool_dir"], M, pman["prior_snapshot"]) or {}
+        try:
+            if dt.date.fromisoformat(str(ent.get("next_review", ""))) < dt.date.fromisoformat(day):
+                late.append(M)
+        except ValueError:
+            late.append(M)
+    if late:
+        return f"past the review date on {day}, the day of this gate: {', '.join(late)}. The model is reviewed, then the prediction made again", []
+    return None, [{"check": r.check_id, "run_again": r.status, "signed_by": (r.signed or {}).get("signer", "")} for r in g6.results]
 
 
 @check("G7.1")
@@ -107,7 +177,12 @@ def g7_1(ctx):
             or pm["snapshot_id"] != man.get("snapshot_id"):
         return Result("G7.1", "STOP", "the pack was built on a benchmark version that has since been withdrawn or "
                                       "published again: build the pack again", value=1)
-    cells, tabs = _cells(d / man["workbook"]), _tables(cdir)
+    again = []
+    if man.get("prediction"):
+        why, again = _prediction_stands(ctx, man)
+        if why:
+            return Result("G7.1", "STOP", why, value=1)
+    cells, tabs = _cells(d / man["workbook"]), _tables(cdir, man)
     listed = {(f["sheet"], f["cell"]): f for f in figs}
     out = [{"file": f, "finding": "not the file the build wrote: a pack is built from the fixed template, never edited"}
            for f in _altered(d, man)]
@@ -115,7 +190,7 @@ def g7_1(ctx):
     from openpyxl import load_workbook
     wb = load_workbook(d / man["workbook"], read_only=True)
     try:
-        if wb.sheetnames != P["sheets"]:
+        if wb.sheetnames != _sheets(man):
             out.append({"finding": "the sheets of the workbook are not the template's"})
     finally:
         wb.close()
@@ -137,8 +212,9 @@ def g7_1(ctx):
     if out:
         return Result("G7.1", fail_level("G7.1"), f"{len(out)} figure(s) of the pack do not tie to an output table",
                       value=len(out), threshold=0, details=out[:SHOW])
+    more = "; the prediction it carries is unchanged and gate G6 passes on it again" if man.get("prediction") else ""
     return Result("G7.1", "PASS", f"all {len(figs)} numbers in the workbook are listed figures and equal the output table, "
-                                  f"row and column they name", value=0, threshold=0)
+                                  f"row and column they name{more}", value=0, threshold=0, details=again)
 
 
 @check("G7.2")
@@ -147,7 +223,7 @@ def g7_2(ctx):
     if bad:
         return bad
     d, man, figs = _pack(ctx)
-    cells, tabs = _cells(d / man["workbook"]), _tables(Path(ctx["client_dir"]))
+    cells, tabs = _cells(d / man["workbook"]), _tables(Path(ctx["client_dir"]), man)
     whose = {r[0]: r[3] for r in control.load("pack")["position_rows"]}
     out = []
     for f in figs:
@@ -293,8 +369,16 @@ def g7_4(ctx):
     N = B["positioning"]["notes"]
     bm = json.loads((bd / "bench_manifest.json").read_text(encoding="utf-8"))
     sv = _Seen(bd, client)
-    tabs = _tables(cdir)
+    tabs = _tables(cdir, man)
     out = []
+    carried = sum(1 for f in figs if f["table"] == PREDICTION)
+    if man.get("prediction"):                  # the prior behind the pool expectation, under the rule of the client run
+        from . import g6
+        r7 = g6.g6_7({"pool_dir": ctx["pool_dir"], "pool_id": client, "prediction_dir": _prediction_dir(cdir, man)})
+        if r7.status != "PASS":
+            out.append({"finding": "the prediction the pack carries does not pass the disclosure check of the client run (G6.7)"})
+    elif carried:
+        out.append({"finding": "figures of a prediction in a pack that carries none"})
     rate = B["positioning"]["rate"]
 
     def agrees(what, cid, m, value, used=None, why=None, z=None, bdg=None):
@@ -353,9 +437,11 @@ def g7_4(ctx):
     if out:
         return Result("G7.4", fail_level("G7.4"), f"{len(out)} finding(s) when the disclosure rule was applied again to "
                                                   f"the finished pack", value=len(out), threshold=0, details=out[:SHOW])
+    more = (f"; the {carried} figures of the prediction rest on a prior that meets its disclosure class and holds no other "
+            f"cedant's name") if man.get("prediction") else ""
     return Result("G7.4", "PASS", f"{n} market figures and {len(cells)} rating rates behind the expected claims were worked "
                                   f"out again from the per-cedant table: each level meets its disclosure class, with the "
-                                  f"client's own data left out where it is the majority; no other cedant is named",
+                                  f"client's own data left out where it is the majority; no other cedant is named{more}",
                   value=0, threshold=0)
 
 
@@ -380,6 +466,9 @@ def g7_5(ctx):
     if who.lower() == str(man.get("prepared_by", "")).strip().lower():
         return Result("G7.5", fail_level("G7.5"), "the reviewer is the person who prepared the pack: a second actuary signs",
                       value=0, threshold=1)
+    if man.get("prediction") and who.lower() == str(man["prediction"].get("prepared_by", "")).strip().lower():
+        return Result("G7.5", fail_level("G7.5"), "the reviewer is the person who prepared the prediction the pack carries: "
+                                                  "a second actuary signs", value=0, threshold=1)
     seen = rv.get("files") or {}
     moved = sorted(f for f in (man["workbook"], "figures.csv", "narrative.md") if seen.get(f) != export.sha256_file(d / f))
     if moved:

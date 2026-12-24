@@ -68,7 +68,7 @@ Parquet files; runs stamped IP4-15, IP4-14 or IP4-13, with their CSV files, are 
 | Benchmarks and gate G3 | `08_Build_benchmarks.cmd` | The pool folder and the sign-off file. Every cedant must have passed G2 (Flags signed). Writes `<pool>\bench\<snapshot>` |
 | Publish the version | `09_Publish_benchmarks.cmd` | The pool folder and a label such as 2026Q2. Only a version that passed G3 is published. A published version is kept as it is: it cannot be built again |
 | Withdraw a published version | `13_Withdraw_benchmarks.cmd` | The pool folder, the snapshot ID and a reason. Needed before a published version is built again, for example after a rule changed. Its files are kept; packs built on it are built again |
-| Client pack and gate G7 | `10_Client_pack.cmd` | The pool folder, the client's pool ID, your name. Writes the workbook to `<pool>\client\<snapshot>\<pool ID>\pack` |
+| Client pack and gate G7 | `10_Client_pack.cmd` | The pool folder, the client's pool ID, your name. Writes the workbook to `<pool>\client\<snapshot>\<pool ID>\pack`. To carry a prediction (launcher 21) as its own sheet, type its scenario name and give the sign-off file of its gate G6: it is taken in only when the spec of the client run is signed and G6 passed, and G6 is run again here and at the review |
 | Second actuary's review | `11_Review_pack.cmd` | The pool folder, the pool ID, the reviewer's name (not the preparer's). The pack is released when G7 passes. Never edit the workbook or the narrative by hand: a file that is not the one the build wrote stops the gate. Review last and send straight after |
 
 Every rule the plan does not state is in `control/bench.json`. The owner confirmed them as built on 24 December 2026;
@@ -98,7 +98,8 @@ under `dropped`. A text value is kept only when it is on a closed list (`vocabul
   relativities, M1's trend), blended by its size: Z = life-years / (life-years + K). It gives the watch list of expected
   loss ratios. It is read from the M1 and M2 of the same snapshot, so it is fitted after them and released after them.
 - All three are specified in `control/models.json`. Version 0.1 of the specs is recorded as accepted on the owner's reply of
-  24 December; version 0.2 carries what the build and its review changed and is **not signed**, so every output is
+  24 December; the versions in force (0.3 for M1 and M2) carry what the build, its reviews and the laptop runs changed
+  and are **not signed**, so every output is
   stamped "spec not signed" and no model is released.
 
 | Step | Launcher | It asks for |
