@@ -1,6 +1,6 @@
 # Handover — Merit AI
 
-Last updated: 2026-12-24 Dubai, 15:20 (0.4.0: phase P3 built on synthetic data after the owner's "proceed" of 12:08: benchmark tables, gate G3, client position and pack, gate G7; two independent reviews (three blockers in the first, none in the second), all fixed or recorded: see "P3" below. 0.3.0 run on t-surface the same afternoon, all passed: "Laptop run 4". Before, same day: 12:40 (0.3.0: check G1.3 built after the owner's "proceed" of 12:08 on a proposed rate, gate G1 complete, government schemes included, a step that finds Merit runs: see "P2 completion" below. Before, same day, 11:50: 0.2.2 and the Merit AI page run on t-surface: all page checks ok, 11 of 11 suites pass: see "Laptop run 3" below. Before, same day: 0.2.2: contract re-pinned to IP5-0 = Merit v13.0.0 onwards, runs stored as Parquet are read: see "Merit IP5-0" below; 10 suites pass. Before: 2026-12-20 Dubai, 23:55 (owner 23:33: "Take control of my laptop and install all pips you need": statsmodels, patsy and packaging installed on t-surface; self-test PASSED there; the run found base tables not byte-identical on many cores, fixed in 0.2.1, merged to main on the owner's word 21 Dec 08:20 ("Merge", pull request #8), 9 of 9 suites pass on the laptop and in the cloud: see "Laptop run 2" below. Before: merged to main on the owner's word, 13:48: "Merge" - pull requests #6, the IP4-15 re-pin, and #7, P2 Pool v1; P2 is merged, not closed: G1.3, the laptop self-test and the owner decisions below are still open. Before: owner confirmed the six proposals in use, 08:23: now decided, PO-1.2 / CW-1.4; laptop run on t-surface 13:18: 8 of 9 suites pass, the self-test did not start because statsmodels, patsy and packaging are not installed there: see "Laptop run" below. Earlier the same day: P2 Pool v1 built as far as SPEC and the decided items reach, version 0.2.0, built on branch `claude/p2-pool-v1`; G1.3 not built; owner decisions Q15-Q24 and R1-R5 below; independent review done, its blocker and majors fixed or listed; 9 suites pass; not run on the laptop or the pool. Same day, before: contract re-pinned to IP4-15 = Merit v11.6.0 onwards, current Merit v12.8.0, ete-dashboard 134e4d4, owner 20 Dec 01:29 Dubai: "Downstream contract re-pin sweep"; synthetic runs carry the six claims fields kept as reported, blank; thresholds TH-1.3; 6 suites pass. Before: 2026-12-01 Dubai (text only: the current Merit release is v11.5.0, released 1 Dec 2026, ete-dashboard main 2093986; its contract is still IP4-14, so the pin holds and nothing was re-pinned or re-run. Before: 2026-11-30 Dubai (contract re-pinned to IP4-14 = Merit v10.9.0 onwards, Merit v11.3.1 at the time, ete-dashboard fc67bc6, owner's overnight approval of 29 Nov: "re-pin merit-ai from IP4-13 to IP4-14 with a regression run"; synthetic runs carry VisitPayerShare; 6 suites pass. Before: 2026-11-16 (packages aligned with Merit v10: Python 3.14, duckdb 2.0.0, no fetchone(); owner answered Q1, Q8 and Q13(b); thresholds TH-1.1. Before: 2026-11-15 (contract re-pinned to IP4-13 = Merit v8.0.9 onwards, current Merit v10.7.0, ete-dashboard 52da4ce, owner: "If MeritAI needs contract pinning do that"; synthetic runs carry the IP4-12 / IP4-13 columns; the exceptions files are checked per file. Before: 2026-10-31 (contract re-pinned to IP4-11 = Merit v7.8.2, ete-dashboard 0fa7e5b, owner's instruction; synthetic runs carry the IP4-10 scope columns. Before: 2026-10-26 (contract re-pinned to IP4-9 = Merit v7.5.0, ete-dashboard 3eaaa30, owner's instruction; before: 2026-10-25 P1 Foundations, re-pin to the Merit v7.3.2 source a350841, synthetic runs stamped).
+Last updated: 2026-12-24 Dubai, 15:20 (0.4.0: phase P3 built on synthetic data after the owner's "proceed" of 12:08: benchmark tables, gate G3, client position and pack, gate G7; two independent reviews (three blockers in the first, none in the second), all fixed or recorded: see "P3" below. 0.3.0 run on t-surface the same afternoon, all passed: "Laptop run 5". Before, same day: 12:40 (0.3.0: check G1.3 built after the owner's "proceed" of 12:08 on a proposed rate, gate G1 complete, government schemes included, a step that finds Merit runs: see "P2 completion" below. Before, same day, 11:50: 0.2.2 and the Merit AI page run on t-surface: all page checks ok, 11 of 11 suites pass: see "Laptop run 3" below. Before, same day: 0.2.2: contract re-pinned to IP5-0 = Merit v13.0.0 onwards, runs stored as Parquet are read: see "Merit IP5-0" below; 10 suites pass. Before: 2026-12-20 Dubai, 23:55 (owner 23:33: "Take control of my laptop and install all pips you need": statsmodels, patsy and packaging installed on t-surface; self-test PASSED there; the run found base tables not byte-identical on many cores, fixed in 0.2.1, merged to main on the owner's word 21 Dec 08:20 ("Merge", pull request #8), 9 of 9 suites pass on the laptop and in the cloud: see "Laptop run 2" below. Before: merged to main on the owner's word, 13:48: "Merge" - pull requests #6, the IP4-15 re-pin, and #7, P2 Pool v1; P2 is merged, not closed: G1.3, the laptop self-test and the owner decisions below are still open. Before: owner confirmed the six proposals in use, 08:23: now decided, PO-1.2 / CW-1.4; laptop run on t-surface 13:18: 8 of 9 suites pass, the self-test did not start because statsmodels, patsy and packaging are not installed there: see "Laptop run" below. Earlier the same day: P2 Pool v1 built as far as SPEC and the decided items reach, version 0.2.0, built on branch `claude/p2-pool-v1`; G1.3 not built; owner decisions Q15-Q24 and R1-R5 below; independent review done, its blocker and majors fixed or listed; 9 suites pass; not run on the laptop or the pool. Same day, before: contract re-pinned to IP4-15 = Merit v11.6.0 onwards, current Merit v12.8.0, ete-dashboard 134e4d4, owner 20 Dec 01:29 Dubai: "Downstream contract re-pin sweep"; synthetic runs carry the six claims fields kept as reported, blank; thresholds TH-1.3; 6 suites pass. Before: 2026-12-01 Dubai (text only: the current Merit release is v11.5.0, released 1 Dec 2026, ete-dashboard main 2093986; its contract is still IP4-14, so the pin holds and nothing was re-pinned or re-run. Before: 2026-11-30 Dubai (contract re-pinned to IP4-14 = Merit v10.9.0 onwards, Merit v11.3.1 at the time, ete-dashboard fc67bc6, owner's overnight approval of 29 Nov: "re-pin merit-ai from IP4-13 to IP4-14 with a regression run"; synthetic runs carry VisitPayerShare; 6 suites pass. Before: 2026-11-16 (packages aligned with Merit v10: Python 3.14, duckdb 2.0.0, no fetchone(); owner answered Q1, Q8 and Q13(b); thresholds TH-1.1. Before: 2026-11-15 (contract re-pinned to IP4-13 = Merit v8.0.9 onwards, current Merit v10.7.0, ete-dashboard 52da4ce, owner: "If MeritAI needs contract pinning do that"; synthetic runs carry the IP4-12 / IP4-13 columns; the exceptions files are checked per file. Before: 2026-10-31 (contract re-pinned to IP4-11 = Merit v7.8.2, ete-dashboard 0fa7e5b, owner's instruction; synthetic runs carry the IP4-10 scope columns. Before: 2026-10-26 (contract re-pinned to IP4-9 = Merit v7.5.0, ete-dashboard 3eaaa30, owner's instruction; before: 2026-10-25 P1 Foundations, re-pin to the Merit v7.3.2 source a350841, synthetic runs stamped).
 
 Read this, then CLAUDE.md, then the SPEC.md sections the task names.
 
@@ -150,7 +150,7 @@ client-visible (one cedant above 25%); most rating cells roll up to the age band
 keep their own value; inpatient trend is not estimated or indicative.
 
 Cloud, 24 Dec, 0.4.0: **ALL PASS, 14 of 14 suites (664 s)**; self-test at its usual size PASSED (P001: actual / expected
-0.92 on its own mix, 1.03 before mix). Laptop, 0.4.0: passed ("Laptop run 5").
+0.92 on its own mix, 1.03 before mix). Laptop, 0.4.0: passed ("Laptop run 6").
 
 Tests: `tests/test_bench.py` (77 checks: expected values worked out with pandas; planted trend and reporting pattern
 recovered), `tests/test_pack.py` (70), `tests/test_gate_cases.py` CASES4 (G3, 43 cases) and CASES5 (G7, 45 cases).
@@ -559,7 +559,7 @@ Fix (0.2.1): `contract.connect()` opens every connection on one thread; `pool.co
 same footing; test_contract checks both and that no module opens a connection of its own. The defect was in the P2 code
 merged at 13:48 and was not caught in the cloud (2 CPUs) or by the first laptop run.
 
-## Laptop run 5 (24 Dec 2026, about 15:05 to 15:35 Dubai; the benchmark phase)
+## Laptop run 6 (24 Dec 2026, about 15:05 to 15:35 Dubai; the benchmark phase)
 Version 0.4.0, commit 08e5934, in `C:\Users\mtams\Documents\20261224_v12` (v11 was taken), Python 3.14.6, synthetic
 data only, nothing installed, no code changed.
 | Step | Result |
@@ -578,7 +578,7 @@ with 0.4.0 on Windows keeps working (the register holds the fingerprint of the f
 Found, not yet built: the page shows gates G1 and G2 only. It has no view of G3 or G7, and its checklist says nothing of
 the published benchmarks or a released pack (the launchers are in its function map). To build with the model cards of P4.
 
-## Laptop run 4 (24 Dec 2026, from 13:43 Dubai, about a quarter of an hour; owner 12:08: "ensure after every major build or component you build to test it on my laptop")
+## Laptop run 5 (24 Dec 2026, from 13:43 Dubai, about a quarter of an hour; owner 12:08: "ensure after every major build or component you build to test it on my laptop")
 Version 0.3.0, commit 4543622, in `C:\Users\mtams\Documents\20261224_v10` (v9 was taken), Python 3.14.6, synthetic
 data only, nothing installed, no code changed.
 | Step | Result |
@@ -592,6 +592,18 @@ Seen: the launcher needs `.\` in front of its name in a shell that does not run 
 double-click is not affected). Running the tests replaces the demonstration pool in `out\` with the smaller test one
 (test_selftest writes to the same folder): to fix with a separate folder for that test.
 
+## Laptop run 4 (24 Dec 2026, 12:02-13:50 Dubai, owner: "Run on laptop")
+Run by Claude on t-surface (Python 3.14.6) from `Documents\20261224_v8`, main c3583b4. Synthetic data only. Nothing installed.
+| Step | Result |
+| --- | --- |
+| `py run.py selftest` | SELF-TEST PASSED |
+| `py tests/run_all.py`, nothing else started by the run | 11 of 11 suites (743 s); test_merit_run skipped itself (no Merit beside it yet). test_gate_cases 441 s, so the open page was not what slowed "Laptop run 3"; cause still not known |
+| `py tests/test_merit_run.py`, Merit v13.11.0 beside it | **Passed, not skipped (115 s)**: Merit ran its demo client on Windows; G1.1, G1.2, G1.4 to G1.7 PASS |
+| `py tests/test_export.py`, Merit beside it | Passed (40 s), with Merit's own sample |
+
+The laptop has no GitHub sign-in that can read ete-dashboard: Merit's files (ete-dashboard main 2ce70d0, side_tools/merit
+without docs and powerbi) were copied there as a zip.
+
 ## Laptop run 3 (24 Dec 2026, 11:32-11:46 Dubai, owner: "Test this on laptop")
 Run by Claude on t-surface (Windows 11, Python 3.14.6, all pins as in requirements.txt) from `Documents\20261224_v7`, main
 9fae634 (0.2.2 with the page). Synthetic data only. Nothing was installed.
@@ -603,8 +615,8 @@ Run by Claude on t-surface (Windows 11, Python 3.14.6, all pins as in requiremen
 | Page in a browser on the laptop, dark and light | Overview, gate G2, function window: shown as in the cloud; no console messages |
 | `py tests/run_all.py`, page left open | **ALL PASS, 11 of 11 suites (722 s)**. test_gate_cases took 438 s of it (about 212 s on 20 Dec); cause not looked into |
 
-Not covered: test_merit_run skips itself there (no ete-dashboard clone next to the folder), so the run against current Merit
-is cloud-only; no real data; the other launchers were not started by hand.
+Not covered: test_merit_run skips itself there (no ete-dashboard clone next to the folder): done in "Laptop run 4"; no real
+data; the other launchers were not started by hand.
 
 ## P4: models M1 and M2 (started 2026-12-24)
 
@@ -632,7 +644,8 @@ R offline as the reference), D-9 (independent reviewer is a GC actuary).
 
 ## Next step
 1. P4 on synthetic data (see "P4" above): the owner signs or changes the two model specs; meanwhile the model code is
-   built under the draft. A laptop run follows each major component (0.4.0 passed there: "Laptop run 5").
+   built under the draft. A laptop run follows each major component (0.4.0 passed there: "Laptop run 6"; 0.3.0: "Laptop run 5"; 0.2.2 against
+   current Merit: "Laptop run 4"). Owner: Q25 and Q26.
 2. Owner: R2 in words and Q28 to Q31 (pool phase), Q32 to Q52 (benchmarks), the ranges of G3.7, the pack's wording.
 3. Plan document: thirteen tracked suggestions wait for the owner. After he decides them, re-export SPEC.md. Until then
    SPEC.md is the rev 44 text and differs from the build in: D-1 (government schemes), D-2 (the rate), the contract pin,
