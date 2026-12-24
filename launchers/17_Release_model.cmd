@@ -8,7 +8,7 @@ if defined POOL set "POOL=%POOL:"=%"
 set "MODEL="
 set "SNAP="
 set "SNAPARG="
-set /p MODEL=Model (M1 = trend and projection, M2 = relativities, M3 = expected loss ratio by policyholder): 
+set /p MODEL=Model (M1 = trend and projection, M2 = relativities, M3 = expected loss ratio by policyholder, M4 = reserve ranges): 
 if defined MODEL set "MODEL=%MODEL:"=%"
 set /p SNAP=Snapshot ID (Enter for the latest snapshot of the whole pool): 
 if defined SNAP set "SNAP=%SNAP:"=%"

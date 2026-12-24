@@ -104,12 +104,27 @@ under `dropped`. A text value is kept only when it is on a closed list (`vocabul
 
 | Step | Launcher | It asks for |
 | --- | --- | --- |
-| Fit a model and run gates G4 and G5 | `14_Fit_model.cmd` | The pool folder, M1, M2 or M3, your name, the model owner, a risk rating, the next review date, the sign-off file |
+| Fit a model and run gates G4 and G5 | `14_Fit_model.cmd` | The pool folder, M1, M2, M3 or M4, your name, the model owner, a risk rating, the next review date, the sign-off file |
 | Run the gates again after a Flag was signed (`12_Sign_a_flag.cmd`) | `15_Model_gates_again.cmd` | The pool folder, the model, the sign-off file. Nothing is fitted |
 | Independent review | `16_Review_model.cmd` | The reviewer's name (not the fitter's and not the model owner's). The model is fitted a second time and every file must come out identical |
 | Release | `17_Release_model.cmd` | Refused until the spec is signed, both gates pass, the files are as reviewed, G4's Flags are signed by the model owner named at the fit and G5's by the reviewer |
 | Withdraw a version | `18_Withdraw_model.cmd` | The snapshot ID and the reason. The files are kept |
-| See the three models on made-up data | `19_Model_demonstration.cmd` | Nothing. About a quarter of an hour |
+| See the models on made-up data | `19_Model_demonstration.cmd` | Nothing. About a quarter of an hour |
+
+## Model M4, reserve ranges
+- **What it answers.** How uncertain the claims not yet reported are: for each triangle the reserve and a 90% range
+  around it, per cedant and pooled, by TPA and benefit group and for all benefits together.
+- **How.** The chain ladder the benchmark step already uses, with two measures of its uncertainty: Mack's standard error
+  and the over-dispersed Poisson bootstrap (1,000 resamples, a recorded seed). Both are held to the published figures of
+  a textbook triangle in `tests/test_m4.py`. A triangle needs 12 incurred months with an amount.
+- **How it is tested.** Each triangle is cut back to four earlier months, fitted as it stood then, and the range it gave
+  is set against what was reported since. Gate G5.6 asks that 80% to 97% of those past run-offs fall inside the range.
+- **It reads no other model** and is fitted with launcher `14` (model M4), reviewed and released like the others. Its
+  spec (MS-M4 0.1 in `control/models.json`) is **not signed**: every output is stamped so and nothing is released.
+- **What enters.** Full-use runs only; reported amounts as they are, not cut at the large-claim cap. A triangle with
+  recoveries (a link ratio below 1) is fitted like any other.
+- On made-up data 86.6% to 90.6% of past run-offs fell inside the range, against the 90% it is named for.
+  The questions for the owner are in HANDOVER.md, Q106 to Q123.
 
 A model's files are in `<pool>\models\<snapshot ID>\<model>`: its tables (CSV), `model_card.md`, `G4.xlsx`, `G5.xlsx`,
 and the report of the planted-effects test. `<pool>\models\inventory.csv` lists every version with its owner, risk

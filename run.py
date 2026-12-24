@@ -30,8 +30,9 @@ Commands
                                   record the second actuary's review of that pack and run gate G7 again
   model MODEL --pool DIR --fitted-by NAME [--owner NAME] [--risk-rating High|Medium|Low] [--next-review YYYY-MM-DD]
         [--target YYYY-MM] [--target-months N] [--snapshot ID] [--signoffs FILE]
-                                  fit model M1 (trend and projection) or M2 (relativities) on a snapshot's base tables,
-                                  write its tables, its card and its inventory entry, and run gates G4 and G5
+                                  fit model M1 (trend and projection), M2 (relativities), M3 (expected loss ratio by
+                                  policyholder) or M4 (reserve ranges) on a snapshot's base tables, write its tables,
+                                  its card and its inventory entry, and run gates G4 and G5
   model-gate MODEL --pool DIR [--snapshot ID] [--signoffs FILE]
                                   run gates G4 and G5 again on the model as fitted (after a Flag was signed); no fit
   model-review MODEL --pool DIR --reviewer NAME [--snapshot ID] [--signoffs FILE]
@@ -41,13 +42,14 @@ Commands
                                   release the model version: spec signed, G4 and G5 passed, files as reviewed
   model-withdraw MODEL --pool DIR --snapshot ID --reason TEXT
                                   mark a model version withdrawn in the inventory; its files are kept
-  model-demo [--out DIR]          write the models' demonstration pool (planted effects, six made-up cedants), fit M1
-                                  and M2 on it, sign every Flag as a made-up person, review both; about ten minutes
+  model-demo [--out DIR]          write the models' demonstration pool (planted effects, six made-up cedants), fit M1,
+                                  M2 and M3 on it and M4 on a second, smaller pool with planted reporting delays
+                                  (DIR_reserves), sign every Flag as a made-up person, review each model
   page [--pool DIR] [--port N] [--no-browser]
                                   open the Merit AI page in the browser on a pool folder (default: the self-test's
                                   demonstration pool); this computer only, stops when the window is closed
 
-Every check of gates G1, G2, G3, G4 and G7 is built, and of G5 every check written for M1 and M2. --allow-incomplete is for a gate that still has a check to build: it lets a
+Every check of the seven gates is built. --allow-incomplete is kept for a gate that has a check still to build: it lets a
 run through as "PASS (incomplete)", and the register, the snapshot and the base manifest carry that label.
 A run whose claims match rate falls in the middle band of D-2 (thresholds.json G1.3) is loaded as "restricted"
 (check G1.3): the register, the snapshot and the base manifest carry it, and it feeds level benchmarks only.
@@ -466,22 +468,29 @@ def cmd_model_demo(a):
     D = modeldata.spec()["demonstration"]
     pl = Path(a.out) if a.out else OUT / "model_demo_pool"
     say(f"Merit AI {VERSION} model demonstration; synthetic data only")
-    N = len(models.MODELS) + 2
+    N = len(models.BUILT) + 2
+    R = D["reserves"]
+    pr = pl.parent / (pl.name + "_reserves")
     say(f"1/{N} Demonstration pool: {D['life_years']:,} life-years, six made-up cedants, planted trend, seasons, relativities "
         f"and a level of its own for each policyholder ...")
-    if pl.exists() and any(pl.iterdir()):
-        if not modeldemo.is_demo(pl):
-            say(f"   {pl} holds something that is not a demonstration pool: give an empty folder. Nothing was deleted.")
-            return 2
-        shutil.rmtree(pl)
+    for d in (pl, pr):
+        if d.exists() and any(d.iterdir()):
+            if not modeldemo.is_demo(d):
+                say(f"   {d} holds something that is not a demonstration pool: give an empty folder. Nothing was deleted.")
+                return 2
+            shutil.rmtree(d)
     sid, truth = modeldemo.build(pl)
     say(f"    snapshot {sid} in {pl}")
+    rsid, _t = modeldemo.build(pr, reserves=True)
+    say(f"    for M4, a second pool of {R['life_years']:,} life-years with planted reporting delays, two made-up TPAs: "
+        f"snapshot {rsid} in {pr}")
     say(f"    planted: visits {truth['frequency_pa']:+.1%} a year, cost per visit {truth['severity_pa']:+.1%} a year, "
         f"spread between policyholders {truth['policyholder_spread']:.1%}")
-    so = pl / "demo_signoffs.json"
     failed = []
-    for i, M in enumerate(models.MODELS, 2):
+    for i, M in enumerate(models.BUILT, 2):
         S = modeldata.spec(M)
+        pl, sid = (pr, rsid) if M == "M4" else (pl, sid)
+        so = pl / "demo_signoffs.json"
         say(f"{i}/{N} {M} {S['name']}: fit, gates G4 and G5, every Flag signed by a made-up person, independent review ...")
         mm, out, runs = models.build_gated(pl, M, sid, fitted_by="Self Test", progress=lambda m: say("      " + m),
                                            owner="Self Test Owner", risk_rating="Medium", next_review="2027-04-30")

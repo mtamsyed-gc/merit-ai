@@ -21,7 +21,7 @@ If port 8768 is taken, the page starts on another port. The black window prints 
 | Submissions | How to register a cedant, check a run and load it, and the ingest register |
 | Base tables | The buttons for the snapshot and the base tables, with their state |
 | Checks | Gates G1 and G2 as a grid of checks by cedant, each finding in words, the comparability tables and all 48 checks |
-| Benchmarks and models | The launchers of the benchmarks and the client pack (08 to 13) and of the models (14 to 19), which run in their own windows, and what phases P5 to P7 will add |
+| Benchmarks and models | The launchers of the benchmarks and the client pack (08 to 13) of the models (14 to 19, reserve ranges included) and of the client prediction (20, 21), which run in their own windows, and what the rest of phase P6 and phase P7 will add |
 | Rules and versions | The rules still open or proposed, and the versions in use |
 | Self-test | The self-test and the full test suite, on made-up data |
 | Help | Guides, glossary and index |

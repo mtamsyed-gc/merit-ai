@@ -1,6 +1,6 @@
 {
  "_note": "Model specs (SPEC Stream 4, step 1: one page per model, signed by the owner before the model is fitted on the pool). The owner's copy is the Claude Doc named under 'doc'; this file is what the code reads. Where SPEC decides a value its decision is named; where SPEC is silent the value is a reading of Claude's, marked proposed, written to every model manifest and listed for the owner in HANDOVER (P4). An unsigned spec lets a model be built and tested on synthetic data only: every output says so, and no version is released.",
- "version": "MD-1.6",
+ "version": "MD-1.7",
  "doc": "https://claude.ai/artifact/8FsjG9w7qXYG2YUizFHEYn",
  "unsigned": {
   "status": "proposed",
@@ -419,6 +419,15 @@
     "The expected loss ratio is at the expiring rate: no rate change, no change of benefits or membership.",
     "M1 and M2 are used as fitted on the whole snapshot, so M3's holdouts are kinder than on data never seen.",
     "No floor or cap is applied to K: D-3 names them and sets no values."
+   ],
+   "M4": [
+    "A month is taken as complete at the last lag of the triangle: a claim reported later is outside the range.",
+    "The chain ladder gives a month with nothing reported yet a reserve of nil, so the latest months of a thin triangle are understated.",
+    "The range holds what the past pattern can show: not a change in how a TPA processes claims, a backlog or a new benefit.",
+    "The pooled triangle stops at the earliest valuation month among its cedants.",
+    "Back-test cuts six months apart share months and the triangles of one cedant share claims: coverage is an indication, not a proof.",
+    "The triangles are of reported amounts with no large-claim cap: one large claim moves a thin triangle's range.",
+    "No fit was repeated in R (D-8): that check is made by a person offline and is not part of any gate."
    ]
   },
   "card": {
@@ -462,6 +471,14 @@
      "prediction",
      "watch_list",
      "bootstrap"
+    ],
+    "M4": [
+     "triangles",
+     "pooled",
+     "method",
+     "range",
+     "bootstrap",
+     "backtest"
     ]
    },
    "m1_trend": "{seg}, {group}: annual trend in cost per member {pmpm} ({lo} to {hi}); visits {freq}, cost per visit {sev}.",
@@ -479,7 +496,11 @@
    "m3_fit": "{seg}: K = {k} life-years ({lo} to {hi}) from {n} policyholders; spread between policyholders {spread}; at the median size of {ly} life-years Z = {z}.",
    "m3_holdout": "{seg}, held-out year {subject}, {n} policyholders: error of the blend {eb}, of the pool expectation alone {ep}, of own experience alone {eo}.",
    "m3_ooc": "Cedants left out: {n} scored; the blend is not worse than the pool expectation alone in {pool} and than own experience alone in {own}.",
-   "m3_watch": "Watch list: {n} policyholders ({high} High, {medium} Medium, {low} Low credibility); {lr} with an expected loss ratio."
+   "m3_watch": "Watch list: {n} policyholders ({high} High, {medium} Medium, {low} Low credibility); {lr} with an expected loss ratio.",
+   "m4_data": "{cedants} cedant(s) of the snapshot, every current run (no member attribute is read). Reported amounts, no large-claim cap.",
+   "m4_fit": "{name}, as of {month}: reported {reported}, reserve {reserve} (range {lo} to {hi}; Mack {mlo} to {mhi}); {months} months, {open} still open.",
+   "m4_backtest": "Back-test: {inside} of {n} past run-offs fell inside the predicted range ({share}); pooled triangles {pool}, cedant triangles {cedant}.",
+   "m4_triangles": "{fitted} triangle(s) fitted, {left} left out under the spec's minimum."
   }
  },
  "sign_off": {
@@ -580,6 +601,17 @@
    "provider_prefix": "DEMO-",
    "completion_factor": 1.0,
    "maturity_reason": "mature"
+  },
+  "reserves": {
+   "status": "proposed",
+   "life_years": 200000,
+   "policyholders": 200,
+   "tpas": {
+    "Demo TPA": "NAS",
+    "Demo TPA 2": "AAFIYA"
+   },
+   "seed_offset": 4,
+   "rule": "M4 is shown on a second, smaller demonstration pool: the same planted sample written as base tables, with a reporting delay planted on its claims (plant.json reporting.report_lag_pmf: the made-up TPAs named in tpas take the pattern beside them; the cedants are dealt to them in turn). The valuation month is the last incurred month, what is reported later is not in the claims table, and the developed amount is left equal to the reported one (M4 reads reported amounts only). The first demonstration pool, on which M1 to M3 are shown, is not changed."
   }
  },
  "M3": {
@@ -859,6 +891,120 @@
   "benefits": {
    "status": "the rule proposed; its limits decided by the owner 2026-12-24 22:31 Dubai (Q84)",
    "rule": "The result holds the benefit groups the prior covers: those M2 fitted and M3 has a base rate for. The client's capped developed cost in any other group, and its cost with no exposure row, is not in the result, while the premium is whole: the amount and its share of the client's cost are printed, and the loss ratio is low by about that share. Gate G6.4 raises a Flag for the client actuary when that share is above thresholds G6.4 cost_not_in_result_flag_above and stops above cost_not_in_result_stop_above."
+  }
+ },
+ "M4": {
+  "spec_version": "MS-M4 0.1",
+  "signed_by": "",
+  "signed_on": "",
+  "name": "Reserve ranges",
+  "approved_use": "The range around the claims not yet reported at a valuation month, for the pool and for one cedant: how uncertain the reserve is (SPEC: 'How uncertain is the IBNR?'). An internal view for reserving and for a talk with a client's actuary.",
+  "prohibited_use": "Any decision about an individual member or claim. A booked reserve taken from this range without the reserving actuary's own judgement. A figure shown to a client before the model is released and the output it sits in has passed its gates.",
+  "minimum": {
+   "status": "SPEC model ladder (12 cohorts per triangle); what counts as a cohort is proposed",
+   "threshold": "model_minimums.M4.cohorts_per_triangle",
+   "rule": "A triangle is fitted when at least cohorts_per_triangle incurred months hold a reported amount and every link ratio up to the last lag is observed (some month has reached the later lag with an amount before it). A triangle below that is listed as not fitted and gets no range."
+  },
+  "triangles": {
+   "status": "proposed",
+   "rule": "The triangles of the benchmark's development step (bench.json development): reported amount of the claim lines Merit counts in experience, by incurred month and reporting lag 0 to max_lag, per market, TPA and benefit group and for all benefits together; one per cedant and one pooled. Full-use runs only: D-2 keeps a restricted run to level benchmarks, and a reserve range is a model (a triangle reads no member attribute, so whether a restricted run may enter is the owner's question). A month is taken as complete at the last lag, and a line reported later is counted at the last lag once it is reported. A run's valuation month is the one its month-maturity table gives (month + lag). A line incurred after it is left out and counted; one reported after it is counted in the valuation month. A line with no reporting month, or one before its incurred month, is counted at lag 0, as the benchmark step does, and counted in the notes. The amounts are as reported, not cut at the large-claim cap (D-7 caps the cost a model of cost reads; a reserve is held for the whole amount). Two current runs of one cedant under one TPA share the later valuation month."
+  },
+  "pooled": {
+   "status": "proposed",
+   "rule": "The pooled triangle adds the cedants' triangles as of the earliest valuation month among them, because a triangle has one valuation month. What a cedant reported after that month is not in the pooled triangle, and a note says so."
+  },
+  "method": {
+   "status": "SPEC (Mack and over-dispersed Poisson bootstrap; D-8: written in-house)",
+   "rule": "Volume-weighted chain ladder. Mack (1993): the standard error of each month's reserve and of the total, with no assumption on the distribution. Over-dispersed Poisson bootstrap (England and Verrall 1999, 2002): the Pearson residuals of the fit, adjusted for the degrees of freedom, are placed at random on the known cells, the triangle is fitted again, each future cell is forecast and its process error drawn from a Gamma with the forecast as mean and scale x mean as variance. Both are held to the published figures of the Taylor and Ashe triangle in tests/test_m4.py.",
+   "choices": {
+    "status": "proposed",
+    "rule": "Where the published methods leave a choice. A month is taken as complete at the last lag (no tail factor). Bootstrap: the residual of a cell is (actual - fitted) / square root of the absolute fitted amount, so a fitted amount below zero (a link ratio below 1, as recoveries give) keeps its residual; a cell the fit gives nothing (a month with nothing reported) has no residual and adds neither a cell nor a parameter to the scale; a cell the fit meets exactly by construction (a month with one known cell, a lag one month has reached) is not resampled; the process error of a forecast is a Gamma draw on its absolute value that takes its sign. Mack: a link's variance is taken over the months with an amount above zero; the variance of a link with one month follows Mack's rule from the two links before; the range beside the standard error is that of a lognormal."
+   }
+  },
+  "range": {
+   "status": "proposed",
+   "level": 0.9,
+   "rule": "The range of a triangle is the 5th to 95th percentile of the bootstrap's total reserve; it is the range gate G5.6 back-tests. Mack's standard error is shown beside it as the range of a lognormal with the chain-ladder reserve as mean. The two answer the same question from different assumptions and are not blended."
+  },
+  "bootstrap": {
+   "status": "proposed",
+   "resamples": 1000,
+   "seed": 20261224,
+   "min_valid_share": 0.5,
+   "rule": "resamples per triangle. The seed of a triangle comes from this seed and the triangle's own name and month, so that its range does not depend on which other triangles are fitted. A resample whose pseudo triangle has no volume at some lag is left out; no range is given when fewer than min_valid_share of the resamples remain. The number of resamples and the share are readings, not the plan's."
+  },
+  "backtest": {
+   "status": "proposed",
+   "step_months": 6,
+   "as_of_months": 4,
+   "rule": "Out-of-time (Stream 5 step 3: 'the share of past actual run-offs that fell inside the predicted 90% range'): each triangle is cut back to an earlier month, far enough that every month up to the cut has since reached the last lag (valuation month less max_lag, then every step_months further back, as_of_months cuts in all), fitted as of that month by the same rules, and its range is set against what was reported after the cut. Cuts step_months apart share months, so they are not independent tests. Out-of-cedant (Stream 5 step 1): the run-off of each cedant as of the same months, predicted with the link ratios of the other cedants added together, against the same actual. A triangle therefore needs max_lag + (as_of_months - 1) x step_months + the minimum of months, 43 months with the values above, before every cut can be fitted; a cut that cannot be fitted on a pooled triangle of all benefits is a finding of G5.1. Beside each out-of-cedant prediction the table shows, for comparison only, the cedant's own pattern and the other cedants' run-off as one share of their reported amount."
+  },
+  "odd_lines": {
+   "no_valuation": "{n} claim line(s) belong to a run with no month-maturity table: no valuation month, left out of every triangle.",
+   "after_valuation": "{n} claim line(s) were incurred after their run's valuation month: left out of every triangle.",
+   "moved_to_valuation": "{n} claim line(s) carry a reporting month after their run's valuation month: counted in the valuation month.",
+   "restricted": "{n} claim line(s) belong to a restricted-use run: left out of every triangle (D-2).",
+   "lag_taken_as_0": "{n} claim line(s) carry no reporting month, or one before the incurred month: counted in the incurred month (lag 0)."
+  },
+  "acceptance": {
+   "G4.1": {
+    "status": "proposed",
+    "sample_life_years": 200000,
+    "sample_policyholders": 200,
+    "sample_seed": 20261224,
+    "completion_tolerance_pts": 1.0,
+    "rule": "On a synthetic sample with the reporting delays of plant.json (reporting.report_lag_pmf) planted for each TPA in turn: the share of the cost reported by each lag, as the chain ladder finds it, within completion_tolerance_pts points of the planted share."
+   },
+   "G4.2": {
+    "status": "proposed",
+    "rule": "Every fitted triangle holds the minimum of months with an amount (counted again from the triangle cells) and every link ratio observed; where the bootstrap ran, each has a range and the range holds the reserve; the pooled triangle of all benefits together is fitted for every market and TPA."
+   },
+   "G4.3": {
+    "status": "SPEC (0.1%); what 'fitted = actual' means for a triangle is proposed",
+    "rule": "Each cedant triangle adds up to the reported amount of the base tables; a pooled triangle is the sum of its cedants' (not more than it when their valuation months differ); in every fitted triangle the months' reserves add up to its reserve within thresholds G4.3 and reported + reserve is the ultimate."
+   },
+   "G4.4": {
+    "status": "SPEC",
+    "lags": [
+     0,
+     1,
+     3,
+     6
+    ],
+    "rule": "Owner reviews the reporting pattern (share reported by lag) and the reserve with its range. A Flag until signed."
+   },
+   "G4.5": {
+    "status": "proposed",
+    "applies": false,
+    "rule": "Not applicable: M4 has no one-way table."
+   },
+   "G4.6": {
+    "status": "proposed",
+    "applies": false,
+    "rule": "Not applicable: the range is the model's own output, so its width is not held to a limit; whether it is the right width is what gate G5.6 tests."
+   },
+   "G5.1": {
+    "status": "proposed",
+    "rule": "Actual run-off / predicted run-off, added over the back-test months and TPAs, on the pooled triangles of all benefits together of each market, within thresholds G5.1."
+   },
+   "G5.2": {
+    "status": "proposed",
+    "rule": "The same ratio per pooled triangle of one benefit group, over the back-tests whose run-off has a credibility Z (D-3, on its claim lines) at or above thresholds G5.2, within its band. A cut that could not be fitted is left out and counted in the result."
+   },
+   "G5.3": {
+    "status": "proposed",
+    "rule": "Out-of-cedant, all benefits together: the absolute error of the run-off predicted with the other cedants' link ratios, added over cedants and back-test months, not worse than the baseline of no run-off at all (the reported amount taken as final). This is a low bar: SPEC names the pool average as baseline, and for a triangle the prediction from the other cedants is itself the pool average. The result shows two closer comparisons, the cedant's own pattern and the other cedants' run-off as one share of the reported amount; on made-up data the three lie within chance of each other, so neither is made the rule without the owner (a rule of 'not worse' between figures that close would stop a sound model about one time in two)."
+   },
+   "G5.4": {
+    "status": "proposed",
+    "applies": false,
+    "rule": "Not applicable: Stream 5 step 3 measures M4 by the coverage of its range, which is G5.6."
+   },
+   "G5.6": {
+    "status": "SPEC (80% to 97% inside the 90% range); what counts as one back-test is proposed",
+    "min_backtests": 20,
+    "rule": "Share of the out-of-time back-tests with a range (every fitted triangle, pooled and per cedant, each benefit group and all together, every cut) whose actual run-off fell inside the range, within thresholds G5.6. A back-test with nothing expected to run off (a range of nil to nil) is no test of a range and is left out; so is one without a range; both are counted in the result. Fewer than min_backtests cannot be judged: a Flag."
+   }
   }
  }
 }

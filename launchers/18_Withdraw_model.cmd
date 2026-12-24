@@ -6,7 +6,7 @@ set "POOL="
 set /p POOL=Pool folder, full path: 
 if defined POOL set "POOL=%POOL:"=%"
 set "MODEL="
-set /p MODEL=Model (M1 = trend and projection, M2 = relativities, M3 = expected loss ratio by policyholder): 
+set /p MODEL=Model (M1 = trend and projection, M2 = relativities, M3 = expected loss ratio by policyholder, M4 = reserve ranges): 
 set "SNAP="
 set "WHY="
 set /p SNAP=Snapshot ID (from models\inventory.csv): 

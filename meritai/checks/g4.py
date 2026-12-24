@@ -1,4 +1,5 @@
-"""Gate G4 (Fit, per model, before validation), built in P4 for M1 and M2 and in P5 for M3. Each check reads the files of one model
+"""Gate G4 (Fit, per model, before validation), built in P4 for M1 and M2, in P5 for M3 and in P6 for M4 (its
+reading of each check is in m4c.py). Each check reads the files of one model
 version (meritai/models.py) and, where it can, works the figure out again from the fitted cells or the base tables
 rather than trusting the column the build wrote.
 
@@ -6,7 +7,7 @@ ctx keys:
   pool_dir    the pool folder
   snapshot    the snapshot (dict)
   base_dir    <pool>/base/<snapshot id>
-  model       'M1', 'M2' or 'M3'
+  model       'M1', 'M2', 'M3' or 'M4'
   model_dir   <pool>/models/<snapshot id>/<model>
 
 No result carries a data value of a cedant: only groups, factor levels, pool IDs, ratios and counts."""
@@ -41,7 +42,7 @@ def missing(cid, ctx):
     lack = [k for k in ("pool_dir", "snapshot", "base_dir", "model", "model_dir") if ctx.get(k) is None]
     if lack:
         return Result(cid, "STOP", f"this check runs on a fitted model version; not given: {', '.join(lack)}")
-    if ctx["model"] not in models.MODELS:
+    if ctx["model"] not in models.BUILT:
         return Result(cid, "STOP", f"model {ctx['model']} is not built in this release")
     d = Path(ctx["model_dir"])
     gone = [f for f in models.files(ctx["model"]) + [models.MANIFEST] if not (d / f).exists()]
@@ -74,6 +75,9 @@ def g4_1(ctx):
     if bad:
         return bad
     M = ctx["model"]
+    if M == "M4":
+        from . import m4c
+        return m4c.g4_1(ctx)
     A = modeldata.spec(M)["acceptance"]["G4.1"]
     rec = json.loads((Path(ctx["model_dir"]) / models.RECOVERY).read_text(encoding="utf-8"))
     truth = modeldata.planted()
@@ -196,6 +200,9 @@ def g4_2(ctx):
     bad = missing(cid, ctx) or nothing_fitted(cid, ctx)
     if bad:
         return bad
+    if ctx["model"] == "M4":
+        from . import m4c
+        return m4c.g4_2(ctx)
     ok, no = fitted(ctx)
     if ctx["model"] == "M3":
         mn = modeldata.spec("M3")["acceptance"][cid]["min_policyholders"]
@@ -276,6 +283,9 @@ def g4_3(ctx):
     bad = missing(cid, ctx) or nothing_fitted(cid, ctx)
     if bad:
         return bad
+    if ctx["model"] == "M4":
+        from . import m4c
+        return m4c.g4_3(ctx)
     M = ctx["model"]
     tol = control.threshold("G4.3")["balance_tolerance"]
     ok, _no = fitted(ctx)
@@ -402,6 +412,9 @@ def g4_4(ctx):
     bad = missing(cid, ctx) or nothing_fitted(cid, ctx)
     if bad:
         return bad
+    if ctx["model"] == "M4":
+        from . import m4c
+        return m4c.g4_4(ctx)
     if ctx["model"] == "M3":
         ok, _no = fitted(ctx)
         sizes = modeldata.spec("M3")["acceptance"][cid]["sizes_ly"]
@@ -430,6 +443,9 @@ def g4_5(ctx):
     bad = missing(cid, ctx) or nothing_fitted(cid, ctx)
     if bad:
         return bad
+    if ctx["model"] == "M4":
+        from . import m4c
+        return m4c.not_applicable(cid)
     if ctx["model"] == "M3":
         return Result(cid, "PASS", "not applicable to M3 (it has no one-way table): the relativities it uses are M2's, checked there")
     if ctx["model"] == "M1":
@@ -456,6 +472,9 @@ def g4_6(ctx):
     bad = missing(cid, ctx) or nothing_fitted(cid, ctx)
     if bad:
         return bad
+    if ctx["model"] == "M4":
+        from . import m4c
+        return m4c.not_applicable(cid)
     wide = []
     if ctx["model"] == "M3":
         mx = control.threshold("G4.6")["interval_width_max_share"]

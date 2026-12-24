@@ -1,5 +1,6 @@
-"""Gate G5 (Release, per model), built in P4 for M1 and M2 and in P5 for M3: validation on data the fit never saw, and
-the documents. G5.5 (the blend) is M3's; G5.6 (the reserve range, M4) is built with its model in P6.
+"""Gate G5 (Release, per model), built in P4 for M1 and M2, in P5 for M3 and in P6 for M4: validation on data the fit
+never saw, and the documents. G5.5 (the blend) is M3's; G5.6 (the coverage of the reserve range) is M4's, whose
+reading of the other checks is in m4c.py.
 
 ctx: as gate G4 (meritai/checks/g4.py). The holdout figures are added up again here from the holdout tables."""
 import hashlib
@@ -83,6 +84,9 @@ def g5_1(ctx):
     bad = missing(cid, ctx) or nothing_fitted(cid, ctx)
     if bad:
         return bad
+    if ctx["model"] == "M4":
+        from . import m4c
+        return m4c.g5_1(ctx)
     T = control.threshold(cid)
     M = ctx["model"]
     whole = models.m1.ALL
@@ -111,6 +115,9 @@ def g5_2(ctx):
     bad = missing(cid, ctx) or nothing_fitted(cid, ctx)
     if bad:
         return bad
+    if ctx["model"] == "M4":
+        from . import m4c
+        return m4c.g5_2(ctx)
     T = control.threshold(cid)
     out, n = [], 0
     if ctx["model"] == "M1":
@@ -144,6 +151,9 @@ def g5_3(ctx):
     bad = missing(cid, ctx) or nothing_fitted(cid, ctx)
     if bad:
         return bad
+    if ctx["model"] == "M4":
+        from . import m4c
+        return m4c.g5_3(ctx)
     M = ctx["model"]
     if M == "M3":
         hs = [r for r in _hold(ctx) if r["kind"] == "out_of_cedant"]
@@ -205,6 +215,9 @@ def g5_4(ctx):
     bad = missing(cid, ctx) or nothing_fitted(cid, ctx)
     if bad:
         return bad
+    if ctx["model"] == "M4":
+        from . import m4c
+        return m4c.not_applicable(cid)
     fails, seen = [], []
     if ctx["model"] == "M3":
         return Result(cid, "PASS", "not applicable to M3: its measure against today's method is the error of the blend against "
@@ -287,6 +300,23 @@ def g5_5(ctx):
     if fails:
         return Result(cid, fail_level(cid), f"the blend does not beat both extremes: {'; '.join(fails[:SHOW])}", value=len(fails), details=fails)
     return Result(cid, "PASS", "; ".join(seen[:SHOW]))
+
+
+# ------------------------------------------------------------------------------------------------------------ G5.6
+@check("G5.6")
+def g5_6(ctx):
+    cid = "G5.6"
+    bad = missing(cid, ctx)
+    if bad:
+        return bad
+    scope = modeldata.spec()["common"]["gate_scope"][cid]
+    if ctx["model"] not in scope:
+        return Result(cid, "PASS", f"not applicable to {ctx['model']}: the check is of the reserve range ({', '.join(scope)})")
+    bad = nothing_fitted(cid, ctx)
+    if bad:
+        return bad
+    from . import m4c
+    return m4c.g5_6(ctx)
 
 
 # ------------------------------------------------------------------------------------------------------------ G5.7

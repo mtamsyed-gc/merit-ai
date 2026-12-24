@@ -3,6 +3,7 @@ The registry test at the end fails if a built check has no cases here (CLAUDE.md
 """
 import hashlib
 import json
+import math
 import hmac
 import shutil
 
@@ -1342,8 +1343,12 @@ CASES6 = {
 }
 
 
+MHOME = {}                                                    # a model shown on a pool of its own: (pool, snapshot, snapshot id)
+
+
 def _mctx(M, d=None):
-    return {"pool_dir": MPOOL, "snapshot": MSNAP, "base_dir": MPOOL / "base" / MSID, "model": M, "model_dir": d or MDIR[M]}
+    pl, snap, sid = MHOME.get(M, (MPOOL, MSNAP, MSID))
+    return {"pool_dir": pl, "snapshot": snap, "base_dir": pl / "base" / sid, "model": M, "model_dir": d or MDIR[M]}
 
 
 # ---- P5: the same gates on M3 (read from M1 and M2 of the same snapshot), and its own check G5.5
@@ -1513,6 +1518,161 @@ M3CASES = {
 for _cid, _cs in M3CASES.items():
     CASES6.setdefault(_cid, []).extend(_cs)
 
+# ---- P6: the same gates on M4 (reserve ranges; fitted on the reserves demonstration pool), and its own check G5.6
+MD["M4"]["acceptance"]["G4.1"]["sample_life_years"] = 60000   # quick: in memory only
+MD["M4"]["acceptance"]["G4.1"]["sample_policyholders"] = 60
+RPOOL = tmpdir("meritai_rpool_") / "pool"
+RSID, _ = modeldemo.build(RPOOL, life_years=60000, policyholders=60, reserves=True)
+MHOME["M4"] = (RPOOL, pool.load_snapshot(RPOOL, RSID), RSID)
+_mm, MDIR["M4"], MRUN["M4"] = models.build_gated(RPOOL, "M4", fitted_by="Fitter One", owner="Owner One", risk_rating="Medium",
+                                                 next_review="2027-04-30")
+_comp = lambda i: i["kind"] == "completion" and i["lag"] == 1                                # noqa: E731
+_first_fit = lambda x: x.index == x[x["status"] == "fitted"].index[0]                       # noqa: E731
+_pool_all = lambda x: (x["level"] == "pool") & (x["benefit"] == "All")                      # noqa: E731
+_pred = lambda k=1.0: (lambda r: float(r["predicted"]) * k)                                 # noqa: E731
+
+
+def _rbase(sql):
+    def extra():
+        b = tmpdir("meritai_rbase_") / RSID
+        shutil.copytree(RPOOL / "base" / RSID, b)
+        edit_parquet(b / "claims.parquet", sql)
+        return {"base_dir": b}
+    return extra
+
+
+def _cover(count, lie=0, keep=None):
+    """Back-test rows rewritten so that count(n) of the n ranges hold their actual run-off; the first `lie` rows say the
+    opposite of their own figures; with keep, only that many rows keep a range."""
+    def fn(x):
+        x = x.copy()
+        idx = [i for i in x.index[(x["kind"] == "out_of_time") & (x["lo"] != "")]
+               if (float(x.at[i, "lo"]), float(x.at[i, "hi"])) != (0.0, 0.0)]      # a range of nil to nil is no test of a range
+        for i in idx[keep:] if keep is not None else []:
+            x.loc[i, ["lo", "hi", "inside"]] = ""
+        idx = idx[:keep] if keep is not None else idx
+        k = count(len(idx))
+        for n_, i in enumerate(idx):
+            lo, hi = float(x.at[i, "lo"]), float(x.at[i, "hi"])
+            x.at[i, "actual"] = repr((lo + hi) / 2 if n_ < k else hi * 2 + 1)
+            x.at[i, "inside"] = str((n_ < k) != (n_ < lie))
+        return x
+    return _mt("m4_backtest", fn)
+
+
+def _nil_rows(k):
+    """k back-test rows added with nothing expected and nothing reported since: 'inside' a range of nil to nil."""
+    def fn(x):
+        import pandas as pd
+        add = x[(x["kind"] == "out_of_time") & (x["lo"] != "")].head(k).copy()
+        for col in ("predicted", "lo", "hi", "actual"):
+            add[col] = "0.0"
+        add["inside"] = "True"
+        return pd.concat([x, add], ignore_index=True)
+    return _mt("m4_backtest", fn)
+
+
+_m4_benefits_ok = _mt("m4_backtest", _put(lambda x: _oot(x) & (x["level"] == "pool") & (x["benefit"] != "All") & (x["predicted"] != ""),
+                                         actual=_pred(), z="0.8"))
+_one_benefit = lambda x: _oot(x) & (x["level"] == "pool") & (x["benefit"] == "IP") & (x["tpa"] == x["tpa"].min())   # noqa: E731
+M4CASES = {
+    "G4.1": [
+        ("M4: the planted reporting pattern of every TPA found on the synthetic sample -> PASS", "M4", None, "PASS", None),
+        ("M4: the share reported by lag 1 found three points off -> STOP", "M4",
+         _mrec(_items(_comp, 1, found=lambda i: i["found"] + 0.03)), "STOP", None),
+        ("M4: the report's planted share is not the plant file's -> STOP", "M4",
+         _mrec(_items(_comp, 1, planted=lambda i: i["planted"] - 0.05, found=lambda i: i["found"] - 0.05)), "STOP", None),
+        ("M4: the line of one lag is missing from the report -> STOP", "M4", _mrec(lambda r: r["items"].pop(3)), "STOP", None),
+        ("M4: the sample is not the size the spec names -> STOP", "M4", _mrec(lambda r: r["sample"].update(life_years=1000)), "STOP", None),
+    ],
+    "G4.2": [
+        ("M4: every triangle with its months, its link ratios and its range -> PASS", "M4", None, "PASS", None),
+        ("M4: a fitted triangle with a link ratio that was not observed -> STOP", "M4",
+         _mt("m4_development", _put(lambda x: _pool_all(x) & (x["lag"] == "3"), link_ratio="")), "STOP", None),
+        ("M4: a fitted triangle with no range although the bootstrap ran -> STOP", "M4",
+         _mt("m4_fit", _put(_first_fit, lo="", hi="")), "STOP", None),
+        ("M4: a range that does not hold its own reserve -> STOP", "M4",
+         _mt("m4_fit", _put(_first_fit, lo=lambda r: float(r["reserve"]) * 1.01, hi=lambda r: float(r["reserve"]) * 1.2)), "STOP", None),
+        ("M4: the pooled triangle of all benefits of one TPA was not fitted -> STOP", "M4",
+         _mt("m4_fit", _put(lambda x: _pool_all(x) & (x["tpa"] == x["tpa"].min()), status="not fitted: test")), "STOP", None),
+        ("M4: a fitted triangle whose cells hold five months, twelve needed -> STOP", "M4",
+         _mcells("M4", "SELECT * FROM t WHERE NOT (level = 'pool' AND benefit = 'All' AND month >= '2023-06')"), "STOP", None),
+    ],
+    "G4.3": [
+        ("M4: the triangles add up to the base tables, the months' reserves to the reserve -> PASS", "M4", None, "PASS", None),
+        ("M4: one cell of the cedant triangles is 1% higher than the base tables -> STOP", "M4",
+         _mcells("M4", "SELECT * REPLACE (CASE WHEN level = 'cedant' AND lag = 0 AND month = '2024-03' THEN incremental * 1.01 "
+                       "ELSE incremental END AS incremental) FROM t"), "STOP", None),
+        ("M4: a claim line added to the base tables after the fit -> STOP", "M4", None, "STOP",
+         _rbase("SELECT * FROM t UNION ALL SELECT * FROM (SELECT * FROM t WHERE in_experience = 1 LIMIT 1)")),
+        ("M4: a reserve 1% higher than reported and ultimate allow -> STOP", "M4",
+         _mt("m4_fit", _put(_first_fit, reserve=lambda r: float(r["reserve"]) * 1.01)), "STOP", None),
+        ("M4: the months' reserves do not add up to the triangle's reserve -> STOP", "M4",
+         _mt("m4_cohorts", _put(lambda x: x.index == x.index[-1], reserve=lambda r: float(r["reserve"]) * 3 + 1e6)), "STOP", None),
+        ("M4: a pooled triangle that holds more than its cedants' triangles -> STOP", "M4",
+         _mcells("M4", "SELECT * REPLACE (CASE WHEN level = 'pool' THEN incremental * 1.5 ELSE incremental END AS incremental) FROM t"),
+         "STOP", None),
+    ],
+    "G4.4": [
+        ("M4: the reporting pattern and the reserve wait for the owner -> FLAG", "M4", None, "FLAG", None),
+    ],
+    "G4.5": [
+        ("M4: not applicable, it has no one-way table -> PASS", "M4", None, "PASS", None),
+    ],
+    "G4.6": [
+        ("M4: not applicable, the width of the range is what G5.6 tests -> PASS", "M4", None, "PASS", None),
+    ],
+    "G5.1": [
+        ("M4: actual / predicted run-off of the pooled triangles within the band -> PASS", "M4", None, "PASS", None),
+        ("M4: the actual run-off 20% above the predicted one -> STOP", "M4",
+         _mt("m4_backtest", _put(lambda x: _oot(x) & _pool_all(x), actual=_pred(1.2))), "STOP", None),
+        ("M4: a pooled triangle that could not be fitted at one cut -> STOP", "M4",
+         _mt("m4_backtest", _put(lambda x: _oot(x) & _pool_all(x) & (x.index == x[_oot(x) & _pool_all(x)].index[0]), predicted="",
+                                 note="not fitted: test")), "STOP", None),
+        ("M4: no back-test on a pooled triangle of all benefits -> STOP", "M4",
+         _mt("m4_backtest", lambda x: x[~(_oot(x) & _pool_all(x))]), "STOP", None),
+    ],
+    "G5.2": [
+        ("M4: every pooled benefit triangle with Z of 0.5 or more within 0.90 to 1.10 -> PASS", "M4", _m4_benefits_ok, "PASS", None),
+        ("M4: one benefit's run-off 15% above the predicted one, Z 0.8 -> FLAG", "M4",
+         _all(_m4_benefits_ok, _mt("m4_backtest", _put(_one_benefit, actual=_pred(1.15)))), "FLAG", None),
+        ("M4: the same with Z under 0.5 is not judged -> PASS", "M4",
+         _all(_m4_benefits_ok, _mt("m4_backtest", _put(_one_benefit, actual=_pred(1.15), z="0.3"))), "PASS", None),
+        ("M4: no benefit triangle with Z of 0.5 or more: nothing to test, and the result says so -> PASS", "M4",
+         _mt("m4_backtest", _put(lambda x: _oot(x) & (x["level"] == "pool") & (x["benefit"] != "All"), actual=_pred(1.5), z="0.1")), "PASS", None),
+    ],
+    "G5.3": [
+        ("M4: a cedant's run-off predicted from the other cedants is not worse than no run-off at all -> PASS", "M4", None, "PASS", None),
+        ("M4: predicted at three times the actual run-off -> STOP", "M4",
+         _mt("m4_backtest", _put(lambda x: _ooc(x) & (x["benefit"] == "All"), predicted=_act(3.0))), "STOP", None),
+        ("M4: no cedant could be left out -> STOP", "M4", _mt("m4_backtest", lambda x: x[~_ooc(x)]), "STOP", None),
+    ],
+    "G5.4": [
+        ("M4: not applicable, its measure is the coverage of the range -> PASS", "M4", None, "PASS", None),
+    ],
+    "G5.5": [
+        ("M4: not applicable -> PASS", "M4", None, "PASS", None),
+    ],
+    "G5.6": [
+        ("M1: not applicable, the check is of the reserve range -> PASS", "M1", None, "PASS", None),
+        ("M2: not applicable -> PASS", "M2", None, "PASS", None),
+        ("M3: not applicable -> PASS", "M3", None, "PASS", None),
+        ("M4: just 80% of the past run-offs inside the range -> PASS", "M4", _cover(lambda n: math.ceil(0.8 * n)), "PASS", None),
+        ("M4: one fewer than 80% -> FLAG", "M4", _cover(lambda n: math.ceil(0.8 * n) - 1), "FLAG", None),
+        ("M4: the same with forty back-tests of nothing to run off added, which are not counted as hits -> FLAG", "M4",
+         _all(_cover(lambda n: math.ceil(0.8 * n) - 1), _nil_rows(40)), "FLAG", None),
+        ("M4: just under 97% inside -> PASS", "M4", _cover(lambda n: math.floor(0.97 * n)), "PASS", None),
+        ("M4: every run-off inside, a range that is too wide -> FLAG", "M4", _cover(lambda n: n), "FLAG", None),
+        ("M4: a row that says 'inside' against its own figures -> FLAG", "M4", _cover(lambda n: math.ceil(0.9 * n), lie=1), "FLAG", None),
+        ("M4: ten back-tests with a range, twenty needed -> FLAG", "M4", _cover(lambda n: n - 1, keep=10), "FLAG", None),
+    ],
+    "G5.7": [
+        ("M4: card, inventory entry and the reviewer's sign-off of these files -> PASS", "M4", _mreview("M4"), "PASS", None),
+    ],
+}
+for _cid, _cs in M4CASES.items():
+    CASES6.setdefault(_cid, []).extend(_cs)
+
 
 for cid, cases in CASES6.items():
     for label, M, change, expect, extra in cases:
@@ -1549,9 +1709,25 @@ r52b = gates.REGISTRY["G5.2"](_mctx("M2", d))
 ok(r52.status == "FLAG" and r52.value == 14 and r52b.value == 14 and r52.fingerprint() != r52b.fingerprint(),
    "G5.2: a sign-off covers every level listed, not only the twelve shown: a change in the fourteenth makes a new Flag")
 g4, g5 = MRUN["M1"]
-ok(all(x.status != "NOT_BUILT" for x in g4.results) and sorted(x.check_id for x in g5.results if x.status == "NOT_BUILT") == ["G5.6"]
+ok(all(x.status != "NOT_BUILT" for x in g4.results + g5.results) and [x.status for x in g5.results if x.check_id == "G5.6"] == ["PASS"]
    and not models.passed(g5, "M1") and models.outcome(g4, "M1") == "FLAG",
-   "gate G4 is complete; of gate G5 the check written for M4 waits for its phase, and a Stop of its own still stops M1")
+   "gates G4 and G5 are complete: every check built; the check written for M4 answers 'not applicable' for M1, and a Stop "
+   "of its own still stops M1")
+r56 = gates.REGISTRY["G5.6"](_mctx("M4"))
+ok(r56.status in ("PASS", "FLAG") and "past run-offs" in r56.message and "Mack's range held" in r56.message,
+   f"G5.6 on M4 as fitted: {r56.message[:120]}")
+_lvl = MD["M4"]["range"]["level"]
+MD["M4"]["range"]["level"] = 0.8
+try:
+    ok(gates.REGISTRY["G5.6"](_mctx("M4")).status == "FLAG", "G5.6: a model whose range is not the 90% the gate is written for -> FLAG")
+finally:
+    MD["M4"]["range"]["level"] = _lvl
+f1 = gates.REGISTRY["G4.4"](_mctx("M4")).fingerprint()
+d = tmpdir("meritai_model_") / "M4"
+shutil.copytree(MDIR["M4"], d)
+_mt("m4_fit", _put(_first_fit, reserve=lambda r: float(r["reserve"]) * 1.1))(d)
+ok(gates.REGISTRY["G4.4"](_mctx("M4", d)).fingerprint() != f1,
+   "G4.4 for M4: the owner's sign-off holds for the reserves he saw: a changed reserve makes a new Flag")
 f1 = gates.REGISTRY["G4.4"](_mctx("M3")).fingerprint()
 d = tmpdir("meritai_model_") / "M3"
 shutil.copytree(MDIR["M3"], d)

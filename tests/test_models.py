@@ -378,7 +378,7 @@ ok(refused(lambda: models.release(P, "M1"), "not signed"), "release refuses a mo
 s4, s5 = statuses(runs[0]), statuses(runs[1])
 ok(s4["G4.1"] == "PASS" and s4["G4.2"] == "PASS" and s4["G4.3"] == "PASS" and s4["G4.4"] == "FLAG" and s4["G4.5"] == "PASS"
    and s5["G5.1"] == "PASS" and s5["G5.3"] == "PASS" and s5["G5.4"] == "PASS" and s5["G5.7"] == "STOP"
-   and s5["G5.5"] == "PASS" and s5["G5.6"] == "NOT_BUILT" and (mm["g4"], mm["g5"]) == ("FLAG", "STOP"),
+   and s5["G5.5"] == "PASS" and s5["G5.6"] == "PASS" and (mm["g4"], mm["g5"]) == ("FLAG", "STOP"),
    f"M1 gates on the pool: G4 waits for the owner's Flag, G5 for the review (got {s4} {s5})")
 
 # signed specs (in memory): the whole road to a release
@@ -412,7 +412,7 @@ for M in models.MODELS:
        and before == {f: (out / f).read_bytes() for f in models.reviewed(M)} and not (out.parent / f"{M}.rerun").exists(),
        f"{M}: the review fits the model again, finds every file identical and leaves the version as it was")
     ok((mm["g4"], mm["g5"]) == ("PASS", "PASS") and statuses(runs[1])["G5.7"] == "PASS",
-       f"{M}: after the review both gates pass (G5.6 is written for M4 and waits for its phase)")
+       f"{M}: after the review both gates pass (G5.6 is written for M4 and answers 'not applicable')")
     ok(refused(lambda: models.release(P, M, signoffs=gates.load_signoffs(wrong)), "not signed by"),
        f"{M}: Flags signed by the fitter in the owner's and the reviewer's role: not released")
     rvk = (out / models.REVIEW).read_bytes()

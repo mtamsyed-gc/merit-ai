@@ -31,12 +31,15 @@ def is_demo(pool_dir):
         return False
 
 
-def build(pool_dir, life_years=None, seed=None, policyholders=None, created="2026-01-01T00:00:00Z"):
-    """Write the demonstration pool into an empty folder. Returns (snapshot id, planted truth)."""
+def build(pool_dir, life_years=None, seed=None, policyholders=None, created="2026-01-01T00:00:00Z", reserves=False):
+    """Write the demonstration pool into an empty folder. Returns (snapshot id, planted truth).
+    reserves=True writes the pool M4 is shown on (spec demonstration.reserves): smaller, the cedants dealt to two
+    made-up TPAs, a reporting delay planted on the claims, and only what is reported by the last month in the table."""
     D = modeldata.spec()["demonstration"]
-    life_years = life_years or D["life_years"]
+    R = D["reserves"] if reserves else None
+    life_years = life_years or (R or D)["life_years"]
     seed = D["seed"] if seed is None else seed
-    policyholders = policyholders or D["policyholders"]
+    policyholders = policyholders or (R or D)["policyholders"]
     pool_dir = Path(pool_dir)
     if pool_dir.exists() and any(pool_dir.iterdir()):
         raise pool.PoolError(f"{pool_dir} is not empty: the demonstration pool is written into a new folder")
@@ -47,11 +50,24 @@ def build(pool_dir, life_years=None, seed=None, policyholders=None, created="202
     E = bench.cfg()["experience"]
     last = int(e["midx"].max())
     val = f"{(last + 1) // 12:04d}-{(last + 1) % 12 + 1:02d}-01"          # first day of the month after the last one
+    tpa_of = {}
+    if R:
+        import pandas as pd
+        from . import m4, synth
+        names = sorted(R["tpas"])
+        tpa_of = {pid: names[i % len(names)] for i, pid in enumerate(sorted(e["pool_id"].unique()))}
+        pmf = synth.load_plant()["reporting"]["report_lag_pmf"]
+        parts = [m4.plant_lags(c[c["pool_id"].map(tpa_of) == t], pmf[R["tpas"][t]], seed + R["seed_offset"] + i)
+                 for i, t in enumerate(names)]
+        c = pd.concat(parts, ignore_index=True)
+        c = c[c["midx"] + c["lag"] <= last].reset_index(drop=True)        # reported later than the last month: not yet known
     subs, regs = [], []
     for pid in sorted(e["pool_id"].unique()):
         sub = f"{pid}-DEMO-{seed}"
         h = hashlib.sha256(f"{NOTE}|{sub}|{life_years}|{policyholders}|{truth['plant_version']}|"
-                           f"{pl['policyholder_sigma']}|{pl['size_sigma']}|premium|benchmark columns".encode("utf-8")).hexdigest()
+                           f"{pl['policyholder_sigma']}|{pl['size_sigma']}|premium|benchmark columns"
+                           f"{'|reserves|' + json.dumps(R['tpas'], sort_keys=True) + '|' + str(R['seed_offset']) if R else ''}"
+                           .encode("utf-8")).hexdigest()
         folder = f"{sub}_{h[:8]}"
         subs.append({"submission_id": sub, "folder": folder, "pool_id": pid, "market": D["market"], "valuation_date": val,
                      "hash": h, "files": {}, "gate_outcome": "PASS", "contract_version": NOTE, "path": "", "use": "full"})
@@ -83,6 +99,9 @@ def build(pool_dir, life_years=None, seed=None, policyholders=None, created="202
     ptype = "CASE benefit " + " ".join(f"WHEN {q(k)} THEN {q(v)}" for k, v in sorted(X["provider_type"].items())) \
         + f" ELSE {q(X['provider_type_other'])} END"
     mdate = "make_date(CAST(midx // 12 AS INTEGER), CAST(midx % 12 + 1 AS INTEGER), 1)"
+    rdate = mdate.replace("midx", "(midx + lag)") if R else mdate          # the month a claim is reported in
+    tpa = "CASE pool_id " + " ".join(f"WHEN {q(k)} THEN {q(v)}" for k, v in sorted(tpa_of.items())) + " END" if R else q(X["tpa"])
+    ref = last if R else last + 1                                           # the month the lag of a month is counted from
     sub_sql = f"pool_id || '-DEMO-{int(seed)}'"
     con = K.connect()
     try:
@@ -92,7 +111,7 @@ def build(pool_dir, life_years=None, seed=None, policyholders=None, created="202
                                      DATE '{val}' AS valuation_date, CAST(uwy AS BIGINT) AS "UWY", {mdate} AS month,
                                      CAST(cell AS BIGINT) AS "LifeID", policyholder_token, {', '.join(fc)},
                                      ly AS {E['ly']}, prem AS "{pc}", true AS mature,
-                                     {q(X['tpa'])} AS "TPA", {rollup} AS network_rollup
+                                     {tpa} AS "TPA", {rollup} AS network_rollup
                               FROM d_e ORDER BY ALL)
                         TO '{str(base / 'exposure.parquet').replace("'", "''")}' (FORMAT PARQUET, COMPRESSION ZSTD)""")
         con.execute(f"""COPY (SELECT pool_id, {sub_sql} AS submission_id, '{D['market']}' AS market, CAST(uwy AS BIGINT) AS "UWY",
@@ -100,13 +119,13 @@ def build(pool_dir, life_years=None, seed=None, policyholders=None, created="202
                                      {mdate} AS incurred_month, CAST(1 AS BIGINT) AS in_experience, benefit,
                                      amount AS {E['reported']}, amount AS {E['amount']}, CAST(1 AS BIGINT) AS {E['observed']},
                                      cnt AS {E['count']}, amount / cnt AS visit_payer_share, true AS mature,
-                                     {q(X['tpa'])} AS "TPA", {ptype} AS provider_type, {q(X['icd_chapter'])} AS icd_chapter,
+                                     {tpa} AS "TPA", {ptype} AS provider_type, {q(X['icd_chapter'])} AS icd_chapter,
                                      {q(X['provider_prefix'])} || lpad(CAST(CAST(cell AS BIGINT) % {int(X['providers'])} AS VARCHAR), 3, '0') AS provider_id,
-                                     {q(X['provider_region_group'])} AS provider_region_group, {mdate} AS reported_month
+                                     {q(X['provider_region_group'])} AS provider_region_group, {rdate} AS reported_month
                               FROM d_c ORDER BY ALL)
                         TO '{str(base / 'claims.parquet').replace("'", "''")}' (FORMAT PARQUET, COMPRESSION ZSTD)""")
-        con.execute(f"""COPY (SELECT DISTINCT {sub_sql} AS submission_id, pool_id, {q(X['tpa'])} AS "TPA", {mdate} AS month,
-                                     CAST({last + 1} - midx AS BIGINT) AS lag, CAST({float(X['completion_factor'])} AS DOUBLE) AS cf, {q(X['factor_basis'])} AS factor_basis,
+        con.execute(f"""COPY (SELECT DISTINCT {sub_sql} AS submission_id, pool_id, {tpa} AS "TPA", {mdate} AS month,
+                                     CAST({ref} - midx AS BIGINT) AS lag, CAST({float(X['completion_factor'])} AS DOUBLE) AS cf, {q(X['factor_basis'])} AS factor_basis,
                                      false AS assumed, false AS no_factor, false AS unrecognised, true AS mature, {q(X['maturity_reason'])} AS reason
                               FROM d_e ORDER BY ALL)
                         TO '{str(base / 'month_maturity.parquet').replace("'", "''")}' (FORMAT PARQUET, COMPRESSION ZSTD)""")
@@ -119,7 +138,8 @@ def build(pool_dir, life_years=None, seed=None, policyholders=None, created="202
            "data_use": {s["pool_id"]: "full" for s in subs}, "left_out": [],
            "control": {k: control.load(k)["version"] for k in ("crosswalk", "gates", "pool", "thresholds", "models")},
            "sample": {"life_years": life_years, "seed": seed, "policyholders": policyholders, "plant_version": truth["plant_version"],
-                      "policyholder_sigma": pl["policyholder_sigma"], "size_sigma": pl["size_sigma"], "premium": True},
+                      "policyholder_sigma": pl["policyholder_sigma"], "size_sigma": pl["size_sigma"], "premium": True,
+                      **({"report_lags": R["tpas"]} if R else {})},
            "rows": n, "files": {f: export.sha256_file(base / f) for f in ("claims.parquet", "exposure.parquet", "month_maturity.parquet")},
            "benchmark_columns": X["rule"], "proposed_rules_in_use": [], "open_rules": []}
     (base / "base_manifest.json").write_text(json.dumps(man, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
