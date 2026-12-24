@@ -17,7 +17,7 @@ G1 = ["G1.1", "G1.2", "G1.3", "G1.4", "G1.5", "G1.6", "G1.7", "G1.8"]
 
 def with_impl(impls):
     gates.REGISTRY.clear()
-    gates.REGISTRY.update(saved)
+    gates.REGISTRY.update({k: v for k, v in saved.items() if k not in G7})   # G7 stands in: its real checks step aside
     for cid, st in impls.items():
         if st == "CRASH":
             def boom(ctx):

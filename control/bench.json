@@ -1,0 +1,144 @@
+{
+ "_note": "Benchmark layer (SPEC Stream 3). Where SPEC names a rule it is quoted; where SPEC is silent the rule is a reading of Claude's, marked proposed, written to every benchmark manifest and listed for the owner in HANDOVER (P3). Thresholds stay in thresholds.json and disclosure.json.",
+ "version": "BN-1.0",
+ "all": "All",
+ "experience": {
+  "status": "proposed",
+  "rule": "Benchmarks use mature incurred months only (Stream 2 step 3) and the claim lines Merit counts in experience (InExperience = 1). Amounts and counts are Merit's developed ones on the IBNR basis; life-years and premium are earned, on the gross basis. Immature months and lines outside experience are left out and counted in the tie-out.",
+  "ly": "\"EarnedLY_Gross\"",
+  "premium": "\"EarnedPrem_Gross\"",
+  "amount": "ultimate_amount",
+  "count": "ultimate_count",
+  "reported": "reported_amount",
+  "observed": "count_flag",
+  "severity_unit": "one visit: the payer share of the visit (VisitPayerShare) on the line Merit counts (CountFlag = 1); the line's own reported amount where a run carries no VisitPayerShare"
+ },
+ "scope": {
+  "status": "proposed",
+  "dims": ["market", "segment"],
+  "not_linked": "Not linked",
+  "rule": "Every benchmark is computed inside one market and one segment (Stream 2 step 4: mandatory basic is never blended with enhanced plans). A claim line takes the segment of its member. A line with no member takes the segment of its submission and TPA when all of that TPA's exposure in the submission is in one segment; otherwise it has no segment, enters no cell and is counted in the tie-out. In a cut by a member attribute, lines with no member are shown as their own row, with no exposure."
+ },
+ "restricted": {
+  "status": "proposed",
+  "full": "full",
+  "rule": "D-2: a restricted run gives level benchmarks only. Reading: it enters only the views that name no member attribute at any level (the segment total and the cuts by benefit, provider type, diagnosis chapter, and benefit by provider type). Every level of a view by member attribute, its own top level included (the level a thin cell falls back to), the trend index (its mix is held fixed on member attributes) and the client's rating cells are built from full-use runs only. So the top of a member view is the total of the full-use runs and can differ from the segment total, which holds every run. A run whose use is empty (loaded before 0.3.0) is treated as restricted."
+ },
+ "measures": {
+  "frequency_per_1000_ly": {"num": "count", "den": "ly", "times": 1000, "label": "Claims per 1,000 life-years", "basis": "developed visit count / earned life-years"},
+  "severity": {"num": "amount", "den": "count", "times": 1, "label": "Average cost per claim (AED)", "basis": "developed claims / developed visit count"},
+  "burning_cost_per_ly": {"num": "amount", "den": "ly", "times": 1, "label": "Burning cost per life-year (AED)", "basis": "developed claims / earned life-years"},
+  "pmpm": {"num": "amount", "den": "ly", "times": 0.08333333333333333, "label": "Claims per member per month (AED)", "basis": "developed claims / (earned life-years x 12)"},
+  "earned_loss_ratio": {"num": "reported", "den": "premium", "times": 1, "label": "Loss ratio, reported claims", "basis": "reported claims / gross earned premium"},
+  "ultimate_loss_ratio": {"num": "amount", "den": "premium", "times": 1, "label": "Loss ratio, developed claims", "basis": "developed claims / gross earned premium"},
+  "premium_per_ly": {"num": "premium", "den": "ly", "times": 1, "label": "Earned premium per life-year (AED)", "basis": "gross earned premium / earned life-years"},
+  "utilisation": {"num": "count", "den": "ly", "times": 1, "label": "Visits per life-year", "basis": "developed visit count / earned life-years", "needs": "benefit"},
+  "cost_per_visit": {"num": "amount", "den": "count", "times": 1, "label": "Cost per visit (AED)", "basis": "developed claims / developed visit count", "needs": "benefit"}
+ },
+ "_measures": {
+  "status": "proposed",
+  "rule": "The formulas follow Merit's page (Frequency, Severity, Burning Cost per LY, Claims PMPM, Loss Ratio) on the developed basis. 'Earned loss ratio' is read as reported claims over earned premium and 'ultimate loss ratio' as developed claims over earned premium, both on gross premium. Utilisation and cost per visit are the same two ratios shown by benefit."
+ },
+ "hierarchy": {
+  "_basis": "SPEC Stream 3 step 2. Merit gives one age band list and no finer one, so only the network tier has a middle level (D-1 roll-up); every other dimension goes from its value to All",
+  "network_tier": ["network_tier_pooled", "network_rollup"]
+ },
+ "views": {
+  "status": "proposed",
+  "rule": "A view is a list of dimensions. Its cells roll up one step at a time, the last dimension listed first, until the segment total. The one-way views and the rating view cover SPEC's ten dimensions; the three two-way views are the cuts SPEC names (trend by benefit and provider type, diagnosis by age and gender).",
+  "list": {
+   "total": [],
+   "age_band": ["age_band"],
+   "gender": ["gender"],
+   "relation": ["relation"],
+   "regulator": ["regulator"],
+   "network_tier": ["network_tier"],
+   "policy_type": ["policy_type"],
+   "group_size_band": ["group_size_band"],
+   "nationality_group": ["nationality_group"],
+   "benefit": ["benefit"],
+   "provider_type": ["provider_type"],
+   "icd_chapter": ["icd_chapter"],
+   "age_gender": ["age_band", "gender"],
+   "benefit_provider_type": ["benefit", "provider_type"],
+   "diagnosis_age_gender": ["icd_chapter", "gender", "age_band"],
+   "rating": ["age_band", "gender", "relation", "regulator", "network_tier", "policy_type", "group_size_band", "nationality_group"]
+  },
+  "rating": "rating",
+  "_rating": "the client's mix-adjusted expected cost is summed over the cells of this view (step 8); its dimensions are SPEC's eight member dimensions in SPEC's order"
+ },
+ "disclosure_basis": {
+  "status": "proposed",
+  "rule": "D-4 gives the numbers of each class (cedants, largest share, life-years) and not what they are counted on. Reading, the cautious one: a cedant stands behind a cell when it has life-years in it and, where the cell names a benefit, provider type or diagnosis chapter, also visits in it (life-years alone would count every cedant of the segment behind a figure that may be one cedant's claims). The largest share is the largest any one cedant has of anything the measures of the class are made of: the cell's life-years, developed claims, developed visit count or observed visits; for the premium and loss-ratio class its life-years, premium, developed or reported claims. Where the amounts of a cell cancel out to nothing or less while a cedant's are not nil, the share counts as the whole. Life-years are the cell's; in a cut by a claims attribute those are the life-years of every cedant of the segment, also of cedants with no claims in the cell.",
+  "counted_when": {"member_cut": ["ly"], "claims_cut": ["ly", "visits"]},
+  "share_on": {"loss_cost": ["ly", "amount", "count", "visits"], "pricing": ["ly", "premium", "amount", "reported"]}
+ },
+ "claims_cut": {
+  "status": "proposed",
+  "rule": "SPEC's roll-up is like for like (age band to wider band to all ages). A cell that names a benefit, provider type or diagnosis chapter is a PART of the level above that drops it (burning costs by benefit add up to the total), so that level is no substitute for it. Reading: such a cell is never blended with, nor replaced by, that level. It shows its own value, or nothing when its credibility is under the roll-up threshold or it does not meet its class. Inside a claims cut the member attributes still roll up as usual (diagnosis by age and gender to diagnosis by age to diagnosis)."
+ },
+ "rating_balance": {
+  "status": "proposed",
+  "rule": "The rates a client is measured against are the published ones (thin cells take a wider level). Summed over the full-use runs of the pool they do not return those runs' own claims exactly: the plan does not say to rebalance them, so they are not rebalanced. Each version records the full-use runs' own actual / expected on these rates and every client position shows it beside the client's."
+ },
+ "credibility": {
+  "status": "proposed",
+  "rule": "D-3: n_F = 271 x (1 + CV^2), Z = min(1, sqrt(n / n_F)). Reading: n is the number of visits observed in the cell; CV is that of the visit cost after the large-claim cap of D-7 (the excess of a claimant's policy year above the cap taken off every line pro rata); a cell with fewer than two visits has Z = 0; one Z per cell serves all its measures; the parent in 'Z x cell + (1 - Z) x parent' is the parent's published value. The cap is taken on reported amounts: a visit cost carries no development or trend, and D-7's 'after development and trend' is read as the rule for the models. The cap level is provisional (D-7) and every manifest says so.",
+  "claimant_year": ["submission_id", "claimant_token", "\"UWY\""]
+ },
+ "interval": {
+  "status": "proposed",
+  "level": 0.9,
+  "rule": "Step 3: Poisson for frequency (exact limits on the visits observed), bootstrap for severity (visit costs resampled with a recorded seed; above normal_above_n visits the normal limits of the mean, which the bootstrap converges to). Intervals are given where the cell's own value is used, not where it rolled up.",
+  "replicates": 200,
+  "seed": 20261224,
+  "normal_above_n": 20000
+ },
+ "leave_one_out": {
+  "status": "proposed",
+  "measure": "burning_cost_per_ly",
+  "rule": "G3.4 is measured on the burning cost per life-year of every cell whose own value is used: the largest move when one cedant is left out."
+ },
+ "movement": {
+  "status": "proposed",
+  "rule": "G3.5 compares the client-visible value of every cell and measure with the last published version; a recorded reason is a signed Flag."
+ },
+ "trend": {
+  "status": "proposed",
+  "rule": "Step 5, the GLM route: one model per benefit and per provider type, on calendar months, with a time term, eleven month-of-year terms and the mix held fixed by main effects. Frequency: quasi-Poisson on developed visits with life-years as exposure. Severity: Gamma on the mean developed cost per visit, weighted by visits. PMPM rate = (1 + frequency rate) x (1 + severity rate) - 1, its interval from the two standard errors taken as independent. Full-use runs and linked lines only; mature months only. Fewer than min_months months: not estimated.",
+  "mix": ["pool_id", "age_band", "gender", "network_tier_pooled", "regulator", "policy_type"],
+  "by": ["benefit", "provider_type"],
+  "min_months": 13,
+  "round": 6
+ },
+ "development": {
+  "status": "proposed",
+  "rule": "Step 6. Merit's factor table has no benefit split, so the pool builds its own triangles from the claim lines: reported amount by incurred month and reporting lag, per cedant, TPA and benefit; volume-weighted chain ladder; completion factor at a lag = 1 / product of the later link ratios, taken as complete at max_lag. Pool factor = the cedants' triangles added up; spread = the lowest and highest cedant factor. Every run enters, restricted ones too (no member attribute is used). A factor may be shown to a client when the cedants with claims under the TPA and benefit meet the class of the completion factor, counted on the TPA's life-years and on the claims in the triangle (the larger share counts). The lowest and highest cedant factor are one cedant's figures each: internal columns, never shown to a client.",
+  "amount": "reported_amount",
+  "max_lag": 12,
+  "round": 6
+ },
+ "provider_index": {
+  "status": "proposed",
+  "rule": "Step 7. Index = a provider's cost per visit / the cost its visits would have at the peer average, where peers are the providers of the same type and region group and the average is taken within diagnosis chapter and benefit. Internal only: the disclosure classes are written for cedants and life-years and say nothing on naming a provider's position to a client.",
+  "peer": ["provider_type", "provider_region_group"],
+  "adjust": ["icd_chapter", "benefit"],
+  "client_visible": false
+ },
+ "positioning": {
+  "status": "proposed",
+  "rule": "Step 8. Expected cost = sum over the client's rating cells of its life-years x the pool's burning cost per life-year in that cell (the value a client may see: rolled up where thin or not disclosable; where the client is the majority of the level used, the level without the client if that still passes its class, else the parent). Actual = the client's developed claims in experience, mature months, lines with no member included. Interval on A/E: actual +/- z x sqrt(sum of squared visit costs) x (developed claims / sum of visit costs), the compound-Poisson limit brought to the developed basis, expected taken as fixed.",
+  "rate": "burning_cost_per_ly",
+  "coverage_tolerance": 1e-09,
+  "notes": {
+   "own_out": "without the client's own data",
+   "not_disclosable": "not disclosable",
+   "own_level": "own level",
+   "wider_level": "wider level",
+   "partial": "no pool rate may be shown for part of the client's membership: the mix-adjusted comparison is not given",
+   "by_dimension_given": "given",
+   "by_dimension_restricted": "not given: the client's run is restricted, so its claims by member attribute are not reliable (D-2)"
+  },
+  "_also": "Readings inside this rule: a client sees the one-way cuts at their finest level only; a restricted client still gets its mix-adjusted total (its membership is complete; only the split of its claims by member attribute is unreliable) and no split by member attribute; a figure is shown to a client only when every level above it may be shown too; the credibility and badge beside a market figure are those of the level the figure is taken from, as the client sees it (never those of a cell that may not be shown); where a level is shown without the client's own data its credibility is worked out again without them; the rows of claim lines with no member are not in a client's table"
+ }
+}

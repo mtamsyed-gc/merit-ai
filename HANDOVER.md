@@ -1,6 +1,6 @@
 # Handover — Merit AI
 
-Last updated: 2026-12-24 Dubai, 12:40 (0.3.0: check G1.3 built after the owner's "proceed" of 12:08 on a proposed rate, gate G1 complete, government schemes included, a step that finds Merit runs: see "P2 completion" below. Before, same day, 11:50: 0.2.2 and the Merit AI page run on t-surface: all page checks ok, 11 of 11 suites pass: see "Laptop run 3" below. Before, same day: 0.2.2: contract re-pinned to IP5-0 = Merit v13.0.0 onwards, runs stored as Parquet are read: see "Merit IP5-0" below; 10 suites pass. Before: 2026-12-20 Dubai, 23:55 (owner 23:33: "Take control of my laptop and install all pips you need": statsmodels, patsy and packaging installed on t-surface; self-test PASSED there; the run found base tables not byte-identical on many cores, fixed in 0.2.1, merged to main on the owner's word 21 Dec 08:20 ("Merge", pull request #8), 9 of 9 suites pass on the laptop and in the cloud: see "Laptop run 2" below. Before: merged to main on the owner's word, 13:48: "Merge" - pull requests #6, the IP4-15 re-pin, and #7, P2 Pool v1; P2 is merged, not closed: G1.3, the laptop self-test and the owner decisions below are still open. Before: owner confirmed the six proposals in use, 08:23: now decided, PO-1.2 / CW-1.4; laptop run on t-surface 13:18: 8 of 9 suites pass, the self-test did not start because statsmodels, patsy and packaging are not installed there: see "Laptop run" below. Earlier the same day: P2 Pool v1 built as far as SPEC and the decided items reach, version 0.2.0, built on branch `claude/p2-pool-v1`; G1.3 not built; owner decisions Q15-Q24 and R1-R5 below; independent review done, its blocker and majors fixed or listed; 9 suites pass; not run on the laptop or the pool. Same day, before: contract re-pinned to IP4-15 = Merit v11.6.0 onwards, current Merit v12.8.0, ete-dashboard 134e4d4, owner 20 Dec 01:29 Dubai: "Downstream contract re-pin sweep"; synthetic runs carry the six claims fields kept as reported, blank; thresholds TH-1.3; 6 suites pass. Before: 2026-12-01 Dubai (text only: the current Merit release is v11.5.0, released 1 Dec 2026, ete-dashboard main 2093986; its contract is still IP4-14, so the pin holds and nothing was re-pinned or re-run. Before: 2026-11-30 Dubai (contract re-pinned to IP4-14 = Merit v10.9.0 onwards, Merit v11.3.1 at the time, ete-dashboard fc67bc6, owner's overnight approval of 29 Nov: "re-pin merit-ai from IP4-13 to IP4-14 with a regression run"; synthetic runs carry VisitPayerShare; 6 suites pass. Before: 2026-11-16 (packages aligned with Merit v10: Python 3.14, duckdb 2.0.0, no fetchone(); owner answered Q1, Q8 and Q13(b); thresholds TH-1.1. Before: 2026-11-15 (contract re-pinned to IP4-13 = Merit v8.0.9 onwards, current Merit v10.7.0, ete-dashboard 52da4ce, owner: "If MeritAI needs contract pinning do that"; synthetic runs carry the IP4-12 / IP4-13 columns; the exceptions files are checked per file. Before: 2026-10-31 (contract re-pinned to IP4-11 = Merit v7.8.2, ete-dashboard 0fa7e5b, owner's instruction; synthetic runs carry the IP4-10 scope columns. Before: 2026-10-26 (contract re-pinned to IP4-9 = Merit v7.5.0, ete-dashboard 3eaaa30, owner's instruction; before: 2026-10-25 P1 Foundations, re-pin to the Merit v7.3.2 source a350841, synthetic runs stamped).
+Last updated: 2026-12-24 Dubai, 15:30 (0.4.0: phase P3 built on synthetic data after the owner's "proceed" of 12:08: benchmark tables, gate G3, client position and pack, gate G7; two independent reviews (three blockers in the first, none in the second), all fixed or recorded: see "P3" below. 0.3.0 run on t-surface the same afternoon, all passed: "Laptop run 4". Before, same day: 12:40 (0.3.0: check G1.3 built after the owner's "proceed" of 12:08 on a proposed rate, gate G1 complete, government schemes included, a step that finds Merit runs: see "P2 completion" below. Before, same day, 11:50: 0.2.2 and the Merit AI page run on t-surface: all page checks ok, 11 of 11 suites pass: see "Laptop run 3" below. Before, same day: 0.2.2: contract re-pinned to IP5-0 = Merit v13.0.0 onwards, runs stored as Parquet are read: see "Merit IP5-0" below; 10 suites pass. Before: 2026-12-20 Dubai, 23:55 (owner 23:33: "Take control of my laptop and install all pips you need": statsmodels, patsy and packaging installed on t-surface; self-test PASSED there; the run found base tables not byte-identical on many cores, fixed in 0.2.1, merged to main on the owner's word 21 Dec 08:20 ("Merge", pull request #8), 9 of 9 suites pass on the laptop and in the cloud: see "Laptop run 2" below. Before: merged to main on the owner's word, 13:48: "Merge" - pull requests #6, the IP4-15 re-pin, and #7, P2 Pool v1; P2 is merged, not closed: G1.3, the laptop self-test and the owner decisions below are still open. Before: owner confirmed the six proposals in use, 08:23: now decided, PO-1.2 / CW-1.4; laptop run on t-surface 13:18: 8 of 9 suites pass, the self-test did not start because statsmodels, patsy and packaging are not installed there: see "Laptop run" below. Earlier the same day: P2 Pool v1 built as far as SPEC and the decided items reach, version 0.2.0, built on branch `claude/p2-pool-v1`; G1.3 not built; owner decisions Q15-Q24 and R1-R5 below; independent review done, its blocker and majors fixed or listed; 9 suites pass; not run on the laptop or the pool. Same day, before: contract re-pinned to IP4-15 = Merit v11.6.0 onwards, current Merit v12.8.0, ete-dashboard 134e4d4, owner 20 Dec 01:29 Dubai: "Downstream contract re-pin sweep"; synthetic runs carry the six claims fields kept as reported, blank; thresholds TH-1.3; 6 suites pass. Before: 2026-12-01 Dubai (text only: the current Merit release is v11.5.0, released 1 Dec 2026, ete-dashboard main 2093986; its contract is still IP4-14, so the pin holds and nothing was re-pinned or re-run. Before: 2026-11-30 Dubai (contract re-pinned to IP4-14 = Merit v10.9.0 onwards, Merit v11.3.1 at the time, ete-dashboard fc67bc6, owner's overnight approval of 29 Nov: "re-pin merit-ai from IP4-13 to IP4-14 with a regression run"; synthetic runs carry VisitPayerShare; 6 suites pass. Before: 2026-11-16 (packages aligned with Merit v10: Python 3.14, duckdb 2.0.0, no fetchone(); owner answered Q1, Q8 and Q13(b); thresholds TH-1.1. Before: 2026-11-15 (contract re-pinned to IP4-13 = Merit v8.0.9 onwards, current Merit v10.7.0, ete-dashboard 52da4ce, owner: "If MeritAI needs contract pinning do that"; synthetic runs carry the IP4-12 / IP4-13 columns; the exceptions files are checked per file. Before: 2026-10-31 (contract re-pinned to IP4-11 = Merit v7.8.2, ete-dashboard 0fa7e5b, owner's instruction; synthetic runs carry the IP4-10 scope columns. Before: 2026-10-26 (contract re-pinned to IP4-9 = Merit v7.5.0, ete-dashboard 3eaaa30, owner's instruction; before: 2026-10-25 P1 Foundations, re-pin to the Merit v7.3.2 source a350841, synthetic runs stamped).
 
 Read this, then CLAUDE.md, then the SPEC.md sections the task names.
 
@@ -34,7 +34,8 @@ materiality test; annual recalibration finished by April.
 | --- | --- |
 | P1 Foundations | Built 2026-10-25 — see "P1" below |
 | P2 Pool v1 (Streams 1-2) | **Built on synthetic data; gates G1 and G2 complete (0.3.0, 2026-12-24); NOT closed**: no real run loaded yet — see "P2 completion" and "P2" below. Four rules rest on proposals (among them the match rate itself); five are open and not applied |
-| P3-P7 | Not started |
+| P3 Benchmarks (Streams 3, 7) | **Built on synthetic data; gates G3 and G7 complete (0.4.0, 2026-12-24); NOT closed**: no real pool, no pilot client, and twenty rules are Claude's readings for the owner to confirm — see "P3" below. Not built: Power BI report, manual, model cards, PDF, LenAI narrative |
+| P4-P7 | Not started |
 
 ## The page (2026-12-24)
 Owner 24 Dec 2026: "I also want the ui to match merit", "With slight different Color Panel to show it's different". Merit AI
@@ -44,6 +45,114 @@ status colours as Merit's. Guide: `docs/MERIT_AI_PAGE.md`; tests: `tests/test_ui
 (SPEC Stream 7 has the launchers and a Power BI report): to carry into the plan document.
 Run on the laptop 24 Dec: see "Laptop run 3". Not in the page: register / check / load and sign-offs (they take a
 cedant name, the key file or a sign-off file), Merit's Simplified view. The planned Power BI report of Stream 7 is not started.
+
+## P3 (2026-12-24, version 0.4.0)
+Built on the owner's instruction of 24 Dec 12:08 Dubai ("proceed and build as much as you can now without my involvement ...
+only stop until you have to get an input from me"). SPEC sections: Stream 3 (steps 1-9, gate G3), Stream 7 (steps 1, 2, 5, 6, 7
+in part; gate G7), decisions D-2, D-3, D-4, D-5, D-7, D-10. Acceptance (SPEC "Build sequence"): "Benchmark cube, trend index,
+client pack v1. Exit: G3 and G7 on a pilot client". Met on the synthetic pool only: the self-test publishes a version and
+releases one pack.
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| Settings | `control/bench.json` BN-1.0, `control/pack.json` PK-1.0, `thresholds.json` TH-1.6 (G3.1, G3.7) | Every rule SPEC does not state, marked `proposed`; the pack's wording, marked `proposed` |
+| Benchmark tables | `meritai/bench.py` -> `<pool>/bench/<snapshot>/` | cube, benchmarks, cell_cedants, tieout, trend, trend_series, development, provider_index, manifest; `build_gated` runs G3; `publish` keeps the register of versions |
+| Gate G3 | `meritai/checks/g3.py` | G3.1 ties to the base tables (worked out again from them); G3.2 disclosure per cedant, at the level used and every level blended in; G3.3 Z and roll-up (Auto); G3.4 leave-one-cedant-out (Flag); G3.5 movement since the last published version (Flag); G3.6 trend label (Auto); G3.7 owner's ranges (Flag while none is set) |
+| Client position | `meritai/position.py` -> `<pool>/client/<snapshot>/<pool ID>/` | position.csv (A/E, interval, raw comparison), position_cells, position_by_dimension, client_benchmarks; the client-majority rule of D-4 |
+| Client pack | `meritai/pack.py` -> `.../pack/` | workbook (Cover, Basis, Position, Benchmarks, Limitations, Disclaimer), figures.csv, narrative.md, manifest, G7 report; `review` records the second actuary |
+| Gate G7 | `meritai/checks/g7.py` | G7.1 every number of the workbook is a listed figure and equals its output table; G7.2 badge and basis beside each; G7.3 narrative numbers are figures; G7.4 disclosure again on the final file, no other cedant named; G7.5 review by a second actuary, of this workbook |
+| Commands | `run.py bench / publish / withdraw / pack / review`; launchers 08 to 13; launcher 05 takes the sign-off file | Exit codes: 0 pass, 1 stop, 2 not built, 3 flags to sign. A step that raises a Flag prints what to type to sign it |
+| Self-test | nine steps | signs every Flag as a made-up person, publishes, releases one pack |
+
+How the rules were chosen: where SPEC gives the rule it is built as written (D-3 formula and badges, D-4 classes and the
+client-majority rule, G3 thresholds). Where SPEC is silent the most literal or the most cautious reading is built, marked
+`proposed` in `control/bench.json`, written to every manifest (`proposed_rules_in_use`) and listed here. None is decided.
+
+### For the owner: readings to confirm (P3)
+| # | Question | Built as |
+| --- | --- | --- |
+| Q32 | Which experience the benchmarks use | Mature months only; lines Merit counts in experience; Merit's developed amount and count on the IBNR basis; gross earned life-years and gross earned premium |
+| Q33 | "Earned and ultimate loss ratio" | Reported claims / gross earned premium, and developed claims / gross earned premium. Net premium is not shown |
+| Q34 | A claim line with no member: which segment, and where it shows | The segment of its submission and TPA when that TPA's exposure is all in one segment, else no cell (counted in the tie-out). In a cut by member attribute such lines are a row of their own with no life-years, so the bands' burning costs are understated by that share |
+| Q35 | "Level benchmarks only" for a restricted run (D-2) | It enters only the views that name no member attribute at any level (segment total; cuts by benefit, provider type, diagnosis chapter, benefit by provider type). Not any level of a view by member attribute (so the level a thin rating cell falls back to is the full-use runs' total, not the segment total), not the trend index. A run with an empty use (loaded before 0.3.0) is treated the same |
+| Q36 | The views and how a cell rolls up | One-way by each of the ten dimensions, three two-way cuts, and the rating view = SPEC's eight member dimensions in SPEC's order, the last rolling up first. Only the network tier has a middle level; Merit gives no wider age band |
+| Q37 | Credibility details beyond D-3 | n = visits observed; CV of the visit cost after the D-7 cap (per claimant and UW year within a submission, excess taken off pro rata); under two visits Z = 0; one Z per cell for all its measures; the parent blended in is the parent's published value |
+| Q38 | Intervals | Exact Poisson limits; bootstrap of 200 resamples with seed 20261224, normal limits above 20,000 visits; no interval on the other measures; none where the value rolled up |
+| Q39 | What G3.4 and G3.5 are measured on | G3.4: burning cost of every cell whose own value is used. G3.5: the client-visible value of every cell and measure; "recorded reason" = a signed Flag |
+| Q40 | Trend method | The GLM route: quasi-Poisson frequency and Gamma severity per benefit and provider type, mix held fixed by main effects (cedant, age band, gender, tier, regulator, policy type), eleven month-of-year terms; PMPM from the two; under 13 months not estimated; a fit that does not settle is reported as not estimated. The trend is not in the client pack: it has no badge rule |
+| Q41 | Development benchmark "by market x TPA x benefit" | Merit's factor table has no benefit split, so the pool builds its own triangles from the claim lines (reported amount by reporting lag), volume-weighted chain ladder, complete at lag 12. Replaces the R6 proposal (pooling Merit's derived factors). Paid basis not built. Shown to a client only with 3 cedants, none above 50% of the TPA's life-years, 500 life-years |
+| Q42 | Provider index: may a client see a provider's position? | Internal only. Diagnosis index = the cut by diagnosis chapter, gender and age band |
+| Q43 | Client positioning | Pool rate = the value a client may see; client majority -> the level without the client, its Z worked out again, if the rest meets its class, else the level above; interval = actual +/- 1.645 x sqrt(sum of squared visit costs), expected taken as fixed; a client is a cedant of the pool (a client outside the pool, or a policyholder, is not built) |
+| Q44 | G3.7: the plausibility ranges (frequency, severity, loss ratio) | None is set: the check raises a Flag that says nothing was checked. Give the ranges in `thresholds.json` G3.7 |
+| Q45 | The pack's wording (basis of preparation, limitations, disclaimer, narrative) and form | Claude's draft, marked on the cover. A workbook only; the client's name on the cover is typed at the launcher |
+| Q48 | What the disclosure numbers of D-4 are counted on | The cautious reading: a cedant stands behind a cell when it has life-years in it and, in a cut by benefit, provider type or diagnosis, also visits in it; the largest share is the largest of a cedant's share of the cell's life-years, claims or visits (premium for the loss-ratio class). On life-years alone one cedant's claims could be shown as the market's: the review proved it on the synthetic pool. **Consequence to weigh:** on the smallest test pool (`selftest --scale 0.02`: four full-use cedants, one holding 50.5% of the claims) no figure by member attribute may be shown to any client and the pack gives no mix-adjusted ratio; at the self-test's usual size it does (P001: 0.92). If the share should be on life-years only for member cuts, say so |
+| Q52 | A published version that has to change (a rule decided, a fault found) | It cannot be rebuilt in place. `run.py withdraw` (launcher 13) marks it withdrawn in the register with a reason and keeps its files under `bench/withdrawn`; the snapshot is then built and published again. A pack refuses to build when the rules or the release differ from the published version's, and a pack of a withdrawn issue stops at G7.1. Every answer you give to Q32 to Q51 will need this step once |
+| Q49 | A thin cell in a cut by benefit, provider type or diagnosis | It is a part of the total, not a rate comparable with it (burning costs by benefit add up to the total). So it is never blended with, nor replaced by, the total: it shows its own value or nothing. Member attributes inside such a cut still roll up. The first build blended them and published IP at more than twice its value |
+| Q50 | Should the rating rates be rebalanced? | They are not: summed over the pool the published rates do not return the pool's claims (thin cells take a wider level, and cells with one large claim are thin). Self-test pool: the pool reads 1.12 against its own rates. Each version records that figure and each pack shows it beside the client's ratio. An off-balance factor would be the usual fix: yours to decide |
+| Q51 | D-7 says the cap applies "after development and trend" | The benchmark uses the cap only for the spread of visit costs behind Z, on reported amounts (a visit has no development). Read as: D-7's wording is for the models. Manifests and the pack say the level is provisional |
+| Q46 | Two places where the build is weaker than SPEC's words | G3.1 "exact" is one part in a thousand million (the cube adds in another order). G7.5 is a review record naming a reviewer other than the preparer, tied to the workbook's fingerprint; it cannot tell who typed the name |
+| Q47 | Not applied | `disclosure.json` min_data_age_months (3, proposed); D-10's materiality test before a new version is published (publishing is not refused for a small change) |
+
+Deviations from SPEC, with reason: Stream 7 step 1 names five launchers by other numbers (the P1/P2 numbering is kept: 08 to 12);
+steps 3 (Power BI report), 4 (info buttons), 8 (documentation set) are not built; step 6 has no PDF; step 7's narrative is a
+fixed template with the automated number check, no LenAI summary. G3.2 "Stop (cell suppressed)": the build suppresses, the
+check stops if a suppressed figure is marked visible.
+
+### Independent review (24 Dec, a fresh agent given SPEC Streams 3 and 7, the decisions, CLAUDE.md and the diff only)
+Three blockers, all fixed before the first push of P3:
+1. Per-life-year figures in cuts by benefit, provider type and diagnosis were blended with the all-claims total (IP burning
+   cost 2,844 published as 6,200). Now Q49; tests: the parts add up to the total, a thin part shows nothing.
+2. Disclosure in those cuts counted every cedant of the segment, so a benefit only one cedant had claims in was shown as
+   the market's. Now Q48, in the build, in G3.2 and in G7.4 (each with its own arithmetic); tests plant exactly that case.
+3. A published version could be rebuilt in place and a pack released on it whatever G3 said. Now: a published version
+   cannot be rebuilt, the register holds the manifest's fingerprint, and positioning refuses unless manifest, G3 = PASS
+   and every file are as published.
+Also fixed: D-4's leave-own-out step could never run (a level that passed its class never had a majority client): now the
+level is tried without the client when it fails with the client in it, end to end in tests. G3.1 now ties per cedant,
+requires every view and level of bench.json, and ties the per-cedant table to the cube. G3.3 reads the client columns too.
+G7.1 stops on any file that is not the one the build wrote (a pack is never edited by hand), G7.2 ties each badge to its
+table, G7.4 works every market figure out again with its own code, G7.5 covers the narrative and the figure list. One
+sign-off of G3.4 / G3.5 covers exactly the cells listed (list fingerprint in the message; all cells in the report). Client
+wording moved from code to `pack.json` / `bench.json`; tolerances to `thresholds.json`; output rows carry the snapshot.
+Second review (a fresh agent, given the fixes only): no blocker; the three fixes hold, the client view agrees with the
+build on every cell of nine pools, two runs are byte-identical. Fixed from it:
+- The credibility of a cell that may not be shown was written beside the wider level's value (one cedant's volume could
+  be worked back from it). Now the credibility and badge are those of the level shown; rows of lines with no member are
+  not in a client's table.
+- A published version was not tied to its base tables or its rules. Now `bench.published` checks the base tables' hashes
+  and the control versions and release; base tables under a published version are not rebuilt; Q52 gives the way to re-issue.
+- G7.1 ties a pack to the published version by the manifest fingerprint in the register. G7.4 also requires, where no
+  data is left out, the very figure G3 cleared (client-visible, same value, same level).
+- G3.1 also ties visit counts and the sums behind Z per cedant, each own value to its cell's sums, and each cell to its
+  level above; G3.3 works Z out again.
+- The top level of a member view held the restricted run (Q35 now says it does not): the "pool against its own rates"
+  figure was mostly that. It is now the thin-cell effect alone, and its label says "full-use runs".
+- Disclosure: shares also on developed count and reported claims; a basis whose amounts cancel out fails the class.
+- A development factor is client-visible per lag only with three cedants' factors at that lag. A review never sets the
+  built fingerprints. The narrative check reads a minus sign.
+Recorded, not fixed:
+- Development: no synthetic pool has three cedants under one TPA, so a client-visible factor is reached by no test, and
+  the per-lag rule looks at the number of cedants only. Not in any client file.
+- The 500 life-years of a claims cut are the whole segment's (Q48 says so).
+- `bench.published` with no snapshot named takes the last one published, not the newest snapshot.
+- Small numeric guards stay in code (a floor of 1e-12 / 1.0 in the relative comparisons, ten significant digits for the
+  recorded balance). Gates G3.2 / G7.4 share `bench.cut_kind`, `discloses` and `credibility` with the build.
+- No third review was run on the second round of fixes.
+- G7 runs when a pack is built and when it is reviewed. Nothing re-runs it at hand-over: review last, send straight after.
+- A pack does not mark a figure as "driven by one cedant" (G3.4 is signed for the version, not shown per figure).
+- No loss-ratio or premium figure is client-visible on the synthetic pools (one cedant is always above 25%), so that class
+  is tested by its rule and its refusals only, not by a figure in a pack.
+- A/E by member attribute uses the same unbalanced rates (Q50).
+
+Small-pool effects seen on the synthetic pool (scale 0.02 to 0.03, five or six cedants): pricing-class measures are never
+client-visible (one cedant above 25%); most rating cells roll up to the age band; G3.4 flags about a third of the cells that
+keep their own value; inpatient trend is not estimated or indicative.
+
+Cloud, 24 Dec, 0.4.0: **ALL PASS, 14 of 14 suites (664 s)**; self-test at its usual size PASSED (P001: actual / expected
+0.92 on its own mix, 1.03 before mix). Laptop, 0.4.0: not yet run.
+
+Tests: `tests/test_bench.py` (77 checks: expected values worked out with pandas; planted trend and reporting pattern
+recovered), `tests/test_pack.py` (70), `tests/test_gate_cases.py` CASES4 (G3, 43 cases) and CASES5 (G7, 45 cases).
 
 ## P2 completion (2026-12-24, version 0.3.0)
 Owner 24 Dec 2026 12:08 Dubai: "You can include government schemes. So proceed and build as much as you can now without my
@@ -449,6 +558,20 @@ Fix (0.2.1): `contract.connect()` opens every connection on one thread; `pool.co
 same footing; test_contract checks both and that no module opens a connection of its own. The defect was in the P2 code
 merged at 13:48 and was not caught in the cloud (2 CPUs) or by the first laptop run.
 
+## Laptop run 4 (24 Dec 2026, from 13:43 Dubai, about a quarter of an hour; owner 12:08: "ensure after every major build or component you build to test it on my laptop")
+Version 0.3.0, commit 4543622, in `C:\Users\mtams\Documents\20261224_v10` (v9 was taken), Python 3.14.6, synthetic
+data only, nothing installed, no code changed.
+| Step | Result |
+| --- | --- |
+| Self-test | PASSED in 41 s: 5 cedants in the pool, one restricted, one rejected at G1.3 as planted |
+| Find Merit runs (`run.py runs`, launcher 07) | 2 runs found; a path with a space, a quoted path and a path ending in a backslash all read; a missing folder said so (exit 2); nothing under the folder changed (22 files, same bytes and times) |
+| Restricted and rejected runs by command | 91.67% / 95.65% linked: ACCEPTED, RESTRICTED, `use` = restricted in the register; 81.91% / 83.41%: REJECTED at G1.3 |
+| `py tests\run_all.py` | 12 of 12 suites passed (583 s; run three suites at a time, so the total is the wrapper's, not one run_all line). test_merit_run's real-run part is skipped there, as in the cloud |
+| The page | Up in 5.7 s; version 0.3.0, 5 live submissions, P006 held; G1.3 shown as Info (restricted) and Stop. The two data addresses were read; the look in a browser was not checked this time |
+Seen: the launcher needs `.\` in front of its name in a shell that does not run files from the current folder (Explorer
+double-click is not affected). Running the tests replaces the demonstration pool in `out\` with the smaller test one
+(test_selftest writes to the same folder): to fix with a separate folder for that test.
+
 ## Laptop run 3 (24 Dec 2026, 11:32-11:46 Dubai, owner: "Test this on laptop")
 Run by Claude on t-surface (Windows 11, Python 3.14.6, all pins as in requirements.txt) from `Documents\20261224_v7`, main
 9fae634 (0.2.2 with the page). Synthetic data only. Nothing was installed.
@@ -464,17 +587,18 @@ Not covered: test_merit_run skips itself there (no ete-dashboard clone next to t
 is cloud-only; no real data; the other launchers were not started by hand.
 
 ## Next step
-1. Laptop: run 0.3.0 on t-surface (self-test, the 12 suites, launcher 07 on a folder of synthetic runs, the page). Owner's
-   instruction of 24 Dec: a laptop test after every major component.
-2. Plan document: ten tracked suggestions of 24 Dec wait for the owner, plus those for government schemes, the run
-   finder and the wording of Stream 1 step 1 ("repository" = the code only). After he decides them, re-export SPEC.md.
-   Until then SPEC.md is the rev 44 text and differs from the build in: D-1 (government schemes), D-2 (the rate), the
-   contract pin, the page and the run finder.
-3. Drafts for the owner to correct: the shared network ladder (with Merit's plan document), the pool's standard basis
+1. Laptop: run 0.4.0 on t-surface (self-test of nine steps, the 14 suites, launchers 08 to 13 by hand on the demonstration
+   pool, the page). Owner's instruction of 24 Dec: a laptop test after every major component. 0.3.0 passed there
+   ("Laptop run 4").
+2. Owner: R2 in words and Q28 to Q31 (pool phase), Q32 to Q52 (benchmarks), the ranges of G3.7, the pack's wording.
+3. Plan document: thirteen tracked suggestions wait for the owner. After he decides them, re-export SPEC.md. Until then
+   SPEC.md is the rev 44 text and differs from the build in: D-1 (government schemes), D-2 (the rate), the contract pin,
+   the page and the run finder. Stream 3 and Stream 7 need suggestions for what P3 settled (Q32 to Q52) once he has answered.
+4. Drafts for the owner to correct: the shared network ladder (with Merit's plan document), the pool's standard basis
    (Q18), the closed value lists (Q19).
-4. P3 on synthetic data (benchmark cube, credibility, disclosure, trend index, development benchmark, client
-   positioning, gate G3, client pack and gate G7), then a laptop run; then P4 onwards, stopping where SPEC is silent.
-5. Owner, before any real run: R2 in words and Q28 to Q31 (above), the readings Q16, Q17, Q20, and Q15, Q18, Q19, Q21 to Q27, the two open
-   parts of R4; which cedants go first and that pooling them is permitted; the key file with SB.
-6. A second independent review, of everything built since the first one, before any real run is loaded.
+5. P4 (M1 trend projection, M2 GLM relativities, gates G4 and G5) on synthetic data, then a laptop run; stop where SPEC
+   is silent and no cautious reading exists. P3 leftovers: Power BI report, manual and model cards, PDF pack, the trend
+   in the pack, benchmarks from the page.
+6. Before any real run: which cedants go first and that pooling them is permitted; the key file with SB; the older
+   readings Q15 to Q27 and the two open parts of R4; a second independent review of everything built since 0.2.0.
 7. Still open from before: Q6, Q7, Q9, Q11, Q12, Q13 (a) and (c).

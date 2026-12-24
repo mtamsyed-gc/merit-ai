@@ -229,3 +229,55 @@ def variety_pool():
     snap = pool.snapshot(pl, created="2026-01-01T00:00:00Z")
     man, out = base.build(pl, snap["snapshot_id"])
     return pl, snap, out, keys
+
+
+# ---------------------------------------------------------------------------------------------- P3 helpers
+def sign_flags(runs, path, role):
+    """Record a sign-off for every Flag of these gate runs (tests only: a person signs each one on a real pool)."""
+    from meritai import gates
+    for r in runs:
+        for x in r.results:
+            if x.status == "FLAG" and not x.signed:
+                gates.add_signoff(path, x.check_id, r.subject, x.fingerprint(), "tester", role, "synthetic test",
+                                  date="2026-01-01")
+    return gates.load_signoffs(path)
+
+
+@lru_cache(maxsize=None)
+def bench_pool():
+    """A clean synthetic pool for Stream 3: six cedants, C04 loaded as restricted (90% linked), the others in full,
+    every G2 Flag signed, base tables built. Returns (pool_dir, snapshot, base_dir, sign-off file)."""
+    from meritai import base, pool
+    d, truth = pack()
+    keys = test_keys(truth)
+    pl = tmpdir("meritai_bpool_")
+
+    def linked(rate):
+        def fn(x):
+            n, s = x["claim_lines_in"].astype(float), x["payer_share_in"].astype(float)
+            return x.assign(matched_lines=(n * rate).round().map(repr), out_of_cover_lines="0.0",
+                            unmatched_lines=(n - (n * rate).round()).map(repr), matched_share=(s * rate).round(2).map(repr))
+        return fn
+    for i, c in enumerate(sorted(truth["cedants"]), 1):
+        run = copy_run(d, c)
+        if c in ("C04", "C06"):
+            edit_table(run, "recon_claims", linked(0.90 if c == "C04" else 1.0))
+            edit_table(run, "exceptions_claims", lambda x: x[x["Code"] != "E-CL-MATCHRATE"])
+        r = pool.ingest(run, pl, f"P{i:03d}", keys, basis=BASIS, approved_by="tester", ingest_time="2026-01-01T00:00:00Z")
+        assert r["decision"] == "accepted", (c, r["reason_codes"])
+    snap = pool.snapshot(pl, created="2026-01-01T00:00:00Z")
+    so = pl / "signoffs.json"
+    _, _, runs = base.build_gated(pl, snap["snapshot_id"])
+    man, out, runs = base.build_gated(pl, snap["snapshot_id"], signoffs=sign_flags(runs, so, "Pool owner"))
+    assert all(v == "PASS" for v in man["g2"].values()), man["g2"]
+    return pl, snap, out, so
+
+
+def rehash_base(base_dir):
+    """After a test changed a base table on purpose: bring the base manifest's file hashes up to date."""
+    import json
+    from meritai import export
+    mf = Path(base_dir) / "base_manifest.json"
+    man = json.loads(mf.read_text(encoding="utf-8"))
+    man["files"] = {f: export.sha256_file(Path(base_dir) / f) for f in man["files"]}
+    mf.write_text(json.dumps(man, indent=1, sort_keys=True) + "\n", encoding="utf-8")

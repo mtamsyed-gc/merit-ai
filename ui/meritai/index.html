@@ -55,7 +55,7 @@ table.gate tr.sum > * { font-weight: 600; background: var(--card-2); }
     { id: "load", num: "1", title: "Submissions", sub: "register · check · load", group: "Run" },
     { id: "build", num: "2", title: "Base tables", sub: "snapshot → base tables", group: "Run" },
     { id: "checks", num: "3", title: "Checks", sub: "gates and comparability", group: "Run" },
-    { id: "predict", num: "4", title: "Benchmarks and models", sub: "planned, phases P3 to P7", group: "Next" },
+    { id: "predict", num: "4", title: "Benchmarks and models", sub: "benchmarks and client pack; models planned", group: "Next" },
     { id: "rules", num: "5", title: "Rules and versions", group: "Assist" },
     { id: "test", num: "6", title: "Self-test", sub: "made-up data only", group: "Assist" },
     { id: "help", num: "7", title: "Help", sub: "guides · glossary · index", group: "Assist" },
@@ -119,8 +119,11 @@ table.gate tr.sum > * { font-weight: 600; background: var(--card-2); }
   for (const f of ((map || {}).functions || []).filter((x) => x.group === "predict")) {
     const c = add("predict", card({ id: f.card, num: f.after, title: f.title }));
     const own = C.checks.filter((x) => x.phase === f.after);
-    c.setBody(note(f.why), part("What you will get", note(f.gives)), own.length ? part("Checks this phase builds", el("ul", { class: "steps" }, own.map((x) => el("li", {}, x.id + " " + x.title)))) : null);
-    c.setStatus("none", "planned");
+    const ls = f.launchers || [];
+    c.setBody(note(f.why), part(ls.length ? "What you get" : "What you will get", note(f.gives)),
+      ls.length ? part("Run", note("Double-click these launchers in the Merit AI folder, in this order. They run in their own windows because they ask for the sign-off file and for names, which this page never sees."), ...ls.map((l) => cmdCard("launchers\\" + l))) : null,
+      own.length ? part(ls.length ? "Checks of this phase" : "Checks this phase builds", el("ul", { class: "steps" }, own.map((x) => el("li", {}, x.id + " " + x.title)))) : null);
+    c.setStatus("none", ls.length ? "run by launcher" : "planned");
   }
 
   // =============================================================== 5. Rules and versions

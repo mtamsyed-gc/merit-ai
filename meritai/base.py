@@ -329,11 +329,20 @@ def rules_by_status():
     return {k: sorted(v) for k, v in out.items()}
 
 
+def _not_published(pool_dir, snapshot_id):
+    """The base tables under a published benchmark version are the ones it was built on: they are not built again."""
+    from . import bench
+    if any(r["snapshot_id"] == snapshot_id for r in bench.read_register(pool_dir)):
+        raise pool.PoolError(f"the benchmarks of snapshot {snapshot_id} are published on these base tables: withdraw "
+                             f"that version before the base tables are built again")
+
+
 def build(pool_dir, snapshot_id=None, exclude=()):
     """Build the base tables of a snapshot, without the cedants in exclude. Returns (base manifest, folder).
     Use build_gated(): it runs gate G2 and leaves out a cedant that G2 stops."""
     pool_dir = Path(pool_dir)
     snap = pool.load_snapshot(pool_dir, snapshot_id)
+    _not_published(pool_dir, snap["snapshot_id"])
     bad = pool.verify_snapshot(pool_dir, snap)
     if bad:
         raise pool.PoolError(f"{len(bad)} submission folder(s) of snapshot {snap['snapshot_id']} changed since it was taken")
@@ -377,6 +386,7 @@ def build_gated(pool_dir, snapshot_id=None, signoffs=None):
     from . import gates
     pool_dir = Path(pool_dir)
     snap = pool.load_snapshot(pool_dir, snapshot_id)
+    _not_published(pool_dir, snap["snapshot_id"])
     runs, stopped = {}, []
     while True:
         left = [p for p in sorted(snap["current"]) if p not in stopped]
