@@ -1,0 +1,314 @@
+{
+ "_note": "Model specs (SPEC Stream 4, step 1: one page per model, signed by the owner before the model is fitted on the pool). The owner's copy is the Claude Doc named under 'doc'; this file is what the code reads. Where SPEC decides a value its decision is named; where SPEC is silent the value is a reading of Claude's, marked proposed, written to every model manifest and listed for the owner in HANDOVER (P4). An unsigned spec lets a model be built and tested on synthetic data only: every output says so, and no version is released.",
+ "version": "MD-1.0",
+ "doc": "https://claude.ai/artifact/8FsjG9w7qXYG2YUizFHEYn",
+ "unsigned": {
+  "status": "proposed",
+  "rule": "A spec with no signed_by and signed_on is a draft. A model fitted under a draft is stamped 'spec not signed' in its manifest, its tables and its card, and release refuses it. SPEC: 'signed by the owner before any code'; the owner's instruction of 2026-12-24 12:08 was to build every phase on synthetic data and stop only where his input is needed, so the code is built and the signature gates the pool and the release.",
+  "stamp": "spec not signed"
+ },
+ "common": {
+  "data": {
+   "status": "SPEC, D-2",
+   "rule": "Base tables of one snapshot whose gate G2 passed. Full-use runs only (a restricted run enters no member-attribute model and not the trend). Claims linked to a member, counted in experience, fully developed (mature) months only."
+  },
+  "holdout": {
+   "status": "SPEC Stream 5 step 1",
+   "out_of_time": "fit on UW years up to E - 1, predict the developed months of UW year E, E the latest UW year with a developed month",
+   "out_of_cedant": "leave each cedant out in turn, fit on the rest, predict the one left out"
+  },
+  "interval_level": 0.9,
+  "round": 6,
+  "r_reference": {
+   "status": "proposed",
+   "rule": "D-8: each fit is repeated offline in R glm() by a person; the build writes the cells and the coefficients as CSV for it. No R runs in the build."
+  }
+ },
+ "M1": {
+  "spec_version": "MS-M1 0.1",
+  "signed_by": "",
+  "signed_on": "",
+  "name": "Trend and projection",
+  "approved_use": "Market trend and projected cost per member per month, as a benchmark. It does not replace the 10% pricing default until M1 has passed G5 and the D-5 conditions hold.",
+  "prohibited_use": "Any decision about an individual member. Any client figure that has not passed G6 and G7.",
+  "minimum": {
+   "status": "D-3",
+   "threshold": "model_minimums.M1.developed_months"
+  },
+  "target": {
+   "status": "SPEC model ladder",
+   "frequency": "developed visits per life-year",
+   "severity": "developed payer cost per visit",
+   "cap": "none inside the trend: D-7 applies the cap after development and trend"
+  },
+  "by": {
+   "status": "proposed",
+   "groups": [
+    "all",
+    "benefit"
+   ],
+   "rule": "Each market segment: all benefits together and each benefit group."
+  },
+  "method": {
+   "status": "proposed",
+   "rule": "The engine of the published trend index (bench.json trend): log-linear on calendar months, one time term, eleven month-of-year terms, mix held fixed by main effects. Frequency quasi-Poisson with life-years as exposure; severity Gamma, weighted by visits.",
+   "mix": [
+    "pool_id",
+    "age_band",
+    "gender",
+    "network_tier_pooled",
+    "regulator",
+    "policy_type"
+   ]
+  },
+  "projection": {
+   "status": "proposed",
+   "rule": "Cost per member per month of the base period (the latest base_months developed months, at their own mix), moved at the annual trend from the base period's mean incurred date to the target period's mean incurred date (Merit SPEC P5b). A target of 12 months takes no seasonal factor; a shorter one takes the month-of-year factors of the frequency model. Interval: the standard errors of the trend and of the base level, taken as independent.",
+   "base_months": 12,
+   "default_target_months": 12,
+   "default_target": "the months after the snapshot's latest valuation date"
+  },
+  "baselines": {
+   "status": "proposed",
+   "no_trend": "last year's cost carried forward",
+   "pricing_default": "thresholds.trend.pricing_default_pa a year"
+  },
+  "out_of_cedant": {
+   "status": "proposed",
+   "rule": "Predicted: the left-out cedant's cost per member per month in its latest 12 developed months, from its own previous 12 moved at the trend fitted without it. A cedant with fewer than 24 developed months is not scored."
+  },
+  "acceptance": {
+   "G4.1": {
+    "status": "proposed",
+    "trend_tolerance_pts": 1.0,
+    "season_tolerance": 0.03,
+    "rule": "Planted annual frequency and severity trend recovered within trend_tolerance_pts points; each month-of-year factor within season_tolerance."
+   },
+   "G4.2": {
+    "status": "SPEC",
+    "rule": "Converged; every month of the year present in the data."
+   },
+   "G4.3": {
+    "status": "SPEC",
+    "rule": "Fitted visits and fitted cost equal actual on the training data within thresholds G4.3."
+   },
+   "G4.4": {
+    "status": "SPEC",
+    "rule": "Owner reviews the seasonal pattern and the sign of each trend: a Flag until signed."
+   },
+   "G4.5": {
+    "status": "proposed",
+    "applies": false,
+    "rule": "Not applicable: M1 has no one-way table. The raw trend is shown beside the mix-fixed trend for information."
+   },
+   "G4.6": {
+    "status": "proposed",
+    "width_max_pts": "thresholds.trend.governed_default_after_M1.interval_width_max_pts",
+    "rule": "90% interval of the annual trend in cost per member narrower than the D-5 width, else a Flag."
+   },
+   "G5.1": {
+    "status": "SPEC",
+    "rule": "Out-of-time actual / expected on the whole holdout within thresholds G5.1."
+   },
+   "G5.2": {
+    "status": "SPEC",
+    "rule": "Actual / expected per benefit group with Z at or above thresholds G5.2 within its band."
+   },
+   "G5.3": {
+    "status": "SPEC",
+    "rule": "Out-of-cedant error not worse than the no-trend baseline.",
+    "error": "mean absolute gap of actual / expected from 1 over the cedants left out, weighted by life-years"
+   },
+   "G5.4": {
+    "status": "proposed",
+    "rule": "Gini and double lift rank groups and do not fit a trend. Read as: out-of-time absolute error strictly lower than both baselines."
+   }
+  }
+ },
+ "M2": {
+  "spec_version": "MS-M2 0.1",
+  "signed_by": "",
+  "signed_on": "",
+  "name": "Multivariate relativities",
+  "approved_use": "Market relativities by rating factor, and the expected cost on a client's own mix once M3 and G6 are in place.",
+  "prohibited_use": "Any decision about an individual member. A client figure without the credibility step of Stream 6.",
+  "minimum": {
+   "status": "D-3; where counted is proposed",
+   "threshold": "model_minimums.M2",
+   "rule": "Counted on the training data of the market segment, full-use runs."
+  },
+  "by": {
+   "status": "SPEC; the exclusion is proposed",
+   "group": "benefit",
+   "exclude": [
+    "Unmapped"
+   ],
+   "rule": "Each market segment, each benefit group. Lines with no benefit group are left out."
+  },
+  "frequency": {
+   "status": "SPEC",
+   "rule": "Poisson, log link, life-years as exposure; response developed visits."
+  },
+  "severity": {
+   "status": "SPEC",
+   "rule": "Gamma, log link, weighted by visits; response mean developed payer cost per visit after the cap."
+  },
+  "cap": {
+   "status": "D-7",
+   "rule": "Per claimant per policy year, all benefits together, excess allocated back pro rata; thresholds large_claim (provisional)."
+  },
+  "unit": {
+   "status": "proposed",
+   "rule": "One row per cedant, calendar year and combination of factor levels."
+  },
+  "factors": {
+   "status": "proposed",
+   "candidates": [
+    "age_band",
+    "gender",
+    "network_tier_pooled",
+    "regulator",
+    "policy_type",
+    "group_size_band",
+    "nationality_group",
+    "relation"
+   ],
+   "ordered": {
+    "age_band": "by its lower age",
+    "network_tier_pooled": "crosswalk tier order",
+    "group_size_band": "by its lower size"
+   },
+   "interaction": [
+    "age_band",
+    "gender"
+   ],
+   "rule": "The member dimensions of the benchmark tables. At most one interaction, age band x gender (SPEC), kept only if the out-of-time holdout fits better with it."
+  },
+  "population": {
+   "status": "proposed",
+   "Maternity": {
+    "column": "gender_group",
+    "equals": "Maternity Eligible Female",
+    "drop_factors": [
+     "gender"
+    ]
+   },
+   "rule": "Maternity is fitted on maternity-eligible females only; gender is not a factor there."
+  },
+  "controls": {
+   "status": "SPEC (cedant); calendar year proposed",
+   "columns": [
+    "pool_id",
+    "year"
+   ],
+   "rule": "Cedant and calendar year are control factors, dropped when the model is applied."
+  },
+  "base_level": {
+   "status": "proposed",
+   "rule": "The level with the most life-years; ties by name."
+  },
+  "thin_levels": {
+   "status": "SPEC G4.2",
+   "rule": "A level under thresholds G4.2 of exposure is merged with its neighbour before the fit (ordered factors: the adjacent level with less exposure; unordered: into 'Other', which joins the base level if it is still thin)."
+  },
+  "grouping": {
+   "status": "proposed",
+   "significance": 0.05,
+   "rule": "Ordered factors: adjacent levels are merged, least different first, while the Wald test of their difference in the cost model (frequency and severity taken together) is above the significance level. Unordered factors are not merged automatically: the owner decides at G4.4."
+  },
+  "selection": {
+   "status": "proposed",
+   "rule": "A factor is removed, least useful first, while the out-of-time holdout's deviance (Poisson for visits plus Gamma for cost per visit) is no worse without it."
+  },
+  "balance": {
+   "status": "proposed",
+   "factor_min": 0.99,
+   "factor_max": 1.01,
+   "rule": "Fitted visits equal actual (Poisson). Fitted cost is brought to actual by one recorded factor per benefit group on the severity base level; G4.3 stops if that factor is outside the band."
+  },
+  "bootstrap": {
+   "status": "proposed",
+   "resamples": 200,
+   "unit": "policyholder_token",
+   "within": "pool_id",
+   "seed": 20261224,
+   "rule": "Policyholders are resampled with replacement within each cedant; the 90% interval per relativity is the 5th to 95th percentile."
+  },
+  "baselines": {
+   "status": "proposed",
+   "one_way": "pool-average cost x the product of the one-way relativities of the same factors",
+   "pool_average": "one cost per life-year for everyone"
+  },
+  "acceptance": {
+   "G4.1": {
+    "status": "proposed",
+    "tolerance": "thresholds G4.1 relativity_tolerance",
+    "min_share": 0.1,
+    "min_life_years": 100000,
+    "rule": "On a synthetic sample of at least min_life_years: each planted relativity recovered within the tolerance where the level holds min_share of exposure or more; a thinner level within its 90% interval."
+   },
+   "G4.2": {
+    "status": "SPEC",
+    "rule": "Converged; every level at or above thresholds G4.2 of exposure after grouping."
+   },
+   "G4.3": {
+    "status": "SPEC (0.1%); the factor is proposed",
+    "rule": "See balance."
+   },
+   "G4.4": {
+    "status": "SPEC",
+    "rule": "Owner reviews sign and shape: a Flag until signed."
+   },
+   "G4.5": {
+    "status": "SPEC",
+    "rule": "A relativity further than thresholds G4.5 from its one-way value needs a written reason: a Flag."
+   },
+   "G4.6": {
+    "status": "SPEC",
+    "rule": "90% bootstrap interval narrower than thresholds G4.6 of the estimate, else a Flag."
+   },
+   "G5.1": {
+    "status": "SPEC",
+    "rule": "Out-of-time actual / expected on the whole holdout within thresholds G5.1."
+   },
+   "G5.2": {
+    "status": "SPEC",
+    "rule": "Actual / expected per factor level with Z at or above thresholds G5.2 within its band."
+   },
+   "G5.3": {
+    "status": "proposed",
+    "rule": "Mean absolute gap of actual / expected from 1 over the cedants left out, weighted by life-years, not worse than the pool-average baseline."
+   },
+   "G5.4": {
+    "status": "proposed",
+    "tenths": 10,
+    "rule": "Gini strictly higher than the one-way baseline, and in the double-lift table the model's mean absolute error by tenth strictly lower than the baseline's."
+   }
+  }
+ },
+ "texts": {
+  "not_signed": "Spec {spec} is a draft the owner has not signed: built and tested on synthetic data only, not released.",
+  "card_title": "Model card: {model} {name}",
+  "card_sections": [
+   "Purpose and approved uses",
+   "Prohibited uses",
+   "Data and snapshot",
+   "Method",
+   "Limitations",
+   "Validation results",
+   "Owner and next review"
+  ],
+  "limitations": {
+   "M1": [
+    "The trend is the past's: it carries no known future change (a new fee schedule, a mandate) unless added as a documented overlay (D-5).",
+    "It is measured on full-use runs only.",
+    "Large claims are not capped inside the trend."
+   ],
+   "M2": [
+    "Relativities are market averages: a client's own level comes from the credibility step, not from this model.",
+    "The large-claim cap is provisional (D-7).",
+    "Factors the pool does not hold (occupation, plan design in detail) sit inside the cedant control and the residual."
+   ]
+  }
+ }
+}

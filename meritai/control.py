@@ -5,7 +5,7 @@ from functools import lru_cache
 from . import ROOT
 
 CONTROL_DIR = ROOT / "control"
-FILES = ("gates", "thresholds", "crosswalk", "disclosure", "pool", "bench", "pack")
+FILES = ("gates", "thresholds", "crosswalk", "disclosure", "pool", "bench", "pack", "models")
 LEVELS = {"Stop", "Flag", "Info", "Auto"}
 
 
