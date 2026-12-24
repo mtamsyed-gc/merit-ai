@@ -89,6 +89,32 @@ What leaves a Merit run is exactly the list in `control/pool.json` (`tables`); t
 under `dropped`. A text value is kept only when it is on a closed list (`vocabulary`); any other value leaves as an
 `Unlisted-...` token and is counted in the submission manifest, so read those counts first on a new cedant. Every rule there marked `proposed` or `open` is waiting for the owner.
 
+## Models M1 and M2
+- **M1, trend and projection.** The market's yearly trend in visits and in cost per visit with the mix of members held
+  fixed, the month-of-year pattern, and the cost per member projected to a target period with a 90% range.
+- **M2, relativities.** What each rating factor does to cost when the others are held fixed, per benefit group, with a
+  90% range per figure. It needs 20,000 life-years from five full-use cedants; under that it says "not fitted".
+- Both are specified in `control/models.json`. Version 0.1 of the specs is recorded as accepted on the owner's reply of
+  24 December; version 0.2 carries what the build and its review changed and is **not signed**, so every output is
+  stamped "spec not signed" and no model is released.
+
+| Step | Launcher | It asks for |
+| --- | --- | --- |
+| Fit a model and run gates G4 and G5 | `14_Fit_model.cmd` | The pool folder, M1 or M2, your name, the model owner, a risk rating, the next review date, the sign-off file |
+| Run the gates again after a Flag was signed (`12_Sign_a_flag.cmd`) | `15_Model_gates_again.cmd` | The pool folder, the model, the sign-off file. Nothing is fitted |
+| Independent review | `16_Review_model.cmd` | The reviewer's name (not the fitter's and not the model owner's). The model is fitted a second time and every file must come out identical |
+| Release | `17_Release_model.cmd` | Refused until the spec is signed, both gates pass, the files are as reviewed, G4's Flags are signed by the model owner named at the fit and G5's by the reviewer |
+| Withdraw a version | `18_Withdraw_model.cmd` | The snapshot ID and the reason. The files are kept |
+| See both models on made-up data | `19_Model_demonstration.cmd` | Nothing. About ten minutes |
+
+A model's files are in `<pool>\models\<snapshot ID>\<model>`: its tables (CSV), `model_card.md`, `G4.xlsx`, `G5.xlsx`,
+and the report of the planted-effects test. `<pool>\models\inventory.csv` lists every version with its owner, risk
+rating, next review date and gate outcomes. G4's Flags are signed in the role "Model owner", G5's in the role
+"Independent reviewer".
+
+The demonstration pool is not a pool of Merit runs: it is the planted effects written straight into base tables, large
+enough (2,000,000 life-years) for the checks to show the method and not the noise. It says so in its manifest.
+
 ## Reading a gate report
 
 | Status | Meaning | What you do |

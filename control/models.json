@@ -1,6 +1,6 @@
 {
  "_note": "Model specs (SPEC Stream 4, step 1: one page per model, signed by the owner before the model is fitted on the pool). The owner's copy is the Claude Doc named under 'doc'; this file is what the code reads. Where SPEC decides a value its decision is named; where SPEC is silent the value is a reading of Claude's, marked proposed, written to every model manifest and listed for the owner in HANDOVER (P4). An unsigned spec lets a model be built and tested on synthetic data only: every output says so, and no version is released.",
- "version": "MD-1.2",
+ "version": "MD-1.3",
  "doc": "https://claude.ai/artifact/8FsjG9w7qXYG2YUizFHEYn",
  "unsigned": {
   "status": "proposed",
@@ -21,7 +21,7 @@
   "round": 6,
   "r_reference": {
    "status": "proposed",
-   "rule": "D-8: each fit is repeated offline in R glm() by a person; the build writes the cells and the coefficients as CSV for it. No R runs in the build."
+   "rule": "D-8: each fit is repeated offline in R glm() by a person; the build writes the fitted cells (Parquet) and the coefficients (CSV) for it. No R runs in the build, and no gate asks for the R result: the reviewer records it by hand."
   },
   "gate_scope": {
    "status": "SPEC (gate table G5 names the model)",
@@ -32,6 +32,25 @@
     "M4"
    ],
    "rule": "A check written for another model is not part of this model's gate. While that check is not built, gate G5 of M1 or M2 counts as passed when every check of its own passes."
+  },
+  "estimator": {
+   "status": "proposed",
+   "max_iterations": 100,
+   "tolerance": 1e-10,
+   "rule": "Iteratively reweighted least squares, at most max_iterations steps, converged when the deviance moves by less than tolerance of itself. A fit that has not settled by then is 'did not converge' and is not used (G4.2 stops)."
+  },
+  "non_positive_cost": {
+   "status": "proposed",
+   "rule": "A cell with visits and a payer cost of zero or less cannot enter a Gamma model. The plan does not say what to do with it (leave the cell out, or floor it), so nothing is done: the severity model of that group is not fitted, says so in these words, and G4.2 stops until the owner decides.",
+   "reason": "a cell has visits and a cost of zero or less: the plan does not say how such a cell enters the cost model (owner question)"
+  },
+  "unseen_level": {
+   "status": "proposed",
+   "rule": "A level the fit did not hold takes the base level's value when the model predicts; its life-years are counted and shown (unseen_ly)."
+  },
+  "member_attributes": {
+   "status": "proposed",
+   "rule": "A claim line takes its member's attributes in the month it was incurred; where the member has no exposure row in that month, those of the member's first month in the submission. A line whose cell holds no exposure at all stays out of the fit: its visits and cost are counted per model ('without exposure cell') and added back when G4.3 ties the fitted cells to the base tables. No limit is set on that amount; it is shown on the card."
   }
  },
  "M1": {
@@ -97,7 +116,8 @@
     "season_tolerance": 0.03,
     "rule": "Planted annual frequency and severity trend recovered within trend_tolerance_pts points; each month-of-year factor within season_tolerance.",
     "sample_life_years": 2000000,
-    "sample_seed": 20261224
+    "sample_seed": 20261224,
+    "sample_policyholders": 200
    },
    "G4.2": {
     "status": "SPEC",
@@ -130,7 +150,7 @@
     "rule": "Actual / expected per benefit group with Z at or above thresholds G5.2 within its band."
    },
    "G5.3": {
-    "status": "SPEC",
+    "status": "SPEC; the no-trend baseline is proposed",
     "rule": "Out-of-cedant error not worse than the no-trend baseline.",
     "error": "mean absolute gap of actual / expected from 1 over the cedants left out, weighted by life-years"
    },
@@ -190,14 +210,16 @@
    ],
    "ordered": {
     "age_band": "by its lower age",
-    "network_tier_pooled": "crosswalk tier order",
     "group_size_band": "by its lower size"
    },
    "interaction": [
     "age_band",
     "gender"
    ],
-   "rule": "The member dimensions of the benchmark tables. SPEC allows at most one interaction, age band x gender: version 1 fits none (to add when a pool shows the need)."
+   "rule": "The member dimensions of the benchmark tables. SPEC allows at most one interaction, age band x gender: version 1 fits none (to add when a pool shows the need). Network tiers are not an ordered factor (D-1: a monitoring dimension, not a cost ranking): they are never merged on a test.",
+   "rollup": {
+    "network_tier_pooled": "crosswalk network.rollup"
+   }
   },
   "population": {
    "status": "proposed",
@@ -226,13 +248,13 @@
    "rule": "The level with the most life-years; ties by name."
   },
   "thin_levels": {
-   "status": "SPEC G4.2",
-   "rule": "A level under thresholds G4.2 of exposure is merged with its neighbour before the fit (ordered factors: the adjacent level with less exposure; unordered: into 'Other', which joins the base level if it is still thin)."
+   "status": "SPEC G4.2; the way of merging is proposed",
+   "rule": "A level under thresholds G4.2 of exposure is merged before the fit. Ordered factors: with the adjacent level that has less exposure. Network tiers: a thin tier falls back to its D-1 roll-up (Top / Mid / Basic), that is, all tiers of that roll-up become one level; a roll-up that is still thin is left as it is and G4.2 stops. Other unordered factors, and a network level with no roll-up: into 'Other', which joins the base level if it is still thin."
   },
   "grouping": {
    "status": "proposed",
    "significance": 0.05,
-   "rule": "Ordered factors: in each of the two models, adjacent levels are merged, least different first, while the Wald test of their difference in that model is above the significance level. Unordered factors are not merged automatically: the owner decides at G4.4."
+   "rule": "Ordered factors (age band, group size band): in each of the two models, adjacent levels are merged, least different first, while the Wald test of their difference in that model is above the significance level. Unordered factors and network tiers are not merged on a test: the owner decides at G4.4."
   },
   "selection": {
    "status": "proposed",
@@ -250,7 +272,9 @@
    "unit": "policyholder_token",
    "within": "pool_id",
    "seed": 20261224,
-   "rule": "Policyholders are resampled with replacement within each cedant; the 90% interval per relativity is the 5th to 95th percentile."
+   "rule": "Policyholders are resampled with replacement within each cedant; the 90% interval per relativity is the 5th to 95th percentile. A relativity gets an interval only when at least min_valid resamples, and min_valid_share of all resamples, held its level.",
+   "min_valid": 20,
+   "min_valid_share": 0.5
   },
   "baselines": {
    "status": "proposed",
@@ -265,7 +289,8 @@
     "min_life_years": 100000,
     "sample_life_years": 2000000,
     "sample_seed": 20261224,
-    "rule": "On a synthetic sample of sample_life_years (at least min_life_years), every candidate factor fitted at its own levels with no grouping and no selection (the test is of the estimator): each planted relativity recovered within the tolerance where the level holds min_share of exposure or more; a thinner level within the tolerance or within the 90% interval of the model's own standard error. A level merged for thinness is not compared."
+    "rule": "On a synthetic sample of sample_life_years (at least min_life_years), every candidate factor fitted at its own levels with no grouping and no selection (the test is of the estimator): each planted relativity recovered within the tolerance where the level holds min_share of exposure or more; a thinner level within the tolerance or within the 90% interval of the model's own standard error. A level merged for thinness is not compared.",
+    "sample_policyholders": 200
    },
    "G4.2": {
     "status": "SPEC",
@@ -296,14 +321,28 @@
     "rule": "Actual / expected per factor level with Z at or above thresholds G5.2 within its band."
    },
    "G5.3": {
-    "status": "proposed",
-    "rule": "Mean absolute gap of actual / expected from 1 over the cedants left out, weighted by life-years, not worse than the pool-average baseline."
+    "status": "SPEC (gate table)",
+    "rule": "Mean absolute gap of actual / expected from 1 over the cedants left out, weighted by life-years, not worse than the pool-average baseline. The one-way tables' error on the same totals is shown beside it and is not judged: it turns on each cedant's own level, which no table knows. Whether the model beats the one-way tables out-of-cedant is judged by ranking, in G5.4.",
+    "error": "mean absolute gap of actual / expected from 1 over the cedants left out, weighted by life-years"
    },
    "G5.4": {
-    "status": "proposed",
+    "status": "SPEC; the holdouts, the scaling and min_tenths are proposed",
     "tenths": 10,
-    "rule": "Gini strictly higher than the one-way baseline, and in the double-lift table the model's mean absolute error by tenth strictly lower than the baseline's. Both predictions are first scaled to the holdout's actual total: the table judges the ranking, the level is G5.1's."
+    "min_tenths": 2,
+    "holdouts": {
+     "out_of_time": "the same cedants a year on",
+     "out_of_cedant": "cedants left out of the fit"
+    },
+    "rule": "Judged on both holdouts (SPEC build sequence item 4: beats the one-way tables out-of-time and out-of-cedant), each time with the two methods in the same position. Out-of-time, the same cedants a year on: the model as fitted, cedant term kept (the one-way tables carry the cedants' level through their mix). Out-of-cedant: the model as it is applied, cedant term at its mean, against one-way tables built without that cedant, all cedants left out taken together. On each: Gini strictly higher than the one-way tables', and in the double-lift table the model's mean absolute error by tenth strictly lower. For the double-lift table both predictions are first scaled to the holdout's actual total (out-of-cedant: per cedant): the table judges the ranking, the level is G5.1's and G5.3's. At least min_tenths parts must be scored."
    }
+  },
+  "new_cedant": {
+   "status": "proposed",
+   "rule": "Applied to a cedant the fit did not hold (out-of-cedant holdout, the lift of G5.4, any client), the cedant term is the life-year-weighted mean of the fitted cedants' terms."
+  },
+  "structure_and_holdout": {
+   "status": "proposed",
+   "rule": "Thin-level merging and grouping are worked out once, on all training data; factor selection is judged on the out-of-time year (SPEC Stream 4 step 5). The holdouts of G5 then estimate the coefficients again without the year or the cedant held out, but keep that structure. So the held-out year and cedant did help choose which levels are merged and which factors stay; they never helped estimate a coefficient they are scored on. Said on the model card."
   }
  },
  "texts": {
@@ -322,12 +361,15 @@
    "M1": [
     "The trend is the past's: it carries no known future change (a new fee schedule, a mandate) unless added as a documented overlay (D-5).",
     "It is measured on full-use runs only.",
-    "Large claims are not capped inside the trend."
+    "Large claims are not capped inside the trend.",
+    "No fit was repeated in R (D-8): that check is made by a person offline and is not part of any gate."
    ],
    "M2": [
     "Relativities are market averages: a client's own level comes from the credibility step, not from this model.",
     "The large-claim cap is provisional (D-7).",
-    "Factors the pool does not hold (occupation, plan design in detail) sit inside the cedant control and the residual."
+    "Factors the pool does not hold (occupation, plan design in detail) sit inside the cedant control and the residual.",
+    "The held-out year and each held-out cedant helped choose which levels are merged and which factors stay; only the coefficients are estimated without them. The validation results are to that extent kinder than on data never seen.",
+    "No fit was repeated in R (D-8): that check is made by a person offline and is not part of any gate."
    ]
   },
   "card": {
@@ -358,7 +400,9 @@
      "grouping",
      "selection",
      "balance",
-     "bootstrap"
+     "bootstrap",
+     "new_cedant",
+     "structure_and_holdout"
     ]
    },
    "m1_trend": "{seg}, {group}: annual trend in cost per member {pmpm} ({lo} to {hi}); visits {freq}, cost per visit {sev}.",
@@ -366,7 +410,11 @@
    "m1_holdout": "{seg}, {group}: on the held-out year {subject}, actual / expected {ae}; expected with no trend {ae0}, with the 10% default {ae1}.",
    "m2_fit": "{seg}, {benefit}: {ly} life-years, {visits} visits; frequency factors: {ff}; severity factors: {sf}; balancing factor {bf}.",
    "m2_holdout": "{seg}, {benefit}: on the held-out year {subject}, actual / expected {ae} (one-way tables {ae1}, pool average {ae2}).",
-   "m2_lift": "{seg}: Gini {gm} against {go} for the one-way tables."
+   "m2_lift": "{seg}, {where}: Gini {gm} against {go} for the one-way tables.",
+   "m2_lift_where": {
+    "out_of_time": "the held-out year",
+    "out_of_cedant": "the cedants left out"
+   }
   }
  },
  "sign_off": {
@@ -386,7 +434,9 @@
   "changes_since": {
    "MS-M1 0.2": [
     "G4.3: fitted visits are the Stop; fitted cost is shown only",
-    "estimation: the reported fit by statsmodels; repeat fits (holdouts) by the in-house routine held to statsmodels in the tests"
+    "estimation: the reported fit by statsmodels; repeat fits (holdouts) by the in-house routine held to statsmodels in the tests",
+    "a cell with visits and no positive cost: the cost model is not fitted (owner question)",
+    "review: reviewer is not the fitter and not the inventory owner; Flags of G4 signed by the owner, of G5 by the reviewer"
    ],
    "MS-M2 0.2": [
     "time control: one log-linear term on the calendar year instead of a year factor",
@@ -395,7 +445,13 @@
     "G4.1: sample of 2,000,000 life-years, no grouping or selection, a thin level within the tolerance or its interval",
     "G5.4: both predictions scaled to the holdout total",
     "no interaction in version 1",
-    "estimation: the reported fit by statsmodels; repeat fits (holdouts, bootstrap) by the in-house routine"
+    "estimation: the reported fit by statsmodels; repeat fits (holdouts, bootstrap) by the in-house routine",
+    "network tiers are not an ordered factor: never merged on a test; a thin tier falls back to its D-1 roll-up",
+    "G5.3 shows the one-way tables' error on the cedants left out beside the model's (not judged)",
+    "G5.4 judged on both holdouts: out-of-time as fitted, and out-of-cedant with the cedant term at its mean against one-way tables built without that cedant",
+    "structure (merging, grouping, selection) is fixed before the holdouts: said on the card",
+    "a cell with visits and no positive cost: the cost model is not fitted (owner question)",
+    "review: reviewer is not the fitter and not the inventory owner; Flags of G4 signed by the owner, of G5 by the reviewer"
    ]
   }
  },
@@ -415,12 +471,16 @@
    "fitted": "fitted",
    "released": "released"
   },
-  "rule": "SPEC Stream 5 step 6: version, owner and risk rating; the card adds the next review date. One live row per model and snapshot; a fit made again replaces the row of a version not yet released. A released version is frozen: it changes only by being withdrawn, with a reason, and its files are kept."
+  "rule": "SPEC Stream 5 step 6: version, owner and risk rating; the card adds the next review date. One live row per model and snapshot; a fit made again replaces the row of a version not yet released. A released version is frozen: it changes only by being withdrawn, with a reason, and its files are kept. The gates can be run again on a released version, but nothing is written; a released version cannot be reviewed again."
  },
  "review": {
   "status": "proposed",
   "rerun": true,
-  "rule": "SPEC Stream 5 step 4: the reviewer re-runs the model from the frozen version and checks the gate results. Built as: the review step fits the model again from the same snapshot and refuses to record the review unless every file comes out identical; the reviewer is named, is not the person who fitted, and signs in the role gate G5 names. A file that changes afterwards voids the review."
+  "rule": "SPEC Stream 5 step 4: the reviewer re-runs the model from the frozen version and checks the gate results. Built as: the review step fits the model again from the same snapshot and refuses to record the review unless every file comes out identical; the reviewer is named, is not the person who fitted, and signs in the role gate G5 names. A file that changes afterwards voids the review.",
+  "independence": {
+   "status": "proposed",
+   "rule": "D-9: the reviewer is a GC actuary outside the build. Built as: the reviewer is neither the person who fitted nor the owner named in the inventory; the second fit must be identical; for a release, every signed Flag of G4 is signed by the owner named in the inventory and every signed Flag of G5 by the reviewer of the review file. Names are typed, not proven: the tool compares them and no more."
+  }
  },
  "release": {
   "status": "SPEC, D-9",
@@ -428,11 +488,11 @@
  },
  "demonstration": {
   "status": "proposed",
-  "life_years": 300000,
+  "life_years": 2000000,
   "policyholders": 60,
   "seed": 20261224,
   "market": "Synthetic",
   "segment": "Sample",
-  "rule": "P4's exit is shown on synthetic data. M2's minimum (D-3: 20,000 life-years, five cedants) is beyond the self-test's small pool, so the models are shown on the planted sample written as base tables (meritai/modeldemo.py): six cedants, every one full-use, every month developed. A pool of that size built through the whole chain is a volume run, made when the owner asks for it."
+  "rule": "P4's exit is shown on synthetic data. M2's minimum (D-3: 20,000 life-years, five cedants) is beyond the self-test's small pool, so the models are shown on the planted sample written as base tables (meritai/modeldemo.py): six cedants, every one full-use, every month developed. A pool of that size built through the whole chain is a volume run, made when the owner asks for it. It holds as many life-years as the G4.1 sample, so that sampling noise is small: the demonstration is of the method, not of what a pool of a given size can show."
  }
 }

@@ -232,13 +232,13 @@ def variety_pool():
 
 
 # ---------------------------------------------------------------------------------------------- P3 helpers
-def sign_flags(runs, path, role):
+def sign_flags(runs, path, role, who="tester"):
     """Record a sign-off for every Flag of these gate runs (tests only: a person signs each one on a real pool)."""
     from meritai import gates
     for r in runs:
         for x in r.results:
             if x.status == "FLAG" and not x.signed:
-                gates.add_signoff(path, x.check_id, r.subject, x.fingerprint(), "tester", role, "synthetic test",
+                gates.add_signoff(path, x.check_id, r.subject, x.fingerprint(), who, role, "synthetic test",
                                   date="2026-01-01")
     return gates.load_signoffs(path)
 

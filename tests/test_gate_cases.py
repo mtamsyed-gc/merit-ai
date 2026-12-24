@@ -1004,7 +1004,386 @@ g7 = gates.run_gate("G7", ctx7, "P005")
 ok(g7.outcome == "STOP" and all(x.status != "NOT_BUILT" for x in g7.results) and [x.check_id for x in g7.results if x.status == "STOP"] == ["G7.5"],
    "gate G7 is complete: every check built; a new pack stops only for want of its review")
 
+# =====================================================================================================================
+# P4: gates G4 and G5 on the two models fitted on the demonstration pool (meritai/modeldemo.py: planted effects).
+# A case = (label, model, change a copy of the model's folder or None, expect, extra context or None).
+# =====================================================================================================================
+from meritai import export, modeldata, modeldemo, models  # noqa: E402
+
+MD = control.load("models")
+for _m in models.MODELS:                                      # quick: in memory only
+    MD[_m]["acceptance"]["G4.1"]["sample_policyholders"] = 40
+MD["M2"]["bootstrap"]["resamples"] = 20
+MPOOL = tmpdir("meritai_mpool_") / "pool"
+MSID, _ = modeldemo.build(MPOOL, life_years=2000000, policyholders=30)
+MSNAP = pool.load_snapshot(MPOOL, MSID)
+MDIR, MRUN = {}, {}
+for _m in models.MODELS:
+    _mm, MDIR[_m], MRUN[_m] = models.build_gated(MPOOL, _m, fitted_by="Fitter One", owner="Owner One", risk_rating="Medium",
+                                                 next_review="2027-04-30")
+REV_ROLE = control.load("gates")["gates"]["G5"]["signer"]
+A2 = MD["M2"]["acceptance"]["G4.1"]
+
+
+def _mt(table, fn):
+    def change(d):
+        f = d / f"{table}.csv"
+        fn(pd.read_csv(f, dtype=str, keep_default_na=False)).to_csv(f, index=False, lineterminator="\n")
+    return change
+
+
+def _put(mask, **cols):
+    """Set columns on the rows a mask picks: a value, or a function of the row."""
+    def fn(x):
+        x = x.copy()
+        hit = mask(x)
+        assert hit.any(), "the case changes no row"
+        for c, v in cols.items():
+            x.loc[hit, c] = x[hit].apply(lambda r: repr(float(v(r))) if callable(v) else v, axis=1)
+        return x
+    return fn
+
+
+def _mrec(fn):
+    def change(d):
+        f = d / models.RECOVERY
+        r = json.loads(f.read_text(encoding="utf-8"))
+        fn(r)
+        f.write_text(json.dumps(r, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    return change
+
+
+def _items(pred, n=None, **cols):
+    def fn(r):
+        hit = [i for i in r["items"] if pred(i)][:n]
+        assert hit, "the case changes no item"
+        for i in hit:
+            for c, v in cols.items():
+                i[c] = v(i) if callable(v) else v
+    return fn
+
+
+def _mcells(model, sql):
+    return lambda d: edit_parquet(d / models.CELLS[model], sql)
+
+
+def _all(*fns):
+    return lambda d: [f(d) for f in fns]
+
+
+def _mreview(model, after=None, **over):
+    """The reviewer's record of the folder as it stands (what models.review writes once the second fit agrees)."""
+    def change(d):
+        man = json.loads((d / models.MANIFEST).read_text(encoding="utf-8"))
+        r = {"reviewer": "Reviewer Two", "role": REV_ROLE, "date": "2026-12-25", "model_version": man["model_version"],
+             "rerun": "identical", "files": {f: export.sha256_file(d / f) for f in models.reviewed(model) if (d / f).exists()}}
+        r.update(over)
+        (d / models.REVIEW).write_text(json.dumps(r, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+        if after:
+            after(d)
+    return change
+
+
+def _inventory(fn):
+    def extra():
+        pl = tmpdir("meritai_minv_") / "pool"
+        (pl / "models").mkdir(parents=True)
+        fn(pd.read_csv(MPOOL / "models" / models.INVENTORY, dtype=str, keep_default_na=False)).to_csv(
+            pl / "models" / models.INVENTORY, index=False, lineterminator="\n")
+        return {"pool_dir": pl}
+    return extra
+
+
+def _mbase(sql):
+    def extra():
+        b = tmpdir("meritai_mbase_") / MSID
+        shutil.copytree(MPOOL / "base" / MSID, b)
+        edit_parquet(b / "claims.parquet", sql)
+        return {"base_dir": b}
+    return extra
+
+
+def _card(fn):
+    return lambda d: (d / models.CARD).write_text(fn((d / models.CARD).read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
+
+
+_big = lambda i: i["kind"] == "relativity" and i["basis"] == "relative"                      # noqa: E731
+_thin = lambda i: i["kind"] == "relativity" and i["basis"] == "relative or interval"        # noqa: E731
+_oot = lambda x: (x["kind"] == "out_of_time")                                               # noqa: E731
+_ooc = lambda x: (x["kind"] == "out_of_cedant")                                             # noqa: E731
+_act = lambda k=1.0: (lambda r: float(r["actual"]) * k)                                     # noqa: E731
+_cost = lambda x: (x["part"] == "cost") & (x["status"] == "fitted")                         # noqa: E731
+_rel = lambda k: (lambda r: float(r["relativity"]) * k)                                     # noqa: E731
+_tight = _mt("m2_relativities", _put(_cost, lo=_rel(0.97), hi=_rel(1.03)))
+_first_cost = lambda x: x.index == x[_cost(x)].index[0]                                     # noqa: E731
+_lift_ok = _all(_mt("m2_lift", _put(lambda x: x["measure"] == "gini", model="0.30", one_way="0.25")),
+                _mt("m2_lift", _put(lambda x: x["measure"] == "double_lift", model=_act(), one_way=_act(1.1))))
+_m1_levels_ok = _mt("m1_holdout", _put(lambda x: _oot(x) & (x["group"] != "All"), expected=_act(), z="0.8"))
+_m2_levels_ok = _mt("m2_levels", _put(lambda x: x["factor"] != "", expected=_act(), z="0.8"))
+_m1_ooc_ok = _mt("m1_holdout", _put(lambda x: _ooc(x) & (x["group"] == "All"), expected=_act(), expected_no_trend=_act(1.1)))
+_m2_ooc_ok = _mt("m2_holdout", _put(_ooc, expected=_act(), expected_pool=_act(1.2), expected_one_way=_act(1.1)))
+
+CASES6 = {
+    "G4.1": [
+        ("M1 as fitted: every planted trend and seasonal factor found -> PASS", "M1", None, "PASS", None),
+        ("M2 as fitted: every planted relativity found -> PASS", "M2", None, "PASS", None),
+        ("M1: a trend two points from the planted one -> STOP", "M1",
+         _mrec(_items(lambda i: i["kind"] == "trend" and i["group"] == "All", 1, found=lambda i: i["found"] + 0.02)), "STOP", None),
+        ("M1: a month-of-year factor 5% off -> STOP", "M1",
+         _mrec(_items(lambda i: i["kind"] == "season", 1, found=lambda i: i["found"] * 1.05)), "STOP", None),
+        ("M2: a relativity of a large level 5% off -> STOP", "M2", _mrec(_items(_big, 1, found=lambda i: i["found"] * 1.05)), "STOP", None),
+        ("M2: a thin level 5% off but inside its 90% interval -> PASS", "M2",
+         _mrec(_items(_thin, 1, found=lambda i: i["planted"] * 1.05, lo=lambda i: i["planted"] * 0.9, hi=lambda i: i["planted"] * 1.2)),
+         "PASS", None),
+        ("M2: a thin level outside the tolerance and outside its interval -> STOP", "M2",
+         _mrec(_items(_thin, 1, found=lambda i: i["planted"] * 1.3, lo=lambda i: i["planted"] * 1.2, hi=lambda i: i["planted"] * 1.4)),
+         "STOP", None),
+        ("M2: a large level 5% off is not excused by a wide interval -> STOP", "M2",
+         _mrec(_items(_big, 1, found=lambda i: i["planted"] * 1.05, lo=lambda i: i["planted"] * 0.5, hi=lambda i: i["planted"] * 2)),
+         "STOP", None),
+        ("M2: the report's planted value is not the plant file's (found moved with it) -> STOP", "M2",
+         _mrec(_items(_big, 1, planted=lambda i: i["planted"] * 1.5, found=lambda i: i["found"] * 1.5)), "STOP", None),
+        ("M2: the lines of one planted effect are missing from the report -> STOP", "M2",
+         _mrec(lambda r: r.update(items=[i for i in r["items"] if not (i["group"] == "OP" and i.get("part") == "frequency"
+                                                                       and i.get("factor") == "age_band")])), "STOP", None),
+        ("M1: the report has no line for all benefits together -> STOP", "M1",
+         _mrec(lambda r: r.update(items=[i for i in r["items"] if i["group"] != "All"])), "STOP", None),
+        ("M2: a report made under another spec version -> STOP", "M2", _mrec(lambda r: r.update(spec_version="MS-M2 0.0")), "STOP", None),
+        ("M2: a sample smaller than the spec's minimum -> STOP", "M2",
+         _mrec(lambda r: r["sample"].update(life_years=A2["min_life_years"] - 1)), "STOP", None),
+        ("M2: a sample drawn from another plant file -> STOP", "M2", _mrec(lambda r: r["sample"].update(plant_version="X")), "STOP", None),
+        ("M2: a benefit group that could not be fitted on the sample -> STOP", "M2",
+         _mrec(lambda r: r.update(items=[i for i in r["items"] if i["group"] != "OP"]
+                                  + [{"group": "OP", "kind": "fit", "what": "fit", "planted": None, "found": None,
+                                      "basis": "fitted", "note": "did not converge"}])), "STOP", None),
+        ("M2: a level marked 'not compared' that was not merged -> STOP", "M2",
+         _mrec(_items(_big, 1, basis="not compared", planted=None, found=None)), "STOP", None),
+        ("M2: an empty report -> STOP", "M2", _mrec(lambda r: r.update(items=[])), "STOP", None),
+    ],
+    "G4.2": [
+        ("M1 as fitted -> PASS", "M1", None, "PASS", None),
+        ("M2 as fitted -> PASS", "M2", None, "PASS", None),
+        ("M1: a fit that did not converge -> STOP", "M1", _mt("m1_fit", _put(lambda x: x["group"] == "OP", converged="False")), "STOP", None),
+        ("M1: a group not fitted because its model did not converge -> STOP", "M1",
+         _mt("m1_fit", _put(lambda x: x["group"] == "OP", status="not fitted: the severity model did not converge", converged="False")),
+         "STOP", None),
+        ("M1: eleven months of the year in the data -> STOP", "M1", _mt("m1_fit", _put(lambda x: x["group"] == "OP", months_of_year="11")), "STOP", None),
+        ("M1: one benefit group under the spec's minimum of months is left out, the rest stand -> PASS", "M1",
+         _mt("m1_fit", _put(lambda x: x["group"] == "Optical", status="not fitted: 20 developed months, 24 needed (D-3)", converged="")),
+         "PASS", None),
+        ("M1: all benefits together not fitted -> STOP", "M1",
+         _mt("m1_fit", _put(lambda x: x["group"] == "All", status="not fitted: 20 developed months, 24 needed (D-3)", converged="")),
+         "STOP", None),
+        ("M1: nothing fitted at all -> STOP", "M1", _mt("m1_fit", _put(lambda x: x["group"] != "", status="not fitted: x", converged="")), "STOP", None),
+        ("M2: a level of the model under 1% of exposure -> STOP", "M2",
+         _mt("m2_relativities", _put(lambda x: (x["benefit"] == "OP") & (x["part"] == "frequency") & (x["factor"] == "age_band")
+                                     & (x["group"] == x[(x["benefit"] == "OP") & (x["part"] == "frequency") & (x["factor"] == "age_band")
+                                                        & (x["group"] != "")]["group"].iloc[-1]), exposure_share="0.002")), "STOP", None),
+        ("M2: under the D-3 minimum nothing is fitted -> STOP", "M2",
+         _mt("m2_fit", lambda x: x.iloc[[0]].assign(benefit="All", status="not fitted: 1,000 life-years from 6 full-use cedant(s)", converged="")),
+         "STOP", None),
+        ("M2: a benefit group whose model did not converge -> STOP", "M2",
+         _mt("m2_fit", _put(lambda x: x["benefit"] == "OP", status="not fitted: the frequency model did not converge", converged="False")),
+         "STOP", None),
+    ],
+    "G4.3": [
+        ("M1 as fitted: visits balance and tie to the base tables -> PASS", "M1", None, "PASS", None),
+        ("M2 as fitted: visits and balanced cost equal actual -> PASS", "M2", None, "PASS", None),
+        ("M1: fitted visits 1% above actual -> STOP", "M1",
+         _mcells("M1", """SELECT * REPLACE (CASE WHEN "group" = 'OP' THEN fitted_visits * 1.01 ELSE fitted_visits END AS fitted_visits) FROM t"""),
+         "STOP", None),
+        ("M1: the fit table's visits are not the cells' -> STOP", "M1",
+         _mt("m1_fit", _put(lambda x: x["group"] == "OP", actual_visits=lambda r: float(r["actual_visits"]) * 1.01)), "STOP", None),
+        ("M1: fitted cost 2% from actual is shown, not stopped (the projection starts from actual cost) -> PASS", "M1",
+         _all(_mcells("M1", """SELECT * REPLACE (CASE WHEN "group" = 'OP' THEN fitted_cost * 1.02 ELSE fitted_cost END AS fitted_cost) FROM t"""),
+              _mt("m1_fit", _put(lambda x: x["group"] == "OP", fitted_cost=lambda r: float(r["fitted_cost"]) * 1.02))), "PASS", None),
+        ("M1: the cells of one month are missing -> STOP", "M1", _mcells("M1", "SELECT * FROM t WHERE midx <> (SELECT max(midx) FROM t)"), "STOP", None),
+        ("M1: the base tables hold a visit the cells do not -> STOP", "M1", None, "STOP",
+         _mbase("SELECT * REPLACE (ultimate_count + CASE WHEN claim_no = 1 THEN 5 ELSE 0 END AS ultimate_count) "
+                "FROM (SELECT *, row_number() OVER (ORDER BY pool_id, \"LifeID\", incurred_month, benefit) AS claim_no FROM t)")),
+        ("M2: fitted cost 1% from actual after the balancing factor -> STOP", "M2",
+         _mcells("M2", "SELECT * REPLACE (CASE WHEN benefit = 'OP' THEN fitted_cost * 1.01 ELSE fitted_cost END AS fitted_cost) FROM t"), "STOP", None),
+        ("M2: fitted visits 1% from actual -> STOP", "M2",
+         _mcells("M2", "SELECT * REPLACE (CASE WHEN benefit = 'OP' THEN fitted_visits * 1.01 ELSE fitted_visits END AS fitted_visits) FROM t"), "STOP", None),
+        ("M2: a balancing factor of 1.02, outside the band -> STOP", "M2",
+         _mt("m2_fit", _put(lambda x: x["benefit"] == "OP", balance_factor="1.02", fitted_cost_unbalanced=lambda r: float(r["actual_cost"]) / 1.02)),
+         "STOP", None),
+        ("M2: the recorded factor does not bring the cost to actual -> STOP", "M2",
+         _mt("m2_fit", _put(lambda x: x["benefit"] == "OP", balance_factor="1.005")), "STOP", None),
+        ("M2: the base tables hold cost the cells do not -> STOP", "M2", None, "STOP",
+         _mbase("SELECT * REPLACE (ultimate_amount * 1.01 AS ultimate_amount) FROM t")),
+    ],
+    "G4.4": [
+        ("M1: the owner reads the trends and the seasonal pattern -> FLAG", "M1", None, "FLAG", None),
+        ("M2: the owner reads the relativities and their groupings -> FLAG", "M2", None, "FLAG", None),
+        ("M1: nothing fitted, nothing to review -> STOP", "M1", _mt("m1_fit", _put(lambda x: x["group"] != "", status="not fitted: x", converged="")), "STOP", None),
+    ],
+    "G4.5": [
+        ("M1 has no one-way table: not applicable -> PASS", "M1", None, "PASS", None),
+        ("M2: every relativity at its one-way value -> PASS", "M2", _mt("m2_relativities", lambda x: x.assign(one_way=x["relativity"])), "PASS", None),
+        ("M2: one relativity 30% from its one-way value -> FLAG", "M2",
+         _all(_mt("m2_relativities", lambda x: x.assign(one_way=x["relativity"])),
+              _mt("m2_relativities", _put(_first_cost, one_way=_rel(1 / 1.3)))), "FLAG", None),
+        ("M2: a gap of 10% is inside the limit -> PASS", "M2",
+         _all(_mt("m2_relativities", lambda x: x.assign(one_way=x["relativity"])),
+              _mt("m2_relativities", _put(_first_cost, one_way=_rel(1 / 1.1)))), "PASS", None),
+    ],
+    "G4.6": [
+        ("M1: the trend's interval one point wide -> PASS", "M1", _mt("m1_trend", _put(lambda x: x["component"] == "pmpm", width_pts="1.0")), "PASS", None),
+        ("M1: the trend's interval five points wide -> FLAG", "M1",
+         _mt("m1_trend", _put(lambda x: (x["component"] == "pmpm") & (x["group"] == "All"), width_pts="5.0")), "FLAG", None),
+        ("M1: a wide interval on one benefit group only is shown, not flagged (D-5 is about the market trend) -> PASS", "M1",
+         _all(_mt("m1_trend", _put(lambda x: x["component"] == "pmpm", width_pts="1.0")),
+              _mt("m1_trend", _put(lambda x: (x["component"] == "pmpm") & (x["group"] == "OP"), width_pts="9.0"))), "PASS", None),
+        ("M1: no interval on the market trend -> FLAG", "M1",
+         _mt("m1_trend", _put(lambda x: (x["component"] == "pmpm") & (x["group"] == "All"), width_pts="")), "FLAG", None),
+        ("M2: every interval 6% of its estimate -> PASS", "M2", _tight, "PASS", None),
+        ("M2: one interval 40% of its estimate -> FLAG", "M2",
+         _all(_tight, _mt("m2_relativities", _put(_first_cost, lo=_rel(0.8), hi=_rel(1.2)))), "FLAG", None),
+        ("M2: a relativity of the model with no interval -> FLAG", "M2",
+         _all(_tight, _mt("m2_relativities", _put(_first_cost, lo="", hi=""))), "FLAG", None),
+    ],
+    "G5.1": [
+        ("M1: the held-out year at actual / expected 1.00 -> PASS", "M1",
+         _mt("m1_holdout", _put(lambda x: _oot(x) & (x["group"] == "All"), expected=_act())), "PASS", None),
+        ("M2: the held-out year at 1.00 -> PASS", "M2", _mt("m2_holdout", _put(lambda x: _oot(x) & (x["benefit"] == "All"), expected=_act())), "PASS", None),
+        ("M1: the held-out year at 1.06 -> STOP", "M1",
+         _mt("m1_holdout", _put(lambda x: _oot(x) & (x["group"] == "All"), expected=_act(1 / 1.06))), "STOP", None),
+        ("M2: the held-out year at 0.94 -> STOP", "M2",
+         _mt("m2_holdout", _put(lambda x: _oot(x) & (x["benefit"] == "All"), expected=_act(1 / 0.94))), "STOP", None),
+        ("M1: the held-out year could not be scored -> STOP", "M1",
+         _mt("m1_holdout", _put(lambda x: _oot(x) & (x["group"] == "All"), expected="")), "STOP", None),
+        ("M2: no out-of-time holdout in the table -> STOP", "M2", _mt("m2_holdout", lambda x: x[~_oot(x)]), "STOP", None),
+        ("M1: a benefit group off by 20% does not decide the whole holdout -> PASS", "M1",
+         _all(_mt("m1_holdout", _put(lambda x: _oot(x) & (x["group"] == "All"), expected=_act())),
+              _mt("m1_holdout", _put(lambda x: _oot(x) & (x["group"] == "OP"), expected=_act(1 / 1.2)))), "PASS", None),
+    ],
+    "G5.2": [
+        ("M1: every credible benefit group at 1.00 -> PASS", "M1", _m1_levels_ok, "PASS", None),
+        ("M1: a credible benefit group at 1.20 -> FLAG", "M1",
+         _all(_m1_levels_ok, _mt("m1_holdout", _put(lambda x: _oot(x) & (x["group"] == "OP"), expected=_act(1 / 1.2)))), "FLAG", None),
+        ("M1: a group at 1.20 with Z of 0.3 is not held against the band -> PASS", "M1",
+         _all(_m1_levels_ok, _mt("m1_holdout", _put(lambda x: _oot(x) & (x["group"] == "OP"), expected=_act(1 / 1.2), z="0.3"))), "PASS", None),
+        ("M2: every credible level at 1.00 -> PASS", "M2", _m2_levels_ok, "PASS", None),
+        ("M2: a credible level at 0.85 -> FLAG", "M2",
+         _all(_m2_levels_ok, _mt("m2_levels", _put(lambda x: x.index == 0, expected=_act(1 / 0.85)))), "FLAG", None),
+        ("M2: a credible level that could not be scored -> FLAG", "M2",
+         _all(_m2_levels_ok, _mt("m2_levels", _put(lambda x: x.index == 0, expected=""))), "FLAG", None),
+        ("M2: a level at 0.85 with Z of 0.49 -> PASS", "M2",
+         _all(_m2_levels_ok, _mt("m2_levels", _put(lambda x: x.index == 0, expected=_act(1 / 0.85), z="0.49"))), "PASS", None),
+        ("M2: the table of levels on the held-out year is empty -> STOP", "M2", _mt("m2_levels", lambda x: x.iloc[0:0]), "STOP", None),
+        ("M1: no benefit group on the held-out year -> STOP", "M1", _mt("m1_holdout", lambda x: x[~(_oot(x) & (x["group"] != "All"))]), "STOP", None),
+    ],
+    "G5.3": [
+        ("M1: closer than no trend for the cedants left out -> PASS", "M1", _m1_ooc_ok, "PASS", None),
+        ("M1: as far off as no trend is not worse -> PASS", "M1",
+         _mt("m1_holdout", _put(lambda x: _ooc(x) & (x["group"] == "All"), expected=_act(1.1), expected_no_trend=_act(1.1))), "PASS", None),
+        ("M1: further off than no trend -> STOP", "M1",
+         _mt("m1_holdout", _put(lambda x: _ooc(x) & (x["group"] == "All"), expected=_act(1.2), expected_no_trend=_act(1.1))), "STOP", None),
+        ("M1: no cedant could be scored -> STOP", "M1", _mt("m1_holdout", _put(lambda x: _ooc(x) & (x["group"] == "All"), expected="")), "STOP", None),
+        ("M2: closer than the pool average -> PASS", "M2", _m2_ooc_ok, "PASS", None),
+        ("M2: further off than the pool average -> STOP", "M2", _mt("m2_holdout", _put(_ooc, expected=_act(1.5), expected_pool=_act(1.2))), "STOP", None),
+        ("M2: no cedant was left out -> STOP", "M2", _mt("m2_holdout", lambda x: x[~_ooc(x)]), "STOP", None),
+        ("M2: as far off as the pool average is not worse -> PASS", "M2",
+         _mt("m2_holdout", _put(_ooc, expected=_act(1.2), expected_pool=_act(1.2), expected_one_way=_act(1.1))), "PASS", None),
+        ("M2: closer than the pool average, further off than the one-way tables: shown, not judged (ranking is G5.4's) -> PASS", "M2",
+         _mt("m2_holdout", _put(_ooc, expected=_act(1.1), expected_pool=_act(1.2), expected_one_way=_act(1.05))), "PASS", None),
+    ],
+    "G5.4": [
+        ("M1: a smaller error than no trend and than the pricing default -> PASS", "M1",
+         _mt("m1_holdout", _put(lambda x: _oot(x) & (x["group"] == "All"), expected=_act(), expected_no_trend=_act(0.9), expected_default=_act(1.02))),
+         "PASS", None),
+        ("M1: the same error as the pricing default is not strictly better -> STOP", "M1",
+         _mt("m1_holdout", _put(lambda x: _oot(x) & (x["group"] == "All"), expected=_act(1.02), expected_no_trend=_act(0.9), expected_default=_act(1.02))),
+         "STOP", None),
+        ("M1: better than the default, worse than no trend -> STOP", "M1",
+         _mt("m1_holdout", _put(lambda x: _oot(x) & (x["group"] == "All"), expected=_act(1.03), expected_no_trend=_act(0.99), expected_default=_act(1.1))),
+         "STOP", None),
+        ("M2: higher Gini and a smaller error by tenth than the one-way tables -> PASS", "M2", _lift_ok, "PASS", None),
+        ("M2: the same Gini is not strictly better -> STOP", "M2",
+         _all(_lift_ok, _mt("m2_lift", _put(lambda x: x["measure"] == "gini", model="0.25"))), "STOP", None),
+        ("M2: higher Gini but a larger error by tenth -> STOP", "M2",
+         _all(_lift_ok, _mt("m2_lift", _put(lambda x: x["measure"] == "double_lift", model=_act(1.2)))), "STOP", None),
+        ("M2: no lift table -> STOP", "M2", _mt("m2_lift", lambda x: x.iloc[0:0]), "STOP", None),
+        ("M2: better on the held-out year, the same Gini on the cedants left out -> STOP", "M2",
+         _all(_lift_ok, _mt("m2_lift", _put(lambda x: (x["measure"] == "gini") & (x["holdout"] == "out_of_cedant"), model="0.25"))), "STOP", None),
+        ("M2: better on the cedants left out, a larger error by tenth on the held-out year -> STOP", "M2",
+         _all(_lift_ok, _mt("m2_lift", _put(lambda x: (x["measure"] == "double_lift") & (x["holdout"] == "out_of_time"), model=_act(1.2)))), "STOP", None),
+        ("M2: no lift table for the cedants left out -> STOP", "M2",
+         _all(_lift_ok, _mt("m2_lift", lambda x: x[x["holdout"] != "out_of_cedant"])), "STOP", None),
+        ("M2: only one part of the double-lift table could be scored -> STOP", "M2",
+         _all(_lift_ok, _mt("m2_lift", _put(lambda x: (x["measure"] == "double_lift") & (x["part"].astype(str) != "1"), actual=""))), "STOP", None),
+    ],
+    "G5.7": [
+        ("M1 as fitted: no review yet -> STOP", "M1", None, "STOP", None),
+        ("M1: card, inventory entry and the reviewer's sign-off of these files -> PASS", "M1", _mreview("M1"), "PASS", None),
+        ("M2: the same -> PASS", "M2", _mreview("M2"), "PASS", None),
+        ("M1: reviewed by the person who fitted it -> STOP", "M1", _mreview("M1", reviewer="fitter ONE"), "STOP", None),
+        ("M1: reviewed by the model's owner -> STOP", "M1", _mreview("M1", reviewer="owner  one"), "STOP", None),
+        ("M1: a review that does not record an identical second fit -> STOP", "M1", _mreview("M1", rerun=None), "STOP", None),
+        ("M1: a sign-off in another role -> STOP", "M1", _mreview("M1", role="Lead actuary"), "STOP", None),
+        ("M1: a sign-off with no date -> STOP", "M1", _mreview("M1", date=""), "STOP", None),
+        ("M1: a sign-off of another model version -> STOP", "M1", _mreview("M1", model_version="M1-S000000000000-0.1"), "STOP", None),
+        ("M2: a table changed after the reviewer signed -> STOP", "M2",
+         _mreview("M2", after=lambda d: (d / "m2_relativities.csv").write_text((d / "m2_relativities.csv").read_text(encoding="utf-8") + "\n",
+                                                                               encoding="utf-8", newline="\n")), "STOP", None),
+        ("M1: the card changed after the reviewer signed -> STOP", "M1", _mreview("M1", after=_card(lambda s: s + "\nA line added.\n")), "STOP", None),
+        ("M1: a card without its limitations -> STOP", "M1",
+         _all(_card(lambda s: s.replace("## Limitations", "## Notes")), _mreview("M1")), "STOP", None),
+        ("M1: no card -> STOP", "M1", _all(lambda d: (d / models.CARD).unlink(), _mreview("M1")), "STOP", None),
+        ("M1: the inventory entry names no owner -> STOP", "M1", _mreview("M1"), "STOP", _inventory(lambda x: x.assign(owner=""))),
+        ("M1: the inventory entry has no next review date -> STOP", "M1", _mreview("M1"), "STOP", _inventory(lambda x: x.assign(next_review=""))),
+        ("M1: no inventory entry for this version -> STOP", "M1", _mreview("M1"), "STOP", _inventory(lambda x: x[x["model"] != "M1"])),
+        ("M1: its inventory entry is withdrawn -> STOP", "M1", _mreview("M1"), "STOP",
+         _inventory(lambda x: x.assign(withdrawn="2026-12-30T00:00:00Z", reason="spec changed"))),
+    ],
+}
+
+
+def _mctx(M, d=None):
+    return {"pool_dir": MPOOL, "snapshot": MSNAP, "base_dir": MPOOL / "base" / MSID, "model": M, "model_dir": d or MDIR[M]}
+
+
+for cid, cases in CASES6.items():
+    for label, M, change, expect, extra in cases:
+        d = MDIR[M]
+        if change:
+            d = tmpdir("meritai_model_") / M
+            shutil.copytree(MDIR[M], d)
+            change(d)
+        mctx = _mctx(M, d)
+        if extra:
+            mctx.update(extra())
+        res = gates.REGISTRY[cid](mctx)
+        ok(res.status == expect, f"{cid}: {label}  (got {res.status}: {res.message[:140]})")
+for cid in CASES6:
+    res = gates.REGISTRY[cid]({"pool_dir": MPOOL})
+    ok(res.status == "STOP" and "not given" in res.message, f"{cid}: run without a fitted model -> STOP, said plainly")
+    res = gates.REGISTRY[cid]({**_mctx("M1"), "model": "M3"})
+    ok(res.status == "STOP" and "not built" in res.message, f"{cid}: a model this release does not build -> STOP")
+    res = gates.REGISTRY[cid]({**_mctx("M1"), "model_dir": tmpdir("meritai_nomodel_")})
+    ok(res.status == "STOP" and "missing" in res.message, f"{cid}: a folder that holds no model -> STOP")
+f1 = gates.REGISTRY["G4.4"](_mctx("M1")).fingerprint()
+d = tmpdir("meritai_model_") / "M1"
+shutil.copytree(MDIR["M1"], d)
+_mt("m1_trend", _put(lambda x: (x["component"] == "frequency") & (x["group"] == "All"), annual_rate="-0.02"))(d)
+r44 = gates.REGISTRY["G4.4"](_mctx("M1", d))
+ok(r44.fingerprint() != f1 and "1 trend(s) are negative" in r44.message,
+   "G4.4: the owner's sign-off holds for the figures he saw: a changed trend makes a new Flag, and a negative trend is named")
+d = tmpdir("meritai_model_") / "M2"
+shutil.copytree(MDIR["M2"], d)
+_all(_m2_levels_ok, _mt("m2_levels", _put(lambda x: x.index < 14, expected=_act(1 / 0.85))))(d)
+r52 = gates.REGISTRY["G5.2"](_mctx("M2", d))
+_mt("m2_levels", _put(lambda x: x.index == 13, expected=_act(1 / 0.8)))(d)
+r52b = gates.REGISTRY["G5.2"](_mctx("M2", d))
+ok(r52.status == "FLAG" and r52.value == 14 and r52b.value == 14 and r52.fingerprint() != r52b.fingerprint(),
+   "G5.2: a sign-off covers every level listed, not only the twelve shown: a change in the fourteenth makes a new Flag")
+g4, g5 = MRUN["M1"]
+ok(all(x.status != "NOT_BUILT" for x in g4.results) and sorted(x.check_id for x in g5.results if x.status == "NOT_BUILT") == ["G5.5", "G5.6"]
+   and not models.passed(g5, "M1") and models.outcome(g4, "M1") == "FLAG",
+   "gate G4 is complete; of gate G5 the two checks written for M3 and M4 wait for their phases, and a Stop of its own still stops M1")
+
 built = set(gates.built())
-ok(built == set(CASES) | set(CASES2) | set(CASES3) | set(CASES4) | set(CASES5),
+ok(built == set(CASES) | set(CASES2) | set(CASES3) | set(CASES4) | set(CASES5) | set(CASES6),
    f"every built check has fail-on-purpose cases (built: {sorted(built)})")
 done("test_gate_cases")

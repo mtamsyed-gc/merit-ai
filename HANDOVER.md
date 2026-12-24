@@ -1,6 +1,6 @@
 # Handover — Merit AI
 
-Last updated: 2026-12-24 Dubai, 15:20 (0.4.0: phase P3 built on synthetic data after the owner's "proceed" of 12:08: benchmark tables, gate G3, client position and pack, gate G7; two independent reviews (three blockers in the first, none in the second), all fixed or recorded: see "P3" below. 0.3.0 run on t-surface the same afternoon, all passed: "Laptop run 5". Before, same day: 12:40 (0.3.0: check G1.3 built after the owner's "proceed" of 12:08 on a proposed rate, gate G1 complete, government schemes included, a step that finds Merit runs: see "P2 completion" below. Before, same day, 11:50: 0.2.2 and the Merit AI page run on t-surface: all page checks ok, 11 of 11 suites pass: see "Laptop run 3" below. Before, same day: 0.2.2: contract re-pinned to IP5-0 = Merit v13.0.0 onwards, runs stored as Parquet are read: see "Merit IP5-0" below; 10 suites pass. Before: 2026-12-20 Dubai, 23:55 (owner 23:33: "Take control of my laptop and install all pips you need": statsmodels, patsy and packaging installed on t-surface; self-test PASSED there; the run found base tables not byte-identical on many cores, fixed in 0.2.1, merged to main on the owner's word 21 Dec 08:20 ("Merge", pull request #8), 9 of 9 suites pass on the laptop and in the cloud: see "Laptop run 2" below. Before: merged to main on the owner's word, 13:48: "Merge" - pull requests #6, the IP4-15 re-pin, and #7, P2 Pool v1; P2 is merged, not closed: G1.3, the laptop self-test and the owner decisions below are still open. Before: owner confirmed the six proposals in use, 08:23: now decided, PO-1.2 / CW-1.4; laptop run on t-surface 13:18: 8 of 9 suites pass, the self-test did not start because statsmodels, patsy and packaging are not installed there: see "Laptop run" below. Earlier the same day: P2 Pool v1 built as far as SPEC and the decided items reach, version 0.2.0, built on branch `claude/p2-pool-v1`; G1.3 not built; owner decisions Q15-Q24 and R1-R5 below; independent review done, its blocker and majors fixed or listed; 9 suites pass; not run on the laptop or the pool. Same day, before: contract re-pinned to IP4-15 = Merit v11.6.0 onwards, current Merit v12.8.0, ete-dashboard 134e4d4, owner 20 Dec 01:29 Dubai: "Downstream contract re-pin sweep"; synthetic runs carry the six claims fields kept as reported, blank; thresholds TH-1.3; 6 suites pass. Before: 2026-12-01 Dubai (text only: the current Merit release is v11.5.0, released 1 Dec 2026, ete-dashboard main 2093986; its contract is still IP4-14, so the pin holds and nothing was re-pinned or re-run. Before: 2026-11-30 Dubai (contract re-pinned to IP4-14 = Merit v10.9.0 onwards, Merit v11.3.1 at the time, ete-dashboard fc67bc6, owner's overnight approval of 29 Nov: "re-pin merit-ai from IP4-13 to IP4-14 with a regression run"; synthetic runs carry VisitPayerShare; 6 suites pass. Before: 2026-11-16 (packages aligned with Merit v10: Python 3.14, duckdb 2.0.0, no fetchone(); owner answered Q1, Q8 and Q13(b); thresholds TH-1.1. Before: 2026-11-15 (contract re-pinned to IP4-13 = Merit v8.0.9 onwards, current Merit v10.7.0, ete-dashboard 52da4ce, owner: "If MeritAI needs contract pinning do that"; synthetic runs carry the IP4-12 / IP4-13 columns; the exceptions files are checked per file. Before: 2026-10-31 (contract re-pinned to IP4-11 = Merit v7.8.2, ete-dashboard 0fa7e5b, owner's instruction; synthetic runs carry the IP4-10 scope columns. Before: 2026-10-26 (contract re-pinned to IP4-9 = Merit v7.5.0, ete-dashboard 3eaaa30, owner's instruction; before: 2026-10-25 P1 Foundations, re-pin to the Merit v7.3.2 source a350841, synthetic runs stamped).
+Last updated: 2026-12-24 Dubai, 17:50 (0.5.0: phase P4 built on synthetic data: models M1 and M2, gates G4 and G5, model card, inventory, review and release, launchers 14 to 19; an independent review of it, one high and thirteen lesser findings, each fixed or recorded: see "P4"; the owner's reply of 15:50 recorded with a caution: match rate and benchmark readings decided, model specs 0.1 accepted, 0.2 waiting; PR 12 merged to main. Before that, 15:20: 0.4.0: phase P3 built on synthetic data after the owner's "proceed" of 12:08: benchmark tables, gate G3, client position and pack, gate G7; two independent reviews (three blockers in the first, none in the second), all fixed or recorded: see "P3" below. 0.3.0 run on t-surface the same afternoon, all passed: "Laptop run 5". Before, same day: 12:40 (0.3.0: check G1.3 built after the owner's "proceed" of 12:08 on a proposed rate, gate G1 complete, government schemes included, a step that finds Merit runs: see "P2 completion" below. Before, same day, 11:50: 0.2.2 and the Merit AI page run on t-surface: all page checks ok, 11 of 11 suites pass: see "Laptop run 3" below. Before, same day: 0.2.2: contract re-pinned to IP5-0 = Merit v13.0.0 onwards, runs stored as Parquet are read: see "Merit IP5-0" below; 10 suites pass. Before: 2026-12-20 Dubai, 23:55 (owner 23:33: "Take control of my laptop and install all pips you need": statsmodels, patsy and packaging installed on t-surface; self-test PASSED there; the run found base tables not byte-identical on many cores, fixed in 0.2.1, merged to main on the owner's word 21 Dec 08:20 ("Merge", pull request #8), 9 of 9 suites pass on the laptop and in the cloud: see "Laptop run 2" below. Before: merged to main on the owner's word, 13:48: "Merge" - pull requests #6, the IP4-15 re-pin, and #7, P2 Pool v1; P2 is merged, not closed: G1.3, the laptop self-test and the owner decisions below are still open. Before: owner confirmed the six proposals in use, 08:23: now decided, PO-1.2 / CW-1.4; laptop run on t-surface 13:18: 8 of 9 suites pass, the self-test did not start because statsmodels, patsy and packaging are not installed there: see "Laptop run" below. Earlier the same day: P2 Pool v1 built as far as SPEC and the decided items reach, version 0.2.0, built on branch `claude/p2-pool-v1`; G1.3 not built; owner decisions Q15-Q24 and R1-R5 below; independent review done, its blocker and majors fixed or listed; 9 suites pass; not run on the laptop or the pool. Same day, before: contract re-pinned to IP4-15 = Merit v11.6.0 onwards, current Merit v12.8.0, ete-dashboard 134e4d4, owner 20 Dec 01:29 Dubai: "Downstream contract re-pin sweep"; synthetic runs carry the six claims fields kept as reported, blank; thresholds TH-1.3; 6 suites pass. Before: 2026-12-01 Dubai (text only: the current Merit release is v11.5.0, released 1 Dec 2026, ete-dashboard main 2093986; its contract is still IP4-14, so the pin holds and nothing was re-pinned or re-run. Before: 2026-11-30 Dubai (contract re-pinned to IP4-14 = Merit v10.9.0 onwards, Merit v11.3.1 at the time, ete-dashboard fc67bc6, owner's overnight approval of 29 Nov: "re-pin merit-ai from IP4-13 to IP4-14 with a regression run"; synthetic runs carry VisitPayerShare; 6 suites pass. Before: 2026-11-16 (packages aligned with Merit v10: Python 3.14, duckdb 2.0.0, no fetchone(); owner answered Q1, Q8 and Q13(b); thresholds TH-1.1. Before: 2026-11-15 (contract re-pinned to IP4-13 = Merit v8.0.9 onwards, current Merit v10.7.0, ete-dashboard 52da4ce, owner: "If MeritAI needs contract pinning do that"; synthetic runs carry the IP4-12 / IP4-13 columns; the exceptions files are checked per file. Before: 2026-10-31 (contract re-pinned to IP4-11 = Merit v7.8.2, ete-dashboard 0fa7e5b, owner's instruction; synthetic runs carry the IP4-10 scope columns. Before: 2026-10-26 (contract re-pinned to IP4-9 = Merit v7.5.0, ete-dashboard 3eaaa30, owner's instruction; before: 2026-10-25 P1 Foundations, re-pin to the Merit v7.3.2 source a350841, synthetic runs stamped).
 
 Read this, then CLAUDE.md, then the SPEC.md sections the task names.
 
@@ -21,7 +21,7 @@ D-1 pool vocabulary: 7 network tiers by rate-table position (CN, GN, GN excl. Me
 VN) across NAS / NextCare / Mednet / AAFIYA / E-Care, roll-up Top / Mid / Basic; 3 regulator regions; six benefit
 groups; government schemes INCLUDED (owner 2026-12-24, replaces the exclusion of 2026-10-25). D-2 match rate banded
 95 / 85; the rate in use is claims linked to a member / claims Merit read in scope, on the whole run (Claude's proposal of
-2026-12-24, in use as `proposed`: the owner has not yet confirmed it in words; SPEC's wording cannot be computed). D-3 credibility 90% / 10%
+2026-12-24; recorded as decided on the owner's one-line answer of 24 Dec 15:50, see the next section and its caution; SPEC's wording cannot be computed). D-3 credibility 90% / 10%
 on capped CV, client K at policyholder level, badges 0.7 / 0.3, M2 needs 5 cedants. D-4 two-tier disclosure.
 D-5 trend benchmark only until M1. D-6 PNLR link only after M3 (Merit change request). D-7 large claims per
 claimant-year, provisional AED 500k. D-8 statsmodels + scipy (Artifactory confirmed), R offline as reference.
@@ -38,19 +38,25 @@ proposed ("they need your confirmation too"). Recorded as:
 | Match rate (D-2, R2) | **DECIDED** as built: linked lines (out-of-cover included) / lines Merit read in scope, and linked payer share / payer share read in scope, on the whole run | `pool.json` PO-1.4 `g1_3` status `decided`. Q28 to Q31 stay as built, not decided one by one |
 | Benchmark readings Q32 to Q43, Q46, Q48 to Q52 | **DECIDED** as built. He answered the list as a whole, not reading by reading; one he changes later means a withdrawn version and a new build (Q52) | `bench.json` BN-1.1, every rule status `decided` |
 | Not covered (nothing was recommended, or his own text is needed) | Still open: the G3.7 ranges (Q44), the pack wording (Q45, the cover still says draft), the rules not applied (Q47), the common basis (Q18), the closed value lists (Q19), the network ladder | as before |
-| Model specs MS-M1 0.1 and MS-M2 0.1 | **Accepted in words**, every choice as proposed. The build has since changed eight points (spec doc, "Changes in version 0.2"), so the specs in force are 0.2 and are **not signed**: outputs stay stamped "spec not signed" and release is refused until he says yes to the eight | `models.json` MD-1.1 `sign_off`; doc https://claude.ai/artifact/8FsjG9w7qXYG2YUizFHEYn |
+| Model specs MS-M1 0.1 and MS-M2 0.1 | **Accepted in words**, every choice as proposed. The build has since changed eight points (spec doc, "Changes in version 0.2"), so the specs in force are 0.2 and are **not signed**: outputs stay stamped "spec not signed" and release is refused until he says yes to version 0.2 (the eight, four additions and the eight points the independent review of P4 brought) | `models.json` MD-1.3 `sign_off`; doc https://claude.ai/artifact/8FsjG9w7qXYG2YUizFHEYn |
 | Merge of PR 12 | Read as his word to merge the two finished phases | see "Status" |
 
 A benchmark version published under BN-1.0 lists the readings as proposed in its manifest; none exists outside synthetic
 pools.
 
+**Caution (independent review of P4, 24 Dec).** One short reply is read here as the answer to four different asks, and
+in the list he answered only the match rate carried the words "I recommend yes". The table above is Claude's reading
+of his reply, not his own statement point by point. Nothing real rests on it yet: no real run is loaded, no benchmark is
+published outside synthetic pools, and no model can be released while spec 0.2 is unsigned. **Before the first real
+run, ask him to confirm in his own words: the match rate, the benchmark readings (Q32 to Q52) and the model specs.**
+
 ## Status
 | Phase | State |
 | --- | --- |
 | P1 Foundations | Built 2026-10-25 — see "P1" below |
-| P2 Pool v1 (Streams 1-2) | **Built on synthetic data; gates G1 and G2 complete (0.3.0, 2026-12-24); NOT closed**: no real run loaded yet — see "P2 completion" and "P2" below. Four rules rest on proposals (among them the match rate itself); five are open and not applied |
+| P2 Pool v1 (Streams 1-2) | **Built on synthetic data; gates G1 and G2 complete (0.3.0, 2026-12-24); NOT closed**: no real run loaded yet — see "P2 completion" and "P2" below. Three rules rest on proposals (the match rate was recorded as decided on 24 Dec 15:50, see "The owner's word" and its caution); five are open and not applied |
 | P3 Benchmarks (Streams 3, 7) | **Built on synthetic data; gates G3 and G7 complete (0.4.0, 2026-12-24); NOT closed**: no real pool, no pilot client, and twenty rules are Claude's readings for the owner to confirm — see "P3" below. Not built: Power BI report, manual, model cards, PDF, LenAI narrative |
-| P4 Models I (M1, M2) | **Started 2026-12-24: specs drafted, not signed; no model code yet.** See "P4" below |
+| P4 Models I (M1, M2) | **Built 2026-12-24 on synthetic data (0.5.0): M1, M2, gates G4 and G5, model card, inventory, review, release.** Not released: specs 0.2 not signed. See "P4" below |
 | P5-P7 | Not started |
 
 ## The page (2026-12-24)
@@ -634,7 +640,7 @@ Run by Claude on t-surface (Windows 11, Python 3.14.6, all pins as in requiremen
 Not covered: test_merit_run skips itself there (no ete-dashboard clone next to the folder): done in "Laptop run 4"; no real
 data; the other launchers were not started by hand.
 
-## P4: models M1 and M2 (started 2026-12-24)
+## P4: models M1 and M2 (2026-12-24, version 0.5.0)
 
 Acceptance (SPEC "Build sequence" 4): gates G4 and G5 for M1 and M2; each beats the one-way tables on the out-of-time
 and the out-of-cedant holdout. Sections the phase rests on: Stream 4 (model ladder, steps 1 to 7, gate G4), Stream 5
@@ -642,34 +648,102 @@ and the out-of-cedant holdout. Sections the phase rests on: Stream 4 (model ladd
 months; M2 20,000 life-years and 5 cedants), D-5 (trend is a benchmark until M1 passes G5), D-7 (cap), D-8 (statsmodels;
 R offline as the reference), D-9 (independent reviewer is a GC actuary).
 
-- **Model specs (Stream 4 step 1).** SPEC: "a one-page model spec, signed by the owner before any code". The owner's
-  instruction of 24 Dec 12:08 is to build every phase on synthetic data and stop only where his input is needed. Reading
-  in use (proposed, `control/models.json` "unsigned"): the code is built and tested on synthetic data under a draft spec;
-  every output is stamped "spec not signed"; the signature gates the pool and the release. **The owner has not confirmed
-  this reading.**
-- The two specs are drafted for his signature: Claude Doc "Merit AI model specs: M1 trend and M2 relativities (draft for
-  signature)", https://claude.ai/artifact/8FsjG9w7qXYG2YUizFHEYn (MS-M1 0.1, MS-M2 0.1). It lists 21 choices where SPEC
-  is silent. `control/models.json` (MD-1.0) is the copy the code reads; a change in the doc is carried into it.
-- Found on a prototype (scratch, not in the repo; synthetic pool of 18,000 life-years): the Poisson frequency model
-  balances exactly; the Gamma severity model left in-patient cost 0.17% under actual, outside the 0.1% of G4.3 (choice
-  18: a recorded balancing factor, or stop and regroup). Levels with a tenth of exposure came out up to 4% from their
-  planted relativity from sampling alone (choice 17: G4.1 on a sample of 100,000 life-years, thin levels within their
-  interval).
-- R is not on the build machine: the R cross-check of D-8 is a person's step (choice 21).
-- Not built yet: `meritai` model code, gates G4 / G5, commands, launchers, tests.
+**Status: built and shown on synthetic data. Not released: the specs in force (0.2) are not signed. Not run on a pool
+built through the whole chain at volume (see "What was shown").**
+
+Tests on the code as committed (cloud, 24 Dec): `py tests/run_all.py` 15 of 15 suites pass (1,051 s);
+`py run.py model-demo` passes (both models through G4 and G5, identical when fitted again, release refused).
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| Specs | `control/models.json` (MD-1.3); doc https://claude.ai/artifact/8FsjG9w7qXYG2YUizFHEYn | MS-M1 0.2, MS-M2 0.2. 0.1 accepted by the owner in words (24 Dec 15:50); 0.2 = 0.1 plus the eight changes and four additions the build made, plus eight points from the independent review (doc, "Changes in version 0.2"; `sign_off.changes_since`). Unsigned: every output stamped "spec not signed", release refused |
+| Data for a model | `meritai/modeldata.py` | Full-use runs, mature months, lines in experience linked to a member; a line takes its member's attributes in the incurred month. D-7 cap per claimant and UW year for M2. Also the planted sample (plant.json) at the models' grain |
+| Estimator | `meritai/glm.py` | Log-link GLM. The reported fit is statsmodels' (started from the in-house solution; the largest gap is written to the fit table). The repeat fits of holdouts, grouping, selection and bootstrap use the in-house routine, held to statsmodels in `tests/test_models.py` |
+| M1 | `meritai/m1.py` | Per market segment, all benefits and each benefit group: quasi-Poisson frequency and Gamma severity on calendar months, one time term, eleven month-of-year terms, mix fixed by main effects. Trend with 90% interval, seasonal factors, projection from the latest 12 developed months to the target period, out-of-time and out-of-cedant holdouts against no trend and the 10% default |
+| M2 | `meritai/m2.py` | Per segment and benefit group: Poisson frequency and Gamma severity (after the cap), cedant and a time term as controls, thin levels merged (a thin network tier falls back to its D-1 roll-up), ordered factors grouped (Wald 5%; age band and group size only, never network tiers), factors dropped on the held-out year, one balancing factor, bootstrap intervals (200 resamples of policyholders within cedant), holdouts against one-way tables and the pool average, A/E by level, Gini and double lift. Not fitted under the D-3 minimum |
+| Model versions | `meritai/models.py` -> `<pool>/models/<snapshot>/<model>/` | Tables, fitted cells, planted-effects report, model card, manifest; `models/inventory.csv` (owner, risk rating, next review, gates, released, withdrawn). `gate` runs G4 and G5 with no fit (on a released version it writes nothing); `review` fits again and compares every file (reviewer is neither the fitter nor the inventory's owner); `release` needs the signed spec, both gates, the reviewed files, Flags of G4 signed by the owner and Flags of G5 by the reviewer; `withdraw` keeps the files |
+| Gate G4 | `meritai/checks/g4.py` | G4.1 planted effects, judged again against the plant file; G4.2 converged, months of the year (M1), levels at 1% (M2); G4.3 visits balance and tie to the base tables by the check's own query (M2: balanced cost and the factor's band); G4.4 owner's Flag with a fingerprint of the table; G4.5 one-way gap over 15% (M2; not applicable to M1); G4.6 interval width (M1: D-5's 4 points on the market trend; M2: 20% of the estimate) |
+| Gate G5 | `meritai/checks/g5.py` | G5.1 held-out year 0.95 to 1.05; G5.2 levels with Z of 0.5 or more in 0.90 to 1.10; G5.3 cedant left out, not worse than the baseline (M2: the one-way tables' error on the same totals is shown, not judged); G5.4 strictly better than today's method (M2: Gini and double lift on both holdouts, out-of-time as fitted and out-of-cedant with the cedant term at its mean against one-way tables built without that cedant); G5.7 card, inventory entry, reviewer's sign-off of these files with an identical second fit. G5.5 (M3) and G5.6 (M4) wait for P5 and P6: `models.json common.gate_scope` lets M1 and M2 pass without them |
+| Demonstration pool | `meritai/modeldemo.py`, `run.py model-demo`, launcher 19 | The planted sample written as base tables (six cedants, all full-use, 2,000,000 life-years), so that both models can be taken through G4, G5, the review and the refused release |
+| Commands | `run.py model / model-gate / model-review / model-release / model-withdraw / model-demo`; launchers 14 to 19 | Exit codes: 0 pass, 1 stop, 2 not done, 3 flags to sign |
+
+### What was shown, and what was not
+- On the demonstration pool both models find the planted effects (G4.1 on a sample of 2,000,000 life-years: M1 98 of 98,
+  M2 every relativity compared), pass every Stop of G4 and G5 of their own, come out byte-identical when fitted again,
+  and are refused release because the spec is not signed. Their Flags (G4.4 always; for M2 also G4.5, and G5.2 for a
+  thin age band merged with its neighbour) are signed by a made-up owner and a made-up reviewer there.
+- **M2 against the one-way tables on the demonstration pool (final code).** Ranking, the same cedants a year on: Gini
+  0.2660 against 0.2599, mean error by tenth 1.99% against 11.77%. Ranking on cedants left out of the fit, all six
+  together: Gini 0.2607 against 0.2551, error by tenth 1.52% against 12.42%; inside each of the six the model's Gini is
+  the higher. Error on a left-out cedant's total: model 0.122, pool average 0.287, one-way tables 0.091. So the model
+  beats the one-way tables on ranking on both holdouts and not on the totals of cedants left out, where both miss by
+  the cedant's own level (planted at about 10%). G5.4 judges the ranking; the totals' figure is shown in G5.3 (Q64).
+- On a pool built through the whole chain (the tests' six small cedants, D-3 minimum lowered in the test only) both
+  models run, tie to the base tables (G4.3 PASS, by the check's own query, with the cap biting) and leave the restricted
+  cedant out. **Gate G4 is STOP there all the same**: the in-patient cost model does not settle within the 100 steps
+  of `models.json common.estimator` (too few in-patient claims in so small a pool), and G4.2 says so. That pool is too
+  small for G5 to mean anything, and the self-test's pool is under M2's minimum, so M2 says "not fitted" there.
+- **Not shown: a pool of M2's size built through the whole chain** (Merit-shaped runs, ingest, anonymisation). That is a
+  volume run, made when the owner asks. The demonstration pool has no single visits, no large claims and no
+  policyholder effect, so it does not test the cap or what heterogeneity does to the intervals.
+- No R cross-check (D-8): R is not on the build machine; the cells (Parquet) and coefficients (CSV) are written as
+  files for it. No gate asks for the R result; the cards say so.
+- M2's holdouts are not wholly unseen data: which levels are merged and which factors stay is settled once, with the
+  held-out year and cedants in sight (selection on the held-out year is SPEC Stream 4 step 5); only the coefficients are
+  estimated without them. Said on the card (Q62).
+
+### Independent review of P4 (24 Dec; a fresh agent given the task, SPEC Streams 4 and 5 with their gate tables, the decisions, CLAUDE.md, the control files and the diff only)
+One high, nine medium and four low findings. It also checked and found correct: the estimator against statsmodels, M1's
+trend, interval and projection arithmetic by hand, the D-2, D-3 and D-7 rules, that a Stop cannot be signed, the
+determinism of a second fit in a fresh process, the DuckDB rules and the data boundary.
+| # | Finding | What was done |
+| --- | --- | --- |
+| 1 (high) | Network tiers were treated as an ordered factor: a thin tier joined the next tier and neighbours were merged on the Wald test, against D-1 ("tier order is reported, not regrouped") | **Fixed.** Tiers are no longer ordered: never merged on a test. A thin tier falls back to its D-1 roll-up (all tiers of Top, Mid or Basic become one level); a roll-up still thin is left and G4.2 stops. Tested by hand values |
+| 2 | M2's holdouts keep a structure (merging, grouping, selection) that saw the held-out year and cedants | **Recorded**, not changed: `models.json M2.structure_and_holdout`, a limitation on the card, Q62 |
+| 3 | G5.4 compared the model with its cedant term against one-way tables that have none | **Fixed, in two steps.** First try: the held-out year scored with the cedant term at its mean. On the demonstration pool the model then lost narrowly (Gini 0.2587 against 0.2599): on the same cedants a year on, the one-way tables carry each cedant's level through its mix and the model had been denied it, so that comparison was unequal the other way. As built now: G5.4 is judged on both holdouts with the two methods in the same position: out-of-time as fitted, and out-of-cedant with the cedant term at its mean against one-way tables built without that cedant (see "What was shown, and what was not" and Q64) |
+| 4 | Independence rested on typed names only: the fitter could sign in the owner's role, the owner could review; G5.7 did not ask for the identical second fit | **Fixed as far as names go.** Reviewer is neither the fitter nor the inventory's owner; G5.7 needs "identical"; release needs Flags of G4 signed by the owner and of G5 by the reviewer. Names are still typed, not proven (Q63) |
+| 5 | `model-gate` after a release rewrote the manifest: no longer the released one | **Fixed.** On a released version the gates run and nothing is written; a review is refused. Tested |
+| 6 | `model-demo --out` could delete a real pool folder | **Fixed.** Only a folder whose base manifests all carry the demonstration note is replaced. Tested |
+| 7 | "Beats one-way tables out-of-cedant" (build sequence 4) was computed but not gated | **Gated by ranking, in G5.4** (finding 3). First try: G5.3 also required a lower error on the cedants' totals than the one-way tables'. On the demonstration pool that failed (0.122 against 0.091) although the model ranks better inside every cedant left out: the error on a cedant's total turns on that cedant's own level, which no table knows. G5.3 now shows the one-way figure and judges the pool average only, as the gate table has it (Q64) |
+| 8 | One cell with visits and a cost of zero or less made the cost model "did not converge"; the step limit (50) sat in code | **Recorded and made plain.** Such a cell now gives its own reason and the cost model is not fitted; what to do with it is the owner's (Q65). The step limit and tolerance are in `models.json common.estimator` (100 steps) |
+| 9 | This file said both models "fit" on the chain-built pool although gate G4 stops there | **Corrected** above; the test now requires G4.3 PASS and prints G4.2 |
+| 10 | One reply of the owner recorded as deciding four things | **Caution added** under "The owner's word"; README and the release notes reworded; he is asked to confirm |
+| 11 | A sign-off of G5.2 covered only the twelve findings shown | **Fixed.** The Flag carries the id of the whole list. Tested |
+| 12 | Rules and limits in code, not in a control file | **Moved** to `models.json` as proposed rules: new-cedant term, unseen level, member attributes and claims without an exposure cell, bootstrap minimum, G5.4 minimum of parts; the manifest's list of proposed rules now includes the inventory and review rules. No limit exists for claims without an exposure cell (Q66) |
+| 13 | Test gaps | **Added:** hand values for Gini, double lift and thin-level merging; G5.2 on an empty table stops; release refused for an unsigned Flag alone. **Not added:** reference values for the Wald grouping, the bootstrap and M1's projection beyond the planted-effects test (the reviewer checked the projection by hand); the short-target seasonal factor is not exercised |
+| 14 | Placeholder in the release notes; "CSV" for the cells; R check not in any gate | **Fixed** / said on the card |
+
+### For the owner (P4)
+| # | Question | Built as |
+| --- | --- | --- |
+| Q53 | Spec 0.2: the eight changes since the version he accepted (spec doc, "Changes in version 0.2") | In use, not signed |
+| Q54 | "Signed before any code": the code was built under a draft on his instruction to build every phase | The signature gates the release; outputs are stamped |
+| Q55 | SPEC D-8 says estimation by statsmodels. The repeat fits use an in-house routine for speed (one statsmodels fit took 9 to 16 s on 94,000 rows) | Reported fit = statsmodels; the rest in-house, tested against it |
+| Q56 | G5.4 for M1 compares the model with the 10% pricing default (D-5; see R7: Merit's live prior is 8%) on one held-out year. Where the true trend is near 10% the model cannot beat it reliably (demonstration at 300,000 life-years: error 0.8% against 0.9%) | As accepted in 0.1: strictly lower than both baselines. A weaker reading would be: not worse than no trend, the default shown |
+| Q57 | G5.2 is measured on each original level. A level merged for thinness (under 1%) whose true cost differs is then flagged (demonstration: age 00-01 at 2.3) | A Flag the reviewer signs with the reason; alternative: measure on the model's own levels |
+| Q58 | The risk ratings (High, Medium, Low) and what each means; who is the model owner for the inventory | Three ratings as a list; names typed at the launcher |
+| Q59 | The review "re-runs the model from the frozen version": built as a second fit that must be byte-identical. It doubles the run time | As built |
+| Q60 | A volume run: M2's minimum through the whole chain on the laptop | Not done; on request |
+| Q61 | Monitoring, champion and challenger (Stream 5 steps 7 and 8) | Left to P7, as SPEC's build sequence has it |
+| Q62 | M2: the held-out year and cedants help choose merging, grouping and selection (SPEC step 5 selects on the holdout). Should G5 be scored on a structure worked out without them (a nested holdout, slower)? | As built: structure fixed once, coefficients refitted; said on the card |
+| Q63 | Who signs: names are typed at the launcher and compared, not proven. Is that enough for D-9, or should sign-offs come from a file SB or the reviewer keeps? | Typed names; owner signs G4 Flags, reviewer G5 Flags |
+| Q64 | "Beats one-way tables out-of-cedant" (build sequence 4): by which measure? Built: by ranking (Gini and double lift on the cedants left out, G5.4). Not judged: the error on each left-out cedant's total, where on the demonstration pool the one-way tables are closer (0.091 against 0.122). Should that be a Stop as well? Then M2 would stop on the demonstration pool | Ranking is the Stop; the totals' error is shown in G5.3 |
+| Q65 | A cell with visits and a payer cost of zero or less (reversals): leave it out of the cost model, floor it, or stop? | Stops: the cost model of that group is not fitted and says why |
+| Q66 | Claims whose cell has no exposure are left out of the fit and shown. Should a limit stop the model? | No limit; shown on the card and in the fit table |
 
 ## Next step
-1. P4 on synthetic data (see "P4" above): the owner signs or changes the two model specs; meanwhile the model code is
-   built under the draft. A laptop run follows each major component (0.4.0 passed there: "Laptop run 6"; 0.3.0: "Laptop run 5"; 0.2.2 against
-   current Merit: "Laptop run 4"). Owner: Q25 and Q26.
-2. Owner: R2 in words and Q28 to Q31 (pool phase), Q32 to Q52 (benchmarks), the ranges of G3.7, the pack's wording.
+1. P4 (0.5.0) is built on synthetic data: see "P4". Owner: say yes to spec 0.2 (Q53) so that a model can be released;
+   Q54 to Q66; confirm in his own words what his reply of 15:50 covered (see the caution under "The owner's word"). Laptop: 0.4.0 passed ("Laptop run 6"); the run of 0.5.0 is recorded as "Laptop run 7" once made.
+2. Next phase: P5 (M3 credibility blend, Stream 6 client application, G5.5, gate G6), then P6 and P7, on synthetic data.
+   Owner: Q25, Q26, Q28 to Q31, the ranges of G3.7 (Q44), the pack's wording (Q45), Q47.
 3. Plan document: thirteen tracked suggestions wait for the owner. After he decides them, re-export SPEC.md. Until then
    SPEC.md is the rev 44 text and differs from the build in: D-1 (government schemes), D-2 (the rate), the contract pin,
-   the page and the run finder. Stream 3 and Stream 7 need suggestions for what P3 settled (Q32 to Q52) once he has answered.
+   the page and the run finder. Stream 3 and Stream 7 need suggestions for what P3 settled (Q32 to Q52, decided 24 Dec),
+   Streams 4 and 5 for the model specs once 0.2 is signed.
 4. Drafts for the owner to correct: the shared network ladder (with Merit's plan document), the pool's standard basis
    (Q18), the closed value lists (Q19).
-5. P3 leftovers: Power BI report, manual, PDF pack, the trend in the pack, gates G3 and G7 and the benchmark state on
-   the page.
+5. Leftovers: Power BI report, manual, PDF pack, the trend in the pack (P3); on the page, gates G3, G4, G5 and G7 and the
+   state of the benchmarks and the models (the page shows G1 and G2 only; the model card is a file beside the tables).
 6. Before any real run: which cedants go first and that pooling them is permitted; the key file with SB; the older
    readings Q15 to Q27 and the two open parts of R4; a second independent review of everything built since 0.2.0.
 7. Still open from before: Q6, Q7, Q9, Q11, Q12, Q13 (a) and (c).
