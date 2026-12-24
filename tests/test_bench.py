@@ -85,10 +85,15 @@ CC = pq(out / "cell_cedants.parquet")
 ok(sorted(p.name for p in out.iterdir()) == sorted(bench.FILES + ["bench_manifest.json"]), "the nine benchmark files are written")
 ok(bm["snapshot_id"] == sid and bm["control"]["bench"] == B["version"] and bm["seed"] == B["interval"]["seed"]
    and bm["g3"] == "not run", "manifest: snapshot, control versions, seed; gate G3 not yet run")
-ok(set(f"bench.{r}" for r in ("experience", "scope", "restricted", "views", "credibility", "interval", "trend",
-                              "development", "provider_index", "positioning", "disclosure_basis", "claims_cut",
-                              "rating_balance")) <= set(bm["proposed_rules_in_use"])
-   and "pool.g1_3" in bm["proposed_rules_in_use"], "manifest lists every proposed rule in use, the pool's too")
+ok(bench.proposed_rules() == [] and not [r for r in bm["proposed_rules_in_use"] if r.startswith("bench.")]
+   and "pool.vocabulary" in bm["proposed_rules_in_use"] and "pool.g1_3" not in bm["proposed_rules_in_use"],
+   "manifest lists the proposed rules in use: none of the benchmark's since the owner's word of 2026-12-24, the pool's still")
+_keep = B["trend"]["status"]
+B["trend"]["status"] = "proposed"
+try:
+    ok(bench.proposed_rules() == ["trend"], "a benchmark rule marked proposed again is listed by name")
+finally:
+    B["trend"]["status"] = _keep
 ok(bm["data_use"]["P004"] == "restricted" and bm["hierarchy_maps"]["network_tier_pooled>network_rollup"]["RN"] == "Mid",
    "manifest carries each cedant's use and the roll-up map of the network tier")
 

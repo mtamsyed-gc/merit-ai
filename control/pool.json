@@ -1,6 +1,6 @@
 {
  "_note": "Pool control (SPEC Streams 1-2): what the submission export takes from a Merit run, how each column is treated, the basis a submission must declare, and the switches that rest on a proposal not yet decided by the owner. A column not listed under 'tables' does not leave the Merit run. Every entry with status 'proposed' is a default in use from HANDOVER.md (R- and Q- numbers); status 'open' means not built because no rule is on record. Changing a value is a recorded decision: bump 'version' and log it in HANDOVER.md.",
- "version": "PO-1.3",
+ "version": "PO-1.4",
  "market": {
   "value": "UAE",
   "_basis": "SPEC 'Scope': the pool is UAE medical only; other markets get their own pools"
@@ -932,7 +932,8 @@
   }
  },
  "g1_3": {
-  "status": "proposed",
+  "status": "decided",
+  "_decision": "Owner 2026-12-24 15:50 Dubai: \"Proceed as per your recommendations\", in answer to 'Confirm the match rate: claims linked to a member, divided by the in-scope claims Merit read. I recommend yes.' (HANDOVER R2). The three points under it (Q28 to Q31) stay as built, not decided one by one",
   "rule": "D-2's rate, in use since 2026-12-24: rate = claims linked to a member (out-of-cover included) / all claims Merit read in scope, as Merit's recon_claims reports them, by line count and by payer share (signed). Measured on the whole submission (every TPA added up); count and amount must both reach a band (thresholds.json G1.3). A TPA that is below the full band on its own is named in the result and does not change the band. Replaces 'matched / in-scope claims, less pre-inception, out-of-cover and reversals', which Merit's columns cannot give: recon_claims has no reversals column and no out-of-cover amount (HANDOVER R2)",
   "level": "submission",
   "count": {

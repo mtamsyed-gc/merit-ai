@@ -41,7 +41,7 @@ shown to a client.
 - The match rate (check G1.3) is the share of the claims Merit read in scope that it linked to a member, by number of
   claim lines and by payer share, for the whole run. Both at 95% or more: full use. One of them under 95% and neither
   under 85%: the run is loaded as "restricted" and feeds level benchmarks only, never a model that reads member
-  attributes. Either under 85%: rejected. The rule is in use as proposed; the owner has still to confirm it in words.
+  attributes. Either under 85%: rejected. The owner confirmed the rule on 24 December 2026.
 - The restricted insurer is planted at 91% and the rejected one at 82%. Merit itself writes its match-rate Stop on both
   runs (it does so under 95%); Merit AI leaves that one code to check G1.3.
 - The Flag at G2 is G2.6: in a small pool most insurers hold more than half of some cells. A Flag is for a person to
@@ -71,8 +71,9 @@ Parquet files; runs stamped IP4-15, IP4-14 or IP4-13, with their CSV files, are 
 | Client pack and gate G7 | `10_Client_pack.cmd` | The pool folder, the client's pool ID, your name. Writes the workbook to `<pool>\client\<snapshot>\<pool ID>\pack` |
 | Second actuary's review | `11_Review_pack.cmd` | The pool folder, the pool ID, the reviewer's name (not the preparer's). The pack is released when G7 passes. Never edit the workbook or the narrative by hand: a file that is not the one the build wrote stops the gate. Review last and send straight after |
 
-Every rule the plan does not state is in `control/bench.json`, marked `proposed`, and written to each manifest; the
-pack's wording (`control/pack.json`) is a draft and its cover says so. Both lists are in `HANDOVER.md` for the owner.
+Every rule the plan does not state is in `control/bench.json`. The owner confirmed them as built on 24 December 2026;
+a new one is marked `proposed` and written to each manifest. The pack's wording (`control/pack.json`) is still a draft
+and its cover says so. Both lists are in `HANDOVER.md`.
 
 The **basis file** is a small text file saying on what basis the run's figures are. Every line is needed (gate G2.2):
 

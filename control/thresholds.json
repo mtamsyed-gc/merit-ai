@@ -27,7 +27,7 @@
     "amount"
    ],
    "basis": "in_scope",
-   "_decision": "D-2 bands (owner 2026-10-25). The rate they apply to is in pool.json g1_3 (proposed, in use since 2026-12-24); 'measures' names the rates G1.3 computes; 'basis' is a description: Merit's recon counts the claim lines it read in scope"
+   "_decision": "D-2 bands (owner 2026-10-25). The rate they apply to is in pool.json g1_3 (decided 2026-12-24); 'measures' names the rates G1.3 computes; 'basis' is a description: Merit's recon counts the claim lines it read in scope"
   },
   "G1.4": {
    "patterns": {

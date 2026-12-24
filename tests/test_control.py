@@ -47,11 +47,11 @@ th = control.load("thresholds")
 ok(th["checks"]["G1.3"]["full_min"] == 0.95 and th["checks"]["G1.3"]["restricted_min"] == 0.85, "D-2 bands 95 / 85")
 pj = control.load("pool")
 g13 = pj["g1_3"]
-ok(g13["status"] == "proposed" and g13["level"] == "submission" and g13["merit_stop_unexplained"]["action"] == "stop"
+ok(g13["status"] == "decided" and "2026-12-24 15:50" in g13["_decision"] and g13["level"] == "submission" and g13["merit_stop_unexplained"]["action"] == "stop"
    and g13["merit_stop_unexplained"]["status"] == "proposed"
    and g13["count"] == {"numerator": ["matched_lines", "out_of_cover_lines"], "denominator": ["claim_lines_in"]}
    and g13["amount"] == {"numerator": ["matched_share"], "denominator": ["payer_share_in"]},
-   "D-2 rate (proposed, in use since 2026-12-24): linked lines incl. out-of-cover / lines received; linked payer share / payer share received")
+   "D-2 rate (decided 2026-12-24; the Merit-Stop point under it still proposed): linked lines incl. out-of-cover / lines received; linked payer share / payer share received")
 ok(set(th["checks"]["G1.3"]["measures"]) == {"count", "amount"} and set(g13["uses"]) == {"full", "restricted"},
    "G1.3 computes the rates thresholds.json names, and each band has its use in words")
 rx = re.compile(pj["vocabulary"]["patterns"]["recon_measure"])

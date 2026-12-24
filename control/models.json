@@ -1,10 +1,10 @@
 {
  "_note": "Model specs (SPEC Stream 4, step 1: one page per model, signed by the owner before the model is fitted on the pool). The owner's copy is the Claude Doc named under 'doc'; this file is what the code reads. Where SPEC decides a value its decision is named; where SPEC is silent the value is a reading of Claude's, marked proposed, written to every model manifest and listed for the owner in HANDOVER (P4). An unsigned spec lets a model be built and tested on synthetic data only: every output says so, and no version is released.",
- "version": "MD-1.0",
+ "version": "MD-1.2",
  "doc": "https://claude.ai/artifact/8FsjG9w7qXYG2YUizFHEYn",
  "unsigned": {
   "status": "proposed",
-  "rule": "A spec with no signed_by and signed_on is a draft. A model fitted under a draft is stamped 'spec not signed' in its manifest, its tables and its card, and release refuses it. SPEC: 'signed by the owner before any code'; the owner's instruction of 2026-12-24 12:08 was to build every phase on synthetic data and stop only where his input is needed, so the code is built and the signature gates the pool and the release.",
+  "rule": "A spec with no signed_by and signed_on is a draft. A model fitted under a draft is stamped 'spec not signed' in its manifest, its tables and its card, and release refuses it. SPEC: 'signed by the owner before any code'; the owner's instruction of 2026-12-24 12:08 was to build every phase on synthetic data and stop only where his input is needed, so the code is built and the signature gates the pool and the release. Versions 0.1 were accepted in words (sign_off); versions 0.2 carry the changes the build made since and wait for him.",
   "stamp": "spec not signed"
  },
  "common": {
@@ -22,10 +22,20 @@
   "r_reference": {
    "status": "proposed",
    "rule": "D-8: each fit is repeated offline in R glm() by a person; the build writes the cells and the coefficients as CSV for it. No R runs in the build."
+  },
+  "gate_scope": {
+   "status": "SPEC (gate table G5 names the model)",
+   "G5.5": [
+    "M3"
+   ],
+   "G5.6": [
+    "M4"
+   ],
+   "rule": "A check written for another model is not part of this model's gate. While that check is not built, gate G5 of M1 or M2 counts as passed when every check of its own passes."
   }
  },
  "M1": {
-  "spec_version": "MS-M1 0.1",
+  "spec_version": "MS-M1 0.2",
   "signed_by": "",
   "signed_on": "",
   "name": "Trend and projection",
@@ -47,7 +57,10 @@
     "all",
     "benefit"
    ],
-   "rule": "Each market segment: all benefits together and each benefit group."
+   "exclude": [
+    "Unmapped"
+   ],
+   "rule": "Each market segment: all benefits together (every line) and each benefit group. Lines with no benefit group have no group of their own."
   },
   "method": {
    "status": "proposed",
@@ -82,15 +95,17 @@
     "status": "proposed",
     "trend_tolerance_pts": 1.0,
     "season_tolerance": 0.03,
-    "rule": "Planted annual frequency and severity trend recovered within trend_tolerance_pts points; each month-of-year factor within season_tolerance."
+    "rule": "Planted annual frequency and severity trend recovered within trend_tolerance_pts points; each month-of-year factor within season_tolerance.",
+    "sample_life_years": 2000000,
+    "sample_seed": 20261224
    },
    "G4.2": {
     "status": "SPEC",
     "rule": "Converged; every month of the year present in the data."
    },
    "G4.3": {
-    "status": "SPEC",
-    "rule": "Fitted visits and fitted cost equal actual on the training data within thresholds G4.3."
+    "status": "proposed",
+    "rule": "Fitted visits equal actual on the training data within thresholds G4.3 (a Stop). The severity model's fitted cost is shown beside actual and is not a Stop: a Gamma model does not balance by construction, and the projection starts from the actual cost of the base period, not from the fitted level."
    },
    "G4.4": {
     "status": "SPEC",
@@ -126,7 +141,7 @@
   }
  },
  "M2": {
-  "spec_version": "MS-M2 0.1",
+  "spec_version": "MS-M2 0.2",
   "signed_by": "",
   "signed_on": "",
   "name": "Multivariate relativities",
@@ -159,7 +174,7 @@
   },
   "unit": {
    "status": "proposed",
-   "rule": "One row per cedant, calendar year and combination of factor levels."
+   "rule": "One row per cedant, UW year, calendar year and combination of the levels of the factors under test."
   },
   "factors": {
    "status": "proposed",
@@ -182,7 +197,7 @@
     "age_band",
     "gender"
    ],
-   "rule": "The member dimensions of the benchmark tables. At most one interaction, age band x gender (SPEC), kept only if the out-of-time holdout fits better with it."
+   "rule": "The member dimensions of the benchmark tables. SPEC allows at most one interaction, age band x gender: version 1 fits none (to add when a pool shows the need)."
   },
   "population": {
    "status": "proposed",
@@ -196,12 +211,15 @@
    "rule": "Maternity is fitted on maternity-eligible females only; gender is not a factor there."
   },
   "controls": {
-   "status": "SPEC (cedant); calendar year proposed",
+   "status": "SPEC (cedant); the time term is proposed",
    "columns": [
-    "pool_id",
-    "year"
+    "pool_id"
    ],
-   "rule": "Cedant and calendar year are control factors, dropped when the model is applied."
+   "time": {
+    "column": "year",
+    "origin": 2020
+   },
+   "rule": "The cedant is a control factor. Time is one log-linear term on the calendar year, so that relativities are not distorted by cost rising over the years and a later year can be predicted. Both are left out when the model is applied: the level then comes from M1 and the credibility step."
   },
   "base_level": {
    "status": "proposed",
@@ -214,11 +232,11 @@
   "grouping": {
    "status": "proposed",
    "significance": 0.05,
-   "rule": "Ordered factors: adjacent levels are merged, least different first, while the Wald test of their difference in the cost model (frequency and severity taken together) is above the significance level. Unordered factors are not merged automatically: the owner decides at G4.4."
+   "rule": "Ordered factors: in each of the two models, adjacent levels are merged, least different first, while the Wald test of their difference in that model is above the significance level. Unordered factors are not merged automatically: the owner decides at G4.4."
   },
   "selection": {
    "status": "proposed",
-   "rule": "A factor is removed, least useful first, while the out-of-time holdout's deviance (Poisson for visits plus Gamma for cost per visit) is no worse without it."
+   "rule": "Each of the two models gives up a factor, least useful first, while the out-of-time holdout fits no worse without it (Poisson deviance of visits for frequency, Gamma deviance of cost per visit for severity)."
   },
   "balance": {
    "status": "proposed",
@@ -236,7 +254,7 @@
   },
   "baselines": {
    "status": "proposed",
-   "one_way": "pool-average cost x the product of the one-way relativities of the same factors",
+   "one_way": "overall cost per life-year x the product of the one-way relativities of the candidate factors, brought back to the training total",
    "pool_average": "one cost per life-year for everyone"
   },
   "acceptance": {
@@ -245,7 +263,9 @@
     "tolerance": "thresholds G4.1 relativity_tolerance",
     "min_share": 0.1,
     "min_life_years": 100000,
-    "rule": "On a synthetic sample of at least min_life_years: each planted relativity recovered within the tolerance where the level holds min_share of exposure or more; a thinner level within its 90% interval."
+    "sample_life_years": 2000000,
+    "sample_seed": 20261224,
+    "rule": "On a synthetic sample of sample_life_years (at least min_life_years), every candidate factor fitted at its own levels with no grouping and no selection (the test is of the estimator): each planted relativity recovered within the tolerance where the level holds min_share of exposure or more; a thinner level within the tolerance or within the 90% interval of the model's own standard error. A level merged for thinness is not compared."
    },
    "G4.2": {
     "status": "SPEC",
@@ -282,7 +302,7 @@
    "G5.4": {
     "status": "proposed",
     "tenths": 10,
-    "rule": "Gini strictly higher than the one-way baseline, and in the double-lift table the model's mean absolute error by tenth strictly lower than the baseline's."
+    "rule": "Gini strictly higher than the one-way baseline, and in the double-lift table the model's mean absolute error by tenth strictly lower than the baseline's. Both predictions are first scaled to the holdout's actual total: the table judges the ranking, the level is G5.1's."
    }
   }
  },
@@ -309,6 +329,110 @@
     "The large-claim cap is provisional (D-7).",
     "Factors the pool does not hold (occupation, plan design in detail) sit inside the cedant control and the residual."
    ]
+  },
+  "card": {
+   "version": "Model version {version} on snapshot {snapshot}. Spec {spec}. Merit AI {meritai}.",
+   "data": "{cedants} full-use cedant(s) of {all} in the snapshot. {rule}",
+   "cap": "Large-claim cap: AED {cap:,.0f} per claimant and policy year, provisional (D-7). {used}",
+   "not_fitted": "Not fitted: {what}.",
+   "gates": "The gate results for this version are in G4.md and G5.md beside this card.",
+   "recovery": "Planted effects on synthetic data: {n} compared, {bad} outside the spec tolerance.",
+   "owner": "Model owner: {owner}. Risk rating: {risk}. Next review: {next}. Fitted by: {by}.",
+   "review": "The independent reviewer's sign-off is recorded in review.json beside this card once given.",
+   "proposed": "{n} rule(s) of this model rest on a reading the owner has not yet signed; they are listed in model_manifest.json.",
+   "method": {
+    "M1": [
+     "target",
+     "method",
+     "projection",
+     "out_of_cedant"
+    ],
+    "M2": [
+     "frequency",
+     "severity",
+     "cap",
+     "factors",
+     "population",
+     "controls",
+     "thin_levels",
+     "grouping",
+     "selection",
+     "balance",
+     "bootstrap"
+    ]
+   },
+   "m1_trend": "{seg}, {group}: annual trend in cost per member {pmpm} ({lo} to {hi}); visits {freq}, cost per visit {sev}.",
+   "m1_projection": "{seg}, {group}: projected cost per member per month {value} ({lo} to {hi}) for {months} month(s) from {start}.",
+   "m1_holdout": "{seg}, {group}: on the held-out year {subject}, actual / expected {ae}; expected with no trend {ae0}, with the 10% default {ae1}.",
+   "m2_fit": "{seg}, {benefit}: {ly} life-years, {visits} visits; frequency factors: {ff}; severity factors: {sf}; balancing factor {bf}.",
+   "m2_holdout": "{seg}, {benefit}: on the held-out year {subject}, actual / expected {ae} (one-way tables {ae1}, pool average {ae2}).",
+   "m2_lift": "{seg}: Gini {gm} against {go} for the one-way tables."
   }
+ },
+ "sign_off": {
+  "_note": "What the owner has accepted, in his words. signed_by / signed_on of a model are filled only for the spec version in force.",
+  "records": [
+   {
+    "specs": [
+     "MS-M1 0.1",
+     "MS-M2 0.1"
+    ],
+    "by": "owner",
+    "on": "2026-12-24 15:50 Dubai",
+    "words": "Proceed as per your recommendations",
+    "reading": "Answer to 'Sign off the model specs: accept or change the 21 choices'. Read as: version 0.1 accepted, every choice as proposed."
+   }
+  ],
+  "changes_since": {
+   "MS-M1 0.2": [
+    "G4.3: fitted visits are the Stop; fitted cost is shown only",
+    "estimation: the reported fit by statsmodels; repeat fits (holdouts) by the in-house routine held to statsmodels in the tests"
+   ],
+   "MS-M2 0.2": [
+    "time control: one log-linear term on the calendar year instead of a year factor",
+    "grouping judged in each of the two models",
+    "selection: each model gives up its own factors",
+    "G4.1: sample of 2,000,000 life-years, no grouping or selection, a thin level within the tolerance or its interval",
+    "G5.4: both predictions scaled to the holdout total",
+    "no interaction in version 1",
+    "estimation: the reported fit by statsmodels; repeat fits (holdouts, bootstrap) by the in-house routine"
+   ]
+  }
+ },
+ "inventory": {
+  "status": "proposed",
+  "required": [
+   "owner",
+   "risk_rating",
+   "next_review"
+  ],
+  "risk_ratings": [
+   "High",
+   "Medium",
+   "Low"
+  ],
+  "statuses": {
+   "fitted": "fitted",
+   "released": "released"
+  },
+  "rule": "SPEC Stream 5 step 6: version, owner and risk rating; the card adds the next review date. One live row per model and snapshot; a fit made again replaces the row of a version not yet released. A released version is frozen: it changes only by being withdrawn, with a reason, and its files are kept."
+ },
+ "review": {
+  "status": "proposed",
+  "rerun": true,
+  "rule": "SPEC Stream 5 step 4: the reviewer re-runs the model from the frozen version and checks the gate results. Built as: the review step fits the model again from the same snapshot and refuses to record the review unless every file comes out identical; the reviewer is named, is not the person who fitted, and signs in the role gate G5 names. A file that changes afterwards voids the review."
+ },
+ "release": {
+  "status": "SPEC, D-9",
+  "rule": "A version is released when its spec is signed by the owner, gate G4 passes with every Flag signed by the model owner, gate G5 passes with every Flag signed by the independent reviewer, and its files are as reviewed."
+ },
+ "demonstration": {
+  "status": "proposed",
+  "life_years": 300000,
+  "policyholders": 60,
+  "seed": 20261224,
+  "market": "Synthetic",
+  "segment": "Sample",
+  "rule": "P4's exit is shown on synthetic data. M2's minimum (D-3: 20,000 life-years, five cedants) is beyond the self-test's small pool, so the models are shown on the planted sample written as base tables (meritai/modeldemo.py): six cedants, every one full-use, every month developed. A pool of that size built through the whole chain is a volume run, made when the owner asks for it."
  }
 }

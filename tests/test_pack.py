@@ -187,8 +187,9 @@ nar = (pd_ / "narrative.md").read_text(encoding="utf-8")
 ok(ae["shown"] in nar and abs(float(ae["value"]) - float(S["a_e"])) < 1e-12 and ae["badge"] == S["badge"],
    "the narrative quotes the A/E as the workbook shows it")
 ok(set(F["badge"]) <= {"High", "Medium", "Low"} and (F["basis"] != "").all(), "every figure has a badge and a basis")
-ok("pack.wording" in man["proposed_rules_in_use"] and man["wording"] == "proposed" and "bench.positioning" in man["proposed_rules_in_use"],
-   "the pack manifest lists the proposed rules it rests on, the draft wording among them")
+ok("pack.wording" in man["proposed_rules_in_use"] and man["wording"] == "proposed" and "pool.vocabulary" in man["proposed_rules_in_use"]
+   and "bench.positioning" not in man["proposed_rules_in_use"],
+   "the pack manifest lists the proposed rules it rests on, the draft wording among them (the benchmark's are decided)")
 h1 = export.sha256_file(pd_ / man["workbook"])
 basis = " ".join(str(c.value) for row in wb["Basis"].iter_rows() for c in row if c.value)
 ok("500,000" in basis and "provisional" in basis, "the basis of preparation names the large-claim cap and that its level is provisional")

@@ -29,6 +29,21 @@ D-9 build on the owner's laptop with synthetic data, pool on a GC laptop; owner 
 custodian and model-fitting deputy; G5 reviewer = GC actuary outside the build. D-10 quarterly window with a
 materiality test; annual recalibration finished by April.
 
+## The owner's word of 2026-12-24, 15:50 Dubai: "Proceed as per your recommendations"
+He wrote it in answer to the list of what waited on him (project chat, 15:43): merge PR 12; sign off the model specs
+("accept or change the 21 choices"); confirm the match rate ("I recommend yes"); and the benchmark readings marked
+proposed ("they need your confirmation too"). Recorded as:
+| Point | Recorded as | Where |
+| --- | --- | --- |
+| Match rate (D-2, R2) | **DECIDED** as built: linked lines (out-of-cover included) / lines Merit read in scope, and linked payer share / payer share read in scope, on the whole run | `pool.json` PO-1.4 `g1_3` status `decided`. Q28 to Q31 stay as built, not decided one by one |
+| Benchmark readings Q32 to Q43, Q46, Q48 to Q52 | **DECIDED** as built. He answered the list as a whole, not reading by reading; one he changes later means a withdrawn version and a new build (Q52) | `bench.json` BN-1.1, every rule status `decided` |
+| Not covered (nothing was recommended, or his own text is needed) | Still open: the G3.7 ranges (Q44), the pack wording (Q45, the cover still says draft), the rules not applied (Q47), the common basis (Q18), the closed value lists (Q19), the network ladder | as before |
+| Model specs MS-M1 0.1 and MS-M2 0.1 | **Accepted in words**, every choice as proposed. The build has since changed eight points (spec doc, "Changes in version 0.2"), so the specs in force are 0.2 and are **not signed**: outputs stay stamped "spec not signed" and release is refused until he says yes to the eight | `models.json` MD-1.1 `sign_off`; doc https://claude.ai/artifact/8FsjG9w7qXYG2YUizFHEYn |
+| Merge of PR 12 | Read as his word to merge the two finished phases | see "Status" |
+
+A benchmark version published under BN-1.0 lists the readings as proposed in its manifest; none exists outside synthetic
+pools.
+
 ## Status
 | Phase | State |
 | --- | --- |
@@ -67,7 +82,8 @@ releases one pack.
 
 How the rules were chosen: where SPEC gives the rule it is built as written (D-3 formula and badges, D-4 classes and the
 client-majority rule, G3 thresholds). Where SPEC is silent the most literal or the most cautious reading is built, marked
-`proposed` in `control/bench.json`, written to every manifest (`proposed_rules_in_use`) and listed here. None is decided.
+`proposed` in `control/bench.json`, written to every manifest (`proposed_rules_in_use`) and listed here. None was decided
+when 0.4.0 was built; the owner confirmed them as built on 2026-12-24 15:50 (see the section on his word above; BN-1.1).
 
 ### For the owner: readings to confirm (P3)
 | # | Question | Built as |
@@ -191,7 +207,7 @@ self-test (scale 0.05, and 0.02 in test_selftest) lands in the restricted band. 
 **For the owner on G1.3 (new):**
 | # | Question | In use |
 | --- | --- | --- |
-| R2 | Confirm the rate in words: linked lines (out-of-cover included) / lines Merit read in scope, and linked payer share / payer share read in scope, both on the whole run | In use as proposed |
+| R2 | Confirm the rate in words: linked lines (out-of-cover included) / lines Merit read in scope, and linked payer share / payer share read in scope, both on the whole run | **DECIDED 2026-12-24 15:50** ("Proceed as per your recommendations", to "Confirm the match rate ... I recommend yes") |
 | Q28 | A run in the full band as a whole with one TPA under 85% on its own: accept in full, as built, or restrict that TPA's rows? | The band of the whole run decides; the TPA is named |
 | Q29 | An Ambiguous line (the member is known, the cover period is not) is not linked, in Merit and here. Should it count as linked to a member for D-2? | Not linked, as Merit |
 | Q30 | The register rows of runs loaded before 0.3.0 carry no `use`. Only synthetic pools exist, so nothing is affected today. On a real pool: re-load, or treat an empty use as full? | Empty, shown as such; not to be read as full |
