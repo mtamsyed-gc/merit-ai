@@ -837,7 +837,7 @@ def build(pool_dir, snapshot_id=None, progress=None):
           "hierarchy_maps": {f"{a}>{b}": m for (a, b), m in sorted(hmap.items())}, "files": {f: export.sha256_file(out / f) for f in FILES},
           "proposed_rules_in_use": [f"bench.{r}" for r in proposed_rules()] + man.get("proposed_rules_in_use", []),
           "open_rules": man.get("open_rules", [])}
-    (out / "bench_manifest.json").write_text(json.dumps(bm, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    (out / "bench_manifest.json").write_text(json.dumps(bm, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     return bm, out
 
 
@@ -941,7 +941,7 @@ def build_gated(pool_dir, snapshot_id=None, signoffs=None, progress=None):
            "previous_dir": previous(pool_dir, bm["snapshot_id"])}
     run = gates.run_gate("G3", ctx, bm["snapshot_id"], signoffs=signoffs or [])
     bm["g3"] = run.outcome
-    (out / "bench_manifest.json").write_text(json.dumps(bm, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    (out / "bench_manifest.json").write_text(json.dumps(bm, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     gates.write_report([run], out, "G3")
     return bm, out, run
 

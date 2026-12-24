@@ -374,7 +374,7 @@ def build(pool_dir, snapshot_id=None, exclude=()):
            "rows": rows, "files": {f: export.sha256_file(out / f) for f in FILES},
            "benefit_design": P["readings"]["benefit_design"],
            "proposed_rules_in_use": st["proposed"], "open_rules": st["open"]}
-    (out / "base_manifest.json").write_text(json.dumps(man, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    (out / "base_manifest.json").write_text(json.dumps(man, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     return man, out
 
 
@@ -407,7 +407,7 @@ def build_gated(pool_dir, snapshot_id=None, signoffs=None):
         stopped += new
     man["g2"] = {p: runs[p].outcome for p in sorted(runs)}
     man["left_out"] = sorted(stopped)
-    (out / "base_manifest.json").write_text(json.dumps(man, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    (out / "base_manifest.json").write_text(json.dumps(man, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     ordered = [runs[p] for p in sorted(runs)]
     gates.write_report(ordered, out, "G2")
     return man, out, ordered

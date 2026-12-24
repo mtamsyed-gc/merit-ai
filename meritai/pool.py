@@ -223,7 +223,7 @@ def snapshot(pool_dir, created=None):
     p = pool_dir / "snapshots" / f"{sid}.json"
     if not p.exists():
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps(snap, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        p.write_text(json.dumps(snap, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
         _append(pool_dir / "register" / "snapshots.csv", SNAP_COLS,
                 {"created": _now(created), "snapshot_id": sid, "submissions": len(subs), "cedants": len(current)})
     return snap

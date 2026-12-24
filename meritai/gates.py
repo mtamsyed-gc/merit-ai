@@ -107,7 +107,7 @@ def add_signoff(path, check_id, subject, fingerprint, signer, role, reason, date
     rows = load_signoffs(path)
     rows.append({"check_id": check_id, "subject": subject, "fingerprint": fingerprint, "signer": signer,
                  "role": role, "reason": reason, "date": date or _dt.date.today().isoformat()})
-    Path(path).write_text(json.dumps(rows, indent=1), encoding="utf-8")
+    Path(path).write_text(json.dumps(rows, indent=1), encoding="utf-8", newline="\n")
     return rows
 
 
@@ -256,5 +256,5 @@ def write_report(runs, out_dir, name="gate_report", created=_dt.datetime(2026, 1
         for row in _rows(run):
             lines.append(f"| {row['Check']} | {row['Title']} | {row['Status']} | {row['Finding'].replace('|', '/')} |")
         lines.append("")
-    md.write_text("\n".join(lines), encoding="utf-8")
+    md.write_text("\n".join(lines), encoding="utf-8", newline="\n")
     return xl, md

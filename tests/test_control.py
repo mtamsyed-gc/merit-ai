@@ -68,4 +68,17 @@ ok(th["model_minimums"]["M2"]["cedants"] == 5, "D-3 M2 needs 5 cedants")
 ok(th["large_claim"]["provisional_threshold_aed"] == 500000, "D-7 provisional threshold AED 500k")
 ok(th["cadence"]["recalibration_finish_by_month"] == 4, "D-10 recalibration finished by April")
 ok(th["trend"]["mode"] == "benchmark_only" and th["trend"]["pricing_default_pa"] == 0.10, "D-5 trend benchmark only")
+# Text files are written with LF on every machine: on Windows a bare write_text turns "\n" into CR LF, and the same
+# inputs then give other bytes and another fingerprint (found on the laptop run of 0.4.0: bench_manifest.json).
+bare = []
+for src in sorted(list((ROOT / "meritai").rglob("*.py")) + [ROOT / "run.py"] + list((ROOT / "ui" / "meritai").glob("*.py"))):
+    text = src.read_text(encoding="utf-8")
+    for m in re.finditer(r"\.write_text\(", text):
+        end = text.find('encoding="utf-8"', m.start())
+        if end < 0 or not text[end:end + 40].startswith('encoding="utf-8", newline="\\n")'):
+            bare.append(f"{src.name}:{text.count(chr(10), 0, m.start()) + 1}")
+    for m in re.finditer(r"\bopen\([^\n]*[\"']w[\"'][^\n]*", text):
+        if "newline=" not in m.group(0):
+            bare.append(f"{src.name}:{text.count(chr(10), 0, m.start()) + 1}")
+ok(not bare, f"every text file is written with LF line endings on any machine {bare}")
 done("test_control")

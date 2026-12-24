@@ -268,5 +268,5 @@ def build(pool_dir, pool_id, snapshot_id=None):
           "files": {f: export.sha256_file(out / f) for f in FILES},
           "rating_balance": bm.get("rating_balance", {}), "large_claim_cap": bm.get("large_claim_cap", {}),
           "by_dimension": note("by_dimension_given" if full else "by_dimension_restricted")}
-    (out / "position_manifest.json").write_text(json.dumps(pm, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    (out / "position_manifest.json").write_text(json.dumps(pm, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     return pm, out

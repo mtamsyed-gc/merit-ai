@@ -76,5 +76,9 @@ of the full-use runs, so no figure by member attribute may be shown to a client 
 (at the self-test's usual size it does). That is the rule working as read (HANDOVER Q48), and it is the owner's to confirm.
 
 ## Tests
+On the laptop (t-surface, 24 Dec, `Documents\20261224_v12`): self-test passed, the benchmark commands behaved as written
+above, 14 of 14 suites passed, the page came up. The tables had the same bytes as on the build machine. One manifest did
+not, because Windows wrote it with its own line endings: every text file is now written the same way on any machine.
+
 `py tests\run_all.py`: 14 suites. New: `test_bench`, `test_pack`; `test_gate_cases` has planted failures for the twelve
 new checks.

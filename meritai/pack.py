@@ -196,7 +196,7 @@ def build(pool_dir, pool_id, snapshot_id=None, prepared_by="", client_name=""):
         if (key, "a_e") in by and (key, "pool_a_e") in by:
             lines.append(N["balance"].format(pool_a_e=by[(key, "pool_a_e")]))
     lines += [N["close"], ""]
-    (out / "narrative.md").write_text("\n".join(lines), encoding="utf-8")
+    (out / "narrative.md").write_text("\n".join(lines), encoding="utf-8", newline="\n")
     return _gate(pool_dir, pool_id, pm, cdir, out, prepared_by, built=True)
 
 
@@ -213,12 +213,12 @@ def _gate(pool_dir, pool_id, pm, cdir, out, prepared_by=None, built=False):
            "control": {**pm["control"], "pack": cfg()["version"]},
            "proposed_rules_in_use": pm["proposed_rules_in_use"] + (["pack.wording"] if cfg()["status"] == "proposed" else []),
            "large_claim_cap": pm.get("large_claim_cap", {}), "files": now}
-    mf.write_text(json.dumps(man, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    mf.write_text(json.dumps(man, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     ctx = {"pool_dir": Path(pool_dir), "pool_id": pool_id, "client_dir": cdir, "pack_dir": out,
            "bench_dir": Path(pool_dir) / "bench" / pm["snapshot_id"]}
     run = gates.run_gate("G7", ctx, f"{pool_id}@{pm['snapshot_id']}")
     man["g7"] = run.outcome
-    mf.write_text(json.dumps(man, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    mf.write_text(json.dumps(man, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     gates.write_report([run], out, "G7")
     return man, out, run
 
@@ -243,6 +243,6 @@ def review(pool_dir, pool_id, reviewer, snapshot_id=None, date=None):
                                           "files": {f: export.sha256_file(out / f)
                                                     for f in (man["workbook"], "figures.csv", "narrative.md")}},
                                          indent=1, sort_keys=True) + "\n",
-                              encoding="utf-8")
+                              encoding="utf-8", newline="\n")
     pm = json.loads((cdir / "position_manifest.json").read_text(encoding="utf-8"))
     return _gate(pool_dir, pool_id, pm, cdir, out)
