@@ -1,0 +1,11 @@
+{
+ "kit": "1.3.6",
+ "files": {
+  "gc_tokens.css": "edbcfb1d6214420c050d2fb02bcc7467e4aaa8f2d2922b51cce59bc4f76441ea",
+  "gc_tokens.json": "ab48ea0de93874f9c0a592529c1526a238ebb304452bcb2bb9cd81457ae6bf91",
+  "gc_ui.css": "f9058d4b57678b507f1432829df345591a8af170e22d821a710962c5a44d80e8",
+  "gc_ui.js": "41b41e8599a6f54317c17d9fbda7ccab19f4dbaa7767eeac388fca5a2e65caf2",
+  "gc_server.py": "cfa3769d97c4cf9198d80a5145ff948a0a1db9ec95b2114dd4bfbb5259901d66",
+  "common_glossary.json": "877832f91f368754207f8b336e4b3f4bfc9a199a6344382644c60e95adde0cae"
+ }
+}

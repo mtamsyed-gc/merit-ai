@@ -23,7 +23,9 @@ change request in that repository, never patched from here.
 - DuckDB 2.0: never fetchone() (use meritai.contract.one_row), no `~` / `!~`, no single-arrow lambdas, no explicit
   transactions.
 - Launchers are numbered .cmd files in launchers/ calling `py run.py <command>`. Never .ps1. Paths resolved
-  from run.py's own location, never from the current directory. No network calls, no GUI.
+  from run.py's own location, never from the current directory. No network calls, no GUI,
+  except the Merit AI page (owner 2026-12-24: "I also want the ui to match merit"): a page in the browser served on
+  127.0.0.1 only, with no outside connection.
 - Storage: Parquet + DuckDB in folders that are never committed (pool/, runs/, out/).
 
 ## Engineering rules
@@ -35,6 +37,14 @@ change request in that repository, never patched from here.
 - Deterministic: same inputs + versions = byte-identical outputs. Random steps take a recorded seed.
 - Each model is proven on synthetic data with planted effects (synth/truth.json) before it touches the pool.
 - Plain-language text for every check and output lives in control files, not scattered in code.
+
+## The page (ui/)
+- It has Merit's look, layout and behaviour with its own colours (owner 2026-12-24: "With slight different Color Panel to
+  show it's different"). ui/kit and ui/meritai/function_map.js / .css are copies from Merit: never edited here, refreshed
+  with tools/sync_ui_kit.py. Colours live in ui/meritai/theme.css only.
+- The page reads what run.py wrote and starts run.py commands. It holds no threshold, no rule and no figure of its own.
+- Its logs stay in out/ui_state, never in the pool. A step that takes a cedant name or the key file is not run from it.
+- A new launcher, card or phase gets its entry in ui/meritai/function_map.json (tests/test_ui.py).
 
 ## Data boundary (non-negotiable)
 - This repository holds code, control files and synthetic data only. Never commit pool data, Merit run outputs

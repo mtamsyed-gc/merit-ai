@@ -1,0 +1,32 @@
+{
+ "name": "meritai",
+ "title": "Merit AI",
+ "version": "",
+ "page_version": "MA-1.0",
+ "kit": "kit",
+ "plugin": "meritai_plugin.py",
+ "launcher": "launchers\\06_Merit_AI_page.cmd",
+ "allowed_roots": ["."],
+ "doc_root": "{ui}/..",
+ "glossary": ["kit/common_glossary.json", "glossary.json"],
+ "help_doc": "docs/MERIT_AI_PAGE.md",
+ "help_docs": [
+  {"label": "This page", "doc": "docs/MERIT_AI_PAGE.md"},
+  {"label": "How to run Merit AI", "doc": "README.md"},
+  {"label": "The plan, step by step (SPEC)", "doc": "SPEC.md"},
+  {"label": "Where the build is (handover)", "doc": "HANDOVER.md"},
+  {"label": "Release notes 0.2.2", "doc": "docs/RELEASE_NOTES_0.2.2.md"}
+ ],
+ "editable_workbooks": {},
+ "actions": {
+  "selftest": {"title": "Self-test", "launcher": "launchers\\00_Self_test.cmd", "card": "card-selftest",
+   "command": ["{py}", "{ui}/../run.py", "selftest"], "shown": "py run.py selftest"},
+  "tests": {"title": "All tests", "launcher": "launchers\\01_Run_tests.cmd", "card": "card-tests",
+   "command": ["{py}", "{ui}/../tests/run_all.py"], "shown": "py tests\\run_all.py"},
+  "snapshot": {"title": "Pool snapshot", "launcher": "launchers\\05_Snapshot_and_base.cmd", "card": "card-snapshot",
+   "command": ["{py}", "{ui}/../run.py", "snapshot", "--pool", "{client}"], "shown": "py run.py snapshot --pool \"<pool folder>\""},
+  "base": {"title": "Base tables and gate G2", "launcher": "launchers\\05_Snapshot_and_base.cmd", "card": "card-base",
+   "command": ["{py}", "{ui}/../run.py", "base", "--pool", "{client}"],
+   "args": {"snapshot": {"option": "--snapshot", "pattern": "S[0-9a-f]{12}"}}, "shown": "py run.py base --pool \"<pool folder>\""}
+ }
+}

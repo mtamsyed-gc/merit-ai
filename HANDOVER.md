@@ -34,6 +34,15 @@ materiality test; annual recalibration finished by April.
 | P2 Pool v1 (Streams 1-2) | **Built 2026-12-20 as far as SPEC and the decided items reach; NOT closed** — see "P2" below. G1.3 not built (R2); six rules rest on proposals; six are open and not applied; synthetic only |
 | P3-P7 | Not started |
 
+## The page (2026-12-24)
+Owner 24 Dec 2026: "I also want the ui to match merit", "With slight different Color Panel to show it's different". Merit AI
+had no screen before. Built: `py run.py page` (launcher 06, port 8768) on Merit's page kit 1.3.6, copied unchanged from
+ete-dashboard 4e1109f with `tools/sync_ui_kit.py`; Merit AI's content in `ui/meritai/`, violet in place of navy and teal,
+status colours as Merit's. Guide: `docs/MERIT_AI_PAGE.md`; tests: `tests/test_ui.py`. SPEC does not name the page yet
+(SPEC Stream 7 has the launchers and a Power BI report): to carry into the plan document.
+Not done: not run on the laptop (Windows, launcher 06). Not in the page: register / check / load and sign-offs (they take a
+cedant name, the key file or a sign-off file), Merit's Simplified view. The planned Power BI report of Stream 7 is not started.
+
 ## P2 (2026-12-20, version 0.2.0)
 Owner 20 Dec 2026 01:29 Dubai: "Merit AI phase P2 (Pool v1, streams 1-2)", run overnight. The owner was told at the start
 how open points would be read (below) and that he could answer "stop at open points"; no answer came during the build.

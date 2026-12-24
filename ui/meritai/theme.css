@@ -1,0 +1,14 @@
+/* Merit AI's colours: Merit's design with violet where Merit has navy and teal, so the two pages are told apart at a
+   glance. Loaded after ui/kit/gc_tokens.css. Only the tokens that carry Merit's navy and teal are set; the greys and the
+   status colours (OK, Flag, Stop, running) stay Merit's, so a status looks the same in both tools.
+   tests/test_ui.py holds every text / background pair of the kit to its contrast minimum with these values. */
+:root {
+  --navy: #2b1a52; --navy-2: #3f2b70; --teal: #7a52c7; --teal-2: #5b36a3; --teal-soft: #eee8f9;
+  --on-navy-2: #d8cfec; --on-navy-3: #b3a5d3; --focus: #7a52c7; --sel: #e6dcf8; --log-bg: #1b1430;
+  --primary: #5b36a3; --primary-2: #46287f;
+}
+[data-theme="dark"] {
+  --navy: #1e1238; --navy-2: #2c1d4e; --teal: #b39af0; --teal-2: #cdbcf7; --teal-soft: #2d2350;
+  --on-navy-2: #d8cfec; --on-navy-3: #b3a5d3; --focus: #b39af0; --sel: #362b5c; --log-bg: #120c22;
+  --primary: #b39af0; --on-primary: #1e1238; --primary-2: #cdbcf7;
+}

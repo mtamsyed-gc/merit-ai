@@ -18,6 +18,9 @@ Commands
                                   build the analysis base tables of a snapshot and run gate G2 for every cedant
   signoff CHECK SUBJECT FINGERPRINT SIGNER ROLE REASON --signoffs FILE
                                   record a sign-off for one Flag finding (fingerprint from the gate report)
+  page [--pool DIR] [--port N] [--no-browser]
+                                  open the Merit AI page in the browser on a pool folder (default: the self-test's
+                                  demonstration pool); this computer only, stops when the window is closed
 
 G1 cannot pass while G1.3 (match rate) is not built (HANDOVER R2): --allow-incomplete lets a run through as
 "PASS (incomplete)", and the register, the snapshot and the base manifest carry that label.
@@ -207,6 +210,16 @@ def cmd_signoff(a):
     return 0
 
 
+def cmd_page(a):
+    if a.pool and not Path(a.pool).is_dir():
+        say(f"There is no folder {a.pool}. Give the full path of the pool folder, or none for the demonstration pool.")
+        return 2
+    sys.path.insert(0, str(HERE / "ui" / "meritai"))
+    import serve
+    serve.serve(a.pool, serve.PORT if a.port is None else a.port, not a.no_browser)
+    return 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="run.py", description="Merit AI")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -248,10 +261,14 @@ def main(argv=None):
     for x in ("check", "subject", "fingerprint", "signer", "role", "reason"):
         s.add_argument(x)
     s.add_argument("--signoffs", required=True)
+    s = sub.add_parser("page")
+    s.add_argument("--pool")
+    s.add_argument("--port", type=int, default=None)
+    s.add_argument("--no-browser", action="store_true")
     a = p.parse_args(argv)
     return {"selftest": cmd_selftest, "synth": cmd_synth, "contract": cmd_contract, "keys-init": cmd_keys_init,
             "keys-add": cmd_keys_add, "check": cmd_check, "ingest": cmd_ingest, "snapshot": cmd_snapshot,
-            "base": cmd_base, "signoff": cmd_signoff}[a.cmd](a)
+            "base": cmd_base, "signoff": cmd_signoff, "page": cmd_page}[a.cmd](a)
 
 
 if __name__ == "__main__":
