@@ -38,7 +38,7 @@ proposed ("they need your confirmation too"). Recorded as:
 | Match rate (D-2, R2) | **DECIDED** as built: linked lines (out-of-cover included) / lines Merit read in scope, and linked payer share / payer share read in scope, on the whole run | `pool.json` PO-1.4 `g1_3` status `decided`. Q28 to Q31 stay as built, not decided one by one |
 | Benchmark readings Q32 to Q43, Q46, Q48 to Q52 | **DECIDED** as built. He answered the list as a whole, not reading by reading; one he changes later means a withdrawn version and a new build (Q52) | `bench.json` BN-1.1, every rule status `decided` |
 | Not covered (nothing was recommended, or his own text is needed) | Still open: the G3.7 ranges (Q44), the pack wording (Q45, the cover still says draft), the rules not applied (Q47), the common basis (Q18), the closed value lists (Q19), the network ladder | as before |
-| Model specs MS-M1 0.1 and MS-M2 0.1 | **Accepted in words**, every choice as proposed. The build has since changed eight points (spec doc, "Changes in version 0.2"), so the specs in force are 0.2 and are **not signed**: outputs stay stamped "spec not signed" and release is refused until he says yes to version 0.2 (the eight, four additions and the eight points the independent review of P4 brought) | `models.json` MD-1.3 `sign_off`; doc https://claude.ai/artifact/8FsjG9w7qXYG2YUizFHEYn |
+| Model specs MS-M1 0.1 and MS-M2 0.1 | **Accepted in words**, every choice as proposed. The build has since changed eight points (spec doc, "Changes in version 0.2"), so the specs in force are 0.2 and are **not signed**: outputs stay stamped "spec not signed" and release is refused until he says yes to version 0.2 (the eight, four additions and the eight points the independent review of P4 brought) | `models.json` (MD-1.3 at 0.5.0) `sign_off`; doc https://claude.ai/artifact/8FsjG9w7qXYG2YUizFHEYn |
 | Merge of PR 12 | Read as his word to merge the two finished phases | see "Status" |
 
 A benchmark version published under BN-1.0 lists the readings as proposed in its manifest; none exists outside synthetic
@@ -581,6 +581,24 @@ Fix (0.2.1): `contract.connect()` opens every connection on one thread; `pool.co
 same footing; test_contract checks both and that no module opens a connection of its own. The defect was in the P2 code
 merged at 13:48 and was not caught in the cloud (2 CPUs) or by the first laptop run.
 
+## Laptop run 7 (24 Dec 2026, about 17:45 to 18:15 Dubai; the models)
+Version 0.5.0, commit b4ac44c, in `C:\Users\mtams\Documents\20261224_v13`, Python 3.14.6 (duckdb 2.0.0, pandas 3.0.6,
+numpy 2.5.3, statsmodels 0.15.0, scipy 1.18.1), synthetic data only, nothing installed, no code changed. Steps a, b and
+e ran side by side, so their times are longer than alone.
+| Step | Result |
+| --- | --- |
+| Self-test | PASSED (exit 0, 90 s); points to launcher 19 |
+| Model demonstration (`py run.py model-demo`) | PASSED (exit 0, 819 s), snapshot Sddcfa979f971. Every status and figure of G4 and G5 for M1 and M2 as in the cloud; both second fits for the review identical file by file; both releases refused (spec not signed) |
+| Same bytes as the cloud | Six of seven files compared have the cloud's SHA256: m1_trend.csv, m1_projection.csv, m2_relativities.csv, m2_holdout.csv and both model cards. **m2_lift.csv did not**: the model's two Gini figures differ from the cloud's in the 9th and 8th significant digit (0.2659953278 against 0.2659953264; 0.2606834773 against 0.2606834551); every row of the double-lift table and the one-way Gini are the same. No text file holds a carriage return |
+| Launchers 15, 17, 16, 18, 14 with answers from a file, on the demonstration pool, M1 | All as expected: gates again PASS (exit 0, nothing fitted); release refused, spec not signed (2); review by the model's owner refused (2); withdrawn, files kept in `withdrawn\M1-1` (0); fitted again, G4 FLAG on G4.4 only and G5 STOP on G5.7 only (1, 118 s) |
+| Tests, each suite through run_all.py, two at a time | 15 of 15 passed (1,127 s; gate cases 933 s, models 539 s). No Merit copy beside the folder, so the check against a real Merit run was not made there |
+| The page, on port 8794 | Up in 5.5 s; version 0.5.0; launchers 14 to 19 in the function map. Port 8768 was held by an older page the owner left open since 11:32 (not touched). `/api/plugin/gate` answers 400 for G3, G4, G5 and G7, and the checklist says nothing of benchmarks, packs or models: the leftover of run 6, still open |
+Found and fixed in the next commit: the Gini of a ranking turned on the order of cells whose predicted cost per
+life-year is equal but for the last bits of a float, and those bits differ between the cloud's and the laptop's maths
+libraries. Cells are now ranked on the figure rounded to 12 significant digits and tied cells count as one step of the
+curve (`m2.rank_key`, `m2.gini`); the double-lift table sorts on the same rounded figure. **Whether the lift table is
+then byte-identical on both machines is to be confirmed at the next laptop run.**
+
 ## Laptop run 6 (24 Dec 2026, about 15:05 to 15:35 Dubai; the benchmark phase)
 Version 0.4.0, commit 08e5934, in `C:\Users\mtams\Documents\20261224_v12` (v11 was taken), Python 3.14.6, synthetic
 data only, nothing installed, no code changed.
@@ -656,7 +674,7 @@ Tests on the code as committed (cloud, 24 Dec): `py tests/run_all.py` 15 of 15 s
 
 | Part | Where | What it does |
 | --- | --- | --- |
-| Specs | `control/models.json` (MD-1.3); doc https://claude.ai/artifact/8FsjG9w7qXYG2YUizFHEYn | MS-M1 0.2, MS-M2 0.2. 0.1 accepted by the owner in words (24 Dec 15:50); 0.2 = 0.1 plus the eight changes and four additions the build made, plus eight points from the independent review (doc, "Changes in version 0.2"; `sign_off.changes_since`). Unsigned: every output stamped "spec not signed", release refused |
+| Specs | `control/models.json` (MD-1.3 at 0.5.0); doc https://claude.ai/artifact/8FsjG9w7qXYG2YUizFHEYn | MS-M1 0.2, MS-M2 0.2. 0.1 accepted by the owner in words (24 Dec 15:50); 0.2 = 0.1 plus the eight changes and four additions the build made, plus eight points from the independent review (doc, "Changes in version 0.2"; `sign_off.changes_since`). Unsigned: every output stamped "spec not signed", release refused |
 | Data for a model | `meritai/modeldata.py` | Full-use runs, mature months, lines in experience linked to a member; a line takes its member's attributes in the incurred month. D-7 cap per claimant and UW year for M2. Also the planted sample (plant.json) at the models' grain |
 | Estimator | `meritai/glm.py` | Log-link GLM. The reported fit is statsmodels' (started from the in-house solution; the largest gap is written to the fit table). The repeat fits of holdouts, grouping, selection and bootstrap use the in-house routine, held to statsmodels in `tests/test_models.py` |
 | M1 | `meritai/m1.py` | Per market segment, all benefits and each benefit group: quasi-Poisson frequency and Gamma severity on calendar months, one time term, eleven month-of-year terms, mix fixed by main effects. Trend with 90% interval, seasonal factors, projection from the latest 12 developed months to the target period, out-of-time and out-of-cedant holdouts against no trend and the 10% default |
@@ -731,10 +749,44 @@ determinism of a second fit in a fresh process, the DuckDB rules and the data bo
 | Q65 | A cell with visits and a payer cost of zero or less (reversals): leave it out of the cost model, floor it, or stop? | Stops: the cost model of that group is not fitted and says why |
 | Q66 | Claims whose cell has no exposure are left out of the fit and shown. Should a limit stop the model? | No limit; shown on the card and in the fit table |
 
+## P5 (started 2026-12-24, after 0.5.0; nothing of it is built yet beyond the draft spec)
+
+Acceptance (SPEC "Build sequence" 5): G5.5, the blend beats pool-only and own-only; G6 and G7 on a pilot renewal.
+Sections it rests on: Stream 4 model ladder (M3: Buhlmann-Straub, M2 x M1 expected cost on the policyholder's own mix
+blended with its developed experience; needs M2 released and 2 UW years per group), Stream 5 step 3 and G5.5, Stream 6
+steps 1 to 9 and gate G6 (eight checks), D-3 (client K at policyholder level with a floor and a cap; cedant-level K
+reviewed at 10 cedants; badges 0.7 / 0.3), D-4 (G6.7), D-6 (PNLR hand-off only after M3 passes G5, by a Merit change
+request: not built here), D-7.
+
+**Done so far:** the draft spec MS-M3 0.1 in `control/models.json` (MD-1.4, key `M3`, `"built": false`): unit,
+expectation, experience, credibility, complement, prediction, watch list, baselines, holdouts, bootstrap and the
+acceptance rule of each check. Every choice in it is a reading for the owner; none is signed. No code reads it yet.
+
+**Plan, in this order:** (1) the planted sample gains the policyholder spread of plant.json and a premium, the
+demonstration pool with it (M1 and M2 are then shown on a pool with that spread: their demonstration figures change);
+(2) `meritai/m3.py` reading M1's and M2's files of the same snapshot; (3) M3 in `models.py`, in every check of G4 and
+G5, and check G5.5, with fail-on-purpose cases; (4) Stream 6, the client run and gate G6; (5) launchers, page entry,
+tests, independent review, laptop run.
+
+**Where the plan is silent (each is built as the most cautious reading, marked proposed, and asked):**
+| # | Point | Reading in the draft |
+| --- | --- | --- |
+| P5-a | D-3 names a floor and a cap for K and gives no values | None applied |
+| P5-b | G6.6, "a small client cannot get Z > 0.9": the owner's rule | Not built yet |
+| P5-c | The premium "at the proposed rate" (Stream 6 step 7) | M3: the expiring rate, no change. Client run: typed into the run form |
+| P5-d | How the 90% interval of the expected loss ratio is formed | Bootstrap of K with the process variance at the policyholder's size |
+| P5-e | Thin client development blended with the pooled development (Stream 6 step 4) | Not built yet |
+| P5-f | The large-loss load comes from M5, which is P6 | Left out and said on every output |
+| P5-g | "Market, client, policyholder" levels of credibility against D-3's "client K at policyholder level" | One K, from policyholders; the complement is the pool expectation on the policyholder's mix |
+| P5-h | The watch list has no cut-off in the plan | Everyone listed, highest expected loss ratio first |
+| P5-i | G5.5's error measure and which holdout | Out-of-time; root mean squared gap of the ratio to the pool expectation, weighted by life-years |
+| P5-j | "Base rate" (Stream 6 step 3) | Per benefit group, the figure that balances the expectation to the capped developed cost |
+| P5-k | The pool's base tables carry earned premium; the demonstration pool did not | Added with the planted sample |
+
 ## Next step
 1. P4 (0.5.0) is built on synthetic data: see "P4". Owner: say yes to spec 0.2 (Q53) so that a model can be released;
-   Q54 to Q66; confirm in his own words what his reply of 15:50 covered (see the caution under "The owner's word"). Laptop: 0.4.0 passed ("Laptop run 6"); the run of 0.5.0 is recorded as "Laptop run 7" once made.
-2. Next phase: P5 (M3 credibility blend, Stream 6 client application, G5.5, gate G6), then P6 and P7, on synthetic data.
+   Q54 to Q66; confirm in his own words what his reply of 15:50 covered (see the caution under "The owner's word"). Laptop: 0.5.0 passed ("Laptop run 7"), with one file not byte-identical to the cloud's (fixed; to confirm at the next run).
+2. Next phase: P5 (M3 credibility blend, Stream 6 client application, G5.5, gate G6): started, see "P5"; then P6 and P7, on synthetic data.
    Owner: Q25, Q26, Q28 to Q31, the ranges of G3.7 (Q44), the pack's wording (Q45), Q47.
 3. Plan document: thirteen tracked suggestions wait for the owner. After he decides them, re-export SPEC.md. Until then
    SPEC.md is the rev 44 text and differs from the build in: D-1 (government schemes), D-2 (the rate), the contract pin,

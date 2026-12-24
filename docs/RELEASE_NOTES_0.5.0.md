@@ -67,4 +67,6 @@ follows; it is Claude's reading of a short reply, and he is asked to confirm it 
 - `py tests/run_all.py`: ALL PASS, 15 of 15 suites (1,051 s in the cloud), on the code as released, after the review's
   fixes. New suite `test_models`; fail-on-purpose cases for G4.1 to G4.6, G5.1 to G5.4 and G5.7 in `test_gate_cases`.
 - `py run.py model-demo`: MODEL DEMONSTRATION PASSED (about ten minutes in the cloud).
-- The laptop run of this release is recorded in HANDOVER.md as "Laptop run 7" once made.
+- Laptop run 7 (HANDOVER.md): self-test, model demonstration, launchers, page and 15 of 15 suites passed on the laptop.
+  One of seven files compared was not byte-identical to the cloud's (two Gini figures, in the 8th and 9th digit): fixed
+  after that run, to be confirmed at the next.

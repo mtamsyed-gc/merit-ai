@@ -516,10 +516,26 @@ def gini(rate, actual, ly):
     """Gini of a ranking: cells ordered by predicted cost per life-year, cheapest first; 1 - 2 x the area under the
     curve of cumulative actual cost against cumulative life-years. Higher = the ranking separates cheap from dear."""
     import numpy as np
-    o = np.lexsort((np.arange(len(rate)), rate))
-    x = np.concatenate([[0.0], np.cumsum(ly[o]) / ly.sum()])
-    y = np.concatenate([[0.0], np.cumsum(actual[o]) / actual.sum()])
+    # cells with the same predicted rate are one step of the curve: the result does not turn on the order inside a tie,
+    # which the last bit of a float decides differently from one machine to the next (laptop run 7)
+    key, inv = np.unique(rank_key(rate), return_inverse=True)
+    lk, ak = np.bincount(inv, weights=ly, minlength=len(key)), np.bincount(inv, weights=actual, minlength=len(key))
+    x = np.concatenate([[0.0], np.cumsum(lk) / lk.sum()])
+    y = np.concatenate([[0.0], np.cumsum(ak) / ak.sum()])
     return float(1.0 - 2.0 * (((y[1:] + y[:-1]) / 2.0) * (x[1:] - x[:-1])).sum())
+
+
+RANK_DIGITS = 12
+
+
+def rank_key(x):
+    """x rounded to RANK_DIGITS significant digits: what a ranking sorts on, so that two figures that differ only in
+    the last bits of a float count as equal on every machine."""
+    import numpy as np
+    x = np.asarray(x, dtype="float64")
+    with np.errstate(all="ignore"):
+        mag = np.where((x != 0) & np.isfinite(x), 10.0 ** (RANK_DIGITS - 1 - np.floor(np.log10(np.abs(x)))), 1.0)
+        return np.where(np.isfinite(x), np.round(x * mag) / mag, x)
 
 
 def double_lift(model, base, actual, ly, n):
@@ -528,7 +544,7 @@ def double_lift(model, base, actual, ly, n):
     import numpy as np
     with np.errstate(all="ignore"):
         ratio = np.where(base > 0, model / base, np.inf)
-    o = np.lexsort((np.arange(len(ratio)), ratio))
+    o = np.lexsort((np.arange(len(ratio)), rank_key(ratio)))
     mid = (np.cumsum(ly[o]) - ly[o] / 2.0) / ly.sum()
     part = np.minimum((mid * n).astype(int), n - 1)
     return [(k + 1, float(ly[o][part == k].sum()), float(actual[o][part == k].sum()), float(model[o][part == k].sum()),
