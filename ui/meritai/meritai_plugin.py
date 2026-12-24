@@ -120,7 +120,9 @@ def _checklist(tool, register, live, held, snap, man, g2):
             return [item("todo", "Run the self-test: it fills the demonstration pool with made-up insurers")]
         return [item("ok" if tool.client.exists() else "bad", "Pool folder " + ("found" if tool.client.exists() else "not found")),
                 item("todo", "Register a cedant (02), then load its Merit run (04)")]
-    out = [item("ok" if live else "todo", f"{len(live)} submission(s) in the pool")]
+    limited = sum(r.get("use") == "restricted" for r in live)
+    out = [item("ok" if live else "todo", f"{len(live)} submission(s) in the pool"
+                + (f", {limited} of them restricted (level benchmarks only)" if limited else ""))]
     if held:
         out.append(item("bad", f"{len(held)} cedant(s) whose last run did not pass gate G1: "
                                + ", ".join(a["pool_id"] for a in held)))
@@ -133,7 +135,7 @@ def _checklist(tool, register, live, held, snap, man, g2):
                         f"{flagged} cedant(s) flagged at gate G2: to review and sign" if flagged else "Gate G2 passed"))
     pending = [c["id"] for c in control.checks().values() if c["gate"] in ("G1", "G2") and c["id"] not in gates.built()]
     if pending:
-        out.append(item("todo", "Not built yet, so gate G1 stays incomplete: " + ", ".join(pending)))
+        out.append(item("todo", "Not built yet, so the gate stays incomplete: " + ", ".join(pending)))
     return out
 
 

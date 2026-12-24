@@ -1,7 +1,6 @@
-"""Gate G1 (Ingest). Built in P1: G1.1 contract, G1.4 identifiers. Built in P2: G1.2 Merit's own checks, G1.5
-anonymisation keeps rows and amounts, G1.6 not already in the pool, G1.7 same cedant and valuation, G1.8 maturity.
-G1.3 (match rate) is not built: D-2's rate is not defined on the columns Merit writes (control/pool.json g1_3;
-HANDOVER R2); its banding is in match_band() below, tested, ready for the owner's formula.
+"""Gate G1 (Ingest). Built in P1: G1.1 contract, G1.4 identifiers. Built in P2: G1.2 Merit's own checks, G1.3 match
+rate (the rate of control/pool.json g1_3 on Merit's claims recon, banded by D-2; owner 2026-12-24), G1.5 anonymisation
+keeps rows and amounts, G1.6 not already in the pool, G1.7 same cedant and valuation, G1.8 maturity.
 
 ctx keys:
   run_dir          the Merit run folder (04_Outputs)
@@ -14,6 +13,7 @@ No result ever carries a data value or an unknown column name: only table names,
 measure and code names of Merit, positions and counts.
 """
 import csv
+import math
 import re
 from pathlib import Path
 
@@ -143,14 +143,25 @@ def _missing(cid, ctx, *keys):
     return None
 
 
+class RepeatedMeasure(Exception):
+    """A recon file gives one measure of one TPA more than once: neither value can be trusted."""
+
+
 def _long_csv(path):
-    """Rows of a submission's TPA, Measure, Value file as {(tpa, measure): value}."""
+    """Rows of a submission's TPA, Measure, Value file as {(tpa, measure): value}. Raises RepeatedMeasure when a TPA
+    carries a measure twice (two source rows that read as the same TPA), so that no row is dropped unseen."""
     out = {}
     with open(path, newline="", encoding="utf-8") as f:
         r = csv.DictReader(f)
         for row in r:
+            if (row["TPA"], row["Measure"]) in out:
+                raise RepeatedMeasure(Path(path).stem)
             out[(row["TPA"], row["Measure"])] = float(row["Value"])
     return out
+
+
+def _twice(cid, e):
+    return Result(cid, fail_level(cid), f"{e} lists a TPA more than once, so its figures cannot be added up or checked")
 
 
 @check("G1.2")
@@ -166,16 +177,19 @@ def g1_2(ctx):
     problems, details, notes = [], [], []
     if man.get("recon_values_not_numeric", "0") != "0":
         problems.append("a recon value is not a number")
-    prem = sub / "recon_premium.csv"
-    fan = {k: v for k, v in (_long_csv(prem) if prem.exists() else {}).items() if k[1].startswith(cfg["fan_diff_prefix"])}
+    prem, cl = sub / "recon_premium.csv", sub / "recon_claims.csv"
+    try:
+        rp = _long_csv(prem) if prem.exists() else {}
+        rc = _long_csv(cl) if cl.exists() else {}
+    except RepeatedMeasure as e:
+        return _twice("G1.2", e)
+    fan = {k: v for k, v in rp.items() if k[1].startswith(cfg["fan_diff_prefix"])}
     if not fan:
         problems.append("the premium recon carries no FanDiff measure, so the member-month fan-out cannot be checked")
     over = sorted(k for k, v in fan.items() if not abs(v) < th["fan_diff_abs_max"])
     if over:
         problems.append(f"{len(over)} FanDiff measure(s) at or above {th['fan_diff_abs_max']}")
         details += [{"tpa": t, "measure": m, "kind": "fan-out"} for t, m in over]
-    cl = sub / "recon_claims.csv"
-    rc = _long_csv(cl) if cl.exists() else {}
     tie = cfg["claims_tie"]
     tpas = sorted({t for t, _ in rc})
     if not tpas:
@@ -200,11 +214,11 @@ def g1_2(ctx):
     if stops:
         held = sorted(set(stops) & set(ign["codes"]))
         problems.append(f"Merit raised Stop finding(s): {', '.join(sorted(stops))}"
-                        + (f" ({', '.join(held)} stays a Stop until {ign['applies_when_built']} is built; {ign['status']}, "
+                        + (f" ({', '.join(held)} is a Stop here while {ign['applies_when_built']} is not in the build; "
                            f"HANDOVER R1)" if held else ""))
         details += [{"code": c, "rows": n, "kind": "Stop exception"} for c, n in sorted(stops.items())]
     if left:
-        notes.append(f"{', '.join(sorted(left))} left to G1.3 ({ign['status']}, HANDOVER R1)")
+        notes.append(f"{', '.join(sorted(left))} left to G1.3 (HANDOVER R1)")
     if problems:
         uniq = list(dict.fromkeys(problems))
         return Result("G1.2", fail_level("G1.2"), "; ".join(uniq), value=len(details) or len(uniq), threshold=0,
@@ -215,13 +229,138 @@ def g1_2(ctx):
 
 
 def match_band(count_rate, amount_rate, th=None):
-    """D-2 banding of a submission's match rate: 'full' / 'restricted' / 'reject'. Count and amount must both pass a
-    band. G1.3 is not registered until the owner states the rate on Merit's recon columns (pool.json g1_3)."""
+    """D-2 banding of a submission's match rate: 'full' / 'restricted' / 'reject'. Count and amount must both reach a
+    band."""
     th = th or control.threshold("G1.3")
     low = min(count_rate, amount_rate)
     if low >= th["full_min"]:
         return "full"
     return "restricted" if low >= th["restricted_min"] else "reject"
+
+
+def _pct(x):
+    """A rate as text, cut (never rounded up) to two decimals: 94.999% reads 94.99%, not 95.00%."""
+    return f"{math.floor(x * 10000 + 1e-9) / 100:.2f}%"
+
+
+def _down(x):
+    """A rate cut to six decimals for the report, never rounded up to a band it does not reach."""
+    return math.floor(x * 1e6 + 1e-6) / 1e6
+
+
+def match_rates(rc, cfg, measures=("count", "amount")):
+    """The match rate of pool.json g1_3 on a submission's claims recon {(tpa, measure): value}.
+    Returns (whole, by_tpa, missing): whole = {'count': rate, 'amount': rate} over every TPA added up, a rate None
+    when its denominator is not above zero; by_tpa = the same per TPA; missing = the measures a TPA lacks."""
+    tpas = sorted({t for t, _ in rc})
+    need = {m: cfg[m]["numerator"] + cfg[m]["denominator"] for m in measures}
+    missing = sorted({(t, c) for t in tpas for cols in need.values() for c in cols if (t, c) not in rc})
+    if missing or not tpas:
+        return None, {}, missing
+
+    def rate(m, over):
+        num = sum(rc[(t, c)] for t in over for c in cfg[m]["numerator"])
+        den = sum(rc[(t, c)] for t in over for c in cfg[m]["denominator"])
+        return num / den if den > 0 else None
+    whole = {m: rate(m, tpas) for m in need}
+    return whole, {t: {m: rate(m, [t]) for m in need} for t in tpas}, []
+
+
+def _merit_stops(sub, codes):
+    """TPAs for which Merit itself raised one of its match-rate Stop codes (the submission's exceptions summary)."""
+    from .. import export
+    out = set()
+    with open(Path(sub) / export.EXC_SUMMARY, newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            if row["Severity"] == "Stop" and row["Code"] in codes:
+                out.add(row["TPA"])
+    return out
+
+
+@check("G1.3")
+def g1_3(ctx):
+    bad = _missing("G1.3", ctx, "submission_dir")
+    if bad:
+        return bad
+    P = control.load("pool")
+    cfg = P["g1_3"]
+    th = control.threshold("G1.3")
+    if cfg["level"] != "submission":
+        return Result("G1.3", fail_level("G1.3"), "pool.json g1_3 names a level this release does not measure "
+                                                  "(only 'submission': every TPA of the run added up)")
+    cl = Path(ctx["submission_dir"]) / "recon_claims.csv"
+    try:
+        rc = _long_csv(cl) if cl.exists() else {}
+    except RepeatedMeasure as e:
+        return _twice("G1.3", e)
+    whole, by_tpa, missing = match_rates(rc, cfg, th["measures"])
+    if missing:
+        return Result("G1.3", fail_level("G1.3"), f"the claims recon lacks {len({c for _, c in missing})} measure(s) of the match "
+                                                  f"rate ({', '.join(sorted({c for _, c in missing}))}), so it cannot be measured",
+                      value=len(missing), threshold=0, details=[{"tpa": t, "measure": c, "kind": "measure missing"}
+                                                                for t, c in missing])
+    if whole is None:
+        return Result("G1.3", fail_level("G1.3"), "no claims recon, so the match rate cannot be measured")
+    unmeasured = sorted(m for m, v in whole.items() if v is None or not math.isfinite(v))
+    if unmeasured:
+        return Result("G1.3", fail_level("G1.3"), "the match rate cannot be measured: the run reports no claims received "
+                                                  f"above zero by {' or by '.join(unmeasured)}",
+                      details=[{"measure": m, "kind": "nothing received"} for m in unmeasured])
+    over = sorted(t for t, r in by_tpa.items() if r["count"] is not None and r["count"] > 1)
+    if whole["count"] > 1 or over:           # Merit's line statuses add up to the lines received: this recon does not
+        return Result("G1.3", fail_level("G1.3"), "the claims recon reports more claim lines linked to a member than claim "
+                                                  "lines received, so it does not add up and the match rate cannot be trusted",
+                      details=[{"tpa": t, "kind": "more lines linked than received"} for t in over])
+    band = match_band(whole["count"], whole["amount"], th)
+    low = min(whole.values())
+    details = [{"kind": "submission", "band": band, "count_rate": _down(whole["count"]),
+                "amount_rate": _down(whole["amount"])}]
+    weak, blind = [], []
+    for t, r in by_tpa.items():
+        own = "not measurable" if None in r.values() else match_band(r["count"], r["amount"], th)
+        details.append({"kind": "TPA", "tpa": t, "band": own,
+                        "count_rate": None if r["count"] is None else _down(r["count"]),
+                        "amount_rate": None if r["amount"] is None else _down(r["amount"])})
+        if own == "not measurable":
+            blind.append(t)
+        elif own != "full":
+            weak.append(t)
+    full, low_ = f"{th['full_min']:.0%}", f"{th['restricted_min']:.0%}"
+    said = (f"{_pct(whole['count'])} of claim lines and {_pct(whole['amount'])} of payer share are linked to a member "
+            f"({len(by_tpa)} TPA(s) added up)")
+    note = (f"; below {full} on its own: {', '.join(weak)}" if weak else "") \
+        + (f"; no rate of its own (nothing received above zero): {', '.join(blind)}" if blind else "")
+    if whole["amount"] > 1:
+        note += "; more payer share is linked than was received: the lines not linked are net reversals"
+    if band == "reject":
+        return Result("G1.3", fail_level("G1.3"), f"{said}: below {low_}, the run is rejected (D-2)",
+                      value=_down(low), threshold=th["restricted_min"], details=details)
+    # Merit's own match-rate Stop (the code G1.2 leaves to this check) on a TPA whose rates here do not explain it:
+    # Merit also tests the absolute payer share, which its recon does not carry
+    rule = cfg["merit_stop_unexplained"]
+    odd = sorted(t for t in _merit_stops(ctx["submission_dir"], P["g1_2"]["stop_codes_ignored"]["codes"])
+                 if t not in weak and t not in blind)
+    if odd and rule["action"] == "stop":
+        return Result("G1.3", fail_level("G1.3"),
+                      f"{said}, yet Merit raised its match-rate Stop for {', '.join(odd)}, which these two rates do not "
+                      f"explain. Merit also tests the payer share without regard to sign, which its recon does not "
+                      f"report (reversals among the claims not linked). The run is not loaded ({rule['status']} rule, "
+                      f"HANDOVER Q31)", value=_down(low), threshold=th["full_min"],
+                      details=details + [{"tpa": t, "kind": "Merit match-rate Stop not explained"} for t in odd])
+    if band == "restricted":
+        return Result("G1.3", "INFO", f"restricted: {said}; at least one of the two is under {full} and neither is under "
+                                      f"{low_}. Use: {cfg['uses']['restricted']}" + note,
+                      value=_down(low), threshold=th["full_min"], details=details)
+    return Result("G1.3", "PASS", f"{said}: used fully" + note, value=_down(low), threshold=th["full_min"],
+                  details=details)
+
+
+def submission_use(results):
+    """'full' or 'restricted' as G1.3 banded the submission; '' when G1.3 did not band it (not run, or a Stop)."""
+    for r in results:
+        if r.check_id == "G1.3" and r.status in ("PASS", "INFO"):
+            return next((d["band"] for d in r.details if d.get("kind") == "submission"), "")
+    return ""
 
 
 def _dec_sum(col):

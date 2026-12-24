@@ -1,6 +1,6 @@
 {
  "_note": "Pool vocabulary (D-1). Translates each submission's Merit standard values into one pool list per factor. Network tiers are a monitoring dimension placed by rate-table column position, not a burning-cost ranking. Values not found map to 'Unmapped' and are counted by G2.3; nothing is guessed. Entries marked status 'proposed' need the owner's confirmation before Stream 2 uses them on real data.",
- "version": "CW-1.4",
+ "version": "CW-1.5",
  "network": {
   "_decision": "D-1, tier map v1 2026-10-25; roll-up accepted 2026-10-25 16:35",
   "tiers": [
@@ -174,9 +174,9 @@
    "_decision": "Owner 2026-12-20 08:23 Dubai: \"Confirm\" (the six proposals in use, HANDOVER \"P2\"); Q5: the network list"
   },
   "excluded": {
-   "_decision": "D-1: government-funded schemes (Thiqa-type) excluded",
-   "status": "open",
-   "rule": "identification rule to be confirmed (which Merit field marks a government-funded scheme)"
+   "status": "decided",
+   "rule": "nothing is excluded: government-funded schemes (Thiqa-type) are included in the pool. Replaces the exclusion of D-1",
+   "_decision": "Owner 2026-12-24 12:08 Dubai: \"You can include government schemes.\" (HANDOVER Q4)"
   }
  }
 }

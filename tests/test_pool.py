@@ -15,22 +15,24 @@ T = "2026-01-01T00:00:00Z"
 
 def ing(run, pid, **kw):
     kw.setdefault("approved_by", "Pool Owner (test)")
-    kw.setdefault("allow_incomplete", True)
     return pool.ingest(run, pl, pid, keys, basis=BASIS, ingest_time=T, **kw)
 
 
-# G1 cannot pass while G1.3 is not built: without the dev label nothing enters the pool
-r = ing(run1, "P001", allow_incomplete=False)
+# a gate with a check that is not built cannot pass: without the dev label nothing enters the pool
+impl13 = gates.REGISTRY.pop("G1.3") if "G1.3" in gates.built() else None
+r = ing(run1, "P001")
+gates.REGISTRY["G1.3"] = impl13
 ok(r["decision"] == "rejected" and r["gate"].outcome == "INCOMPLETE" and r["reason_codes"] == ["G1.3 (not built)"],
-   "gate G1 incomplete (G1.3 not built) -> not loaded")
+   "a gate with a check that is not built is incomplete -> not loaded")
 ok(not (pl / "submissions").exists(), "nothing was written to the pool")
 r = ing(run1, "P001", approved_by="")
 ok(r["decision"] == "rejected" and r["reason_codes"] == ["APPROVER"], "no approver named -> not loaded")
 
 a1 = ing(run1, "P001")
 a2 = ing(run2, "P002")
-ok(a1["decision"] == "accepted" and a1["gate"].outcome == "PASS (incomplete)" and a2["decision"] == "accepted",
-   "two cedants accepted, labelled incomplete")
+ok(a1["decision"] == "accepted" and a1["gate"].outcome == "PASS" and a2["decision"] == "accepted"
+   and a1["use"] == "full" and pool.read_register(pl)[-1]["use"] == "full",
+   "two cedants accepted, gate G1 PASS with every check built, used fully")
 dest = pool.submission_path(pl, pool.live(pl)[0])
 ok(dest.exists() and "market=UAE/pool_id=P001/valuation=2026-06-30" in dest.as_posix(), "stored under market / pool ID / valuation date")
 ok(export.folder_hash(dest)[0] == a1["summary"]["submission_hash"], "the stored files are the files the gate checked")
@@ -51,7 +53,7 @@ ok(r["decision"] == "rejected" and sorted(p.name for p in pl.iterdir()) == keep 
    "a pool ID that is not one is refused before any folder is touched")
 kin = pl / "pool_keys.json"
 shutil.copy(keys, kin)
-r = pool.ingest(run1, pl, "P001", kin, basis=BASIS, approved_by="x", allow_incomplete=True)
+r = pool.ingest(run1, pl, "P001", kin, basis=BASIS, approved_by="x")
 kin.unlink()
 ok(r["decision"] == "rejected" and "inside the pool folder" in r["reason"], "a key file inside the pool folder is refused")
 real = export.export
@@ -99,8 +101,9 @@ s1 = pool.snapshot(pl, created=T)
 s2 = pool.snapshot(pl, created="2026-02-02T00:00:00Z")
 ok(s1["snapshot_id"] == s2["snapshot_id"] and len((pl / "register" / "snapshots.csv").read_text().splitlines()) == 2,
    "the same live submissions give the same snapshot (written once)")
-ok(len(s1["submissions"]) == 3 and set(s1["current"]) == {"P001", "P002"} and s1["incomplete_gate"],
-   "snapshot: 3 live submissions, 2 cedants, labelled incomplete")
+ok(len(s1["submissions"]) == 3 and set(s1["current"]) == {"P001", "P002"} and not s1["incomplete_gate"]
+   and {s["use"] for s in s1["submissions"]} == {"full"},
+   "snapshot: 3 live submissions, 2 cedants, gate G1 complete, each with its use")
 cur2 = next(s for s in s1["submissions"] if s["folder"] == s1["current"]["P002"])
 ok(cur2["valuation_date"] == "2026-06-30", "current = the latest valuation of the cedant")
 con = pool.connect(pl, s1)
@@ -137,4 +140,76 @@ try:
     ok(False, "no new snapshot over changed files")
 except pool.PoolError:
     ok(True, "no new snapshot over changed files")
+
+# D-2: a run with 85% to 95% of its claims linked enters as restricted, and the tag travels with it
+pl4 = tmpdir("meritai_pool_")
+run4 = copy_run(d, "C03")
+
+
+def _linked(x, rate):
+    n, s = x["claim_lines_in"].astype(float), x["payer_share_in"].astype(float)
+    return x.assign(matched_lines=(n * rate).round().map(repr), out_of_cover_lines="0.0",
+                    unmatched_lines=(n - (n * rate).round()).map(repr), matched_share=(s * rate).round(2).map(repr))
+
+
+edit_table(run4, "recon_claims", lambda x: _linked(x, 0.90))
+ok(pool.ingest(run1, pl4, "P001", keys, basis=BASIS, approved_by="t", ingest_time=T)["use"] == "full", "a run at 98% is loaded for full use")
+r = pool.ingest(run4, pl4, "P003", keys, basis=BASIS, approved_by="t", ingest_time=T)
+g13 = [x for x in r["gate"].results if x.check_id == "G1.3"][0]
+ok(r["decision"] == "accepted" and r["use"] == "restricted" and r["gate"].outcome == "PASS" and g13.status == "INFO",
+   "a run at 90% is loaded as restricted: an Info at G1.3, never a Flag to sign")
+s4 = pool.snapshot(pl4, created=T)
+ok({s["pool_id"]: s["use"] for s in s4["submissions"]} == {"P001": "full", "P003": "restricted"}, "the snapshot carries each submission's use")
+con = pool.connect(pl4, s4)
+got = dict(con.execute("SELECT pool_id, data_use FROM submissions").fetchall())
+con.close()
+ok(got == {"P001": "full", "P003": "restricted"}, "the pool views carry it too (submissions.data_use)")
+edit_table(run4, "recon_claims", lambda x: _linked(x, 0.80))
+edit_table(run4, "fact_claims", lambda x: x.assign(FOC=x["FOC"].where(x.index != 0, "Accident")))
+r = pool.ingest(run4, pl4, "P003", keys, basis=BASIS, approved_by="t", ingest_time=T)
+ok(r["decision"] == "rejected" and "G1.3" in r["reason_codes"] and pool.read_register(pl4)[-1]["use"] == "",
+   "the same cedant at 80% is rejected at G1.3 and carries no use")
+
+# a register begun by an earlier release (no use column) is carried over, its rows kept
+reg4 = pl4 / "register" / "ingest_register.csv"
+rows = pool.read_register(pl4)
+old_cols = [c for c in pool.REGISTER_COLS if c != "use"]
+with open(reg4, "w", newline="", encoding="utf-8") as f:
+    import csv
+    w = csv.DictWriter(f, fieldnames=old_cols, lineterminator="\n")
+    w.writeheader()
+    w.writerows({c: x[c] for c in old_cols} for x in rows)
+r = pool.ingest(run2, pl4, "P002", keys, basis=BASIS, approved_by="t", ingest_time=T)
+now = pool.read_register(pl4)
+ok(r["decision"] == "accepted" and len(now) == len(rows) + 1 and [x["folder"] for x in now[:-1]] == [x["folder"] for x in rows]
+   and [x["use"] for x in now] == ["", "", "", "full"], "a register without the use column gains it; earlier rows are kept, their use empty")
+s5 = pool.snapshot(pl4, created=T)
+ok("use" not in s5["submissions"][0] and s5["submissions"][1]["use"] == "full" and not reg4.with_name(reg4.name + ".new").exists(),
+   "a submission loaded before G1.3 existed has no use recorded; the carried-over register left no working file")
+con = pool.connect(pl4, s5)
+got = con.execute("SELECT DISTINCT pool_id, data_use FROM cur_dim_life ORDER BY 1").fetchall()
+con.close()
+ok(got == [("P001", ""), ("P002", "full"), ("P003", "")], "every row of the views carries its submission's use ('' = never banded)")
+# a snapshot of submissions that carry no use is the snapshot an earlier release wrote: same ID
+body = {"submissions": [{k: v for k, v in s.items() if k != "use"} for s in s1["submissions"]], "current": s1["current"]}
+ok(all(s["use"] == "full" for s in s1["submissions"]) and "S" + __import__("hashlib").sha256(
+    json.dumps(body, sort_keys=True).encode("utf-8")).hexdigest()[:12] != s1["snapshot_id"],
+   "the use is part of what a snapshot fixes: a different use is a different snapshot")
+
+# a register this release cannot write to (a later release's columns): refused before anything is touched
+pl5 = tmpdir("meritai_pool_")
+ok(pool.ingest(run1, pl5, "P001", keys, basis=BASIS, approved_by="t", ingest_time=T)["decision"] == "accepted", "a pool to refuse on")
+reg5 = pl5 / "register" / "ingest_register.csv"
+text5 = reg5.read_text(encoding="utf-8")
+reg5.write_text(text5.replace("meritai_version,use", "meritai_version,use,later_column").replace("\n", ",\n").replace(",\n", "\n", 1)
+                .replace("later_column,", "later_column"), encoding="utf-8")
+kept5 = reg5.read_bytes()
+tree5 = sorted(p.relative_to(pl5).as_posix() for p in pl5.rglob("*") if "staging" not in p.parts)
+try:
+    pool.ingest(run2, pl5, "P002", keys, basis=BASIS, approved_by="t", ingest_time=T)
+    ok(False, "a register with columns of a later release is refused")
+except pool.PoolError as e:
+    ok("later Merit AI release" in str(e), "a register with columns of a later release is refused, said plainly")
+ok(reg5.read_bytes() == kept5 and sorted(p.relative_to(pl5).as_posix() for p in pl5.rglob("*") if "staging" not in p.parts) == tree5,
+   "and nothing was moved into the pool or written to the register")
 done("test_pool")

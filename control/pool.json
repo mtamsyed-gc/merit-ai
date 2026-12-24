@@ -1,6 +1,6 @@
 {
  "_note": "Pool control (SPEC Streams 1-2): what the submission export takes from a Merit run, how each column is treated, the basis a submission must declare, and the switches that rest on a proposal not yet decided by the owner. A column not listed under 'tables' does not leave the Merit run. Every entry with status 'proposed' is a default in use from HANDOVER.md (R- and Q- numbers); status 'open' means not built because no rule is on record. Changing a value is a recorded decision: bump 'version' and log it in HANDOVER.md.",
- "version": "PO-1.2",
+ "version": "PO-1.3",
  "market": {
   "value": "UAE",
   "_basis": "SPEC 'Scope': the pool is UAE medical only; other markets get their own pools"
@@ -926,22 +926,42 @@
    "codes": [
     "E-CL-MATCHRATE"
    ],
-   "rule": "Merit writes E-CL-MATCHRATE with Severity Stop below a 95% match and the run continues; D-2 admits runs between 85% and 95% as restricted, so G1.2 leaves this code to G1.3 (HANDOVER R1). Only once G1.3 is built: until then nothing else guards the match rate, and the code stays a Stop, as SPEC G1.2 reads",
+   "rule": "Merit writes E-CL-MATCHRATE with Severity Stop below a 95% match and the run continues; D-2 admits runs between 85% and 95% as restricted, so G1.2 leaves this code to G1.3 (HANDOVER R1). G1.3 is built from Merit AI 0.3.0, so the code is left to it; were G1.3 ever taken out of the build, the code would be a Stop at G1.2 again",
    "applies_when_built": "G1.3",
    "_decision": "Owner 2026-12-20 08:23 Dubai: \"Confirm\" (the six proposals in use, HANDOVER \"P2\"); R1, as built: applies once G1.3 is built"
   }
  },
  "g1_3": {
-  "status": "open",
-  "rule": "D-2: rate = matched / in-scope claims, less pre-inception, out-of-cover and reversals; count and amount must both pass. Merit's recon_claims counts out-of-cover lines as matched and has no reversals column (HANDOVER R2), so the rate is not defined on the columns Merit writes. Not built: the owner states the formula as numerator and denominator columns below (or raises a Merit change request); the banding (thresholds.json G1.3) is ready and tested",
+  "status": "proposed",
+  "rule": "D-2's rate, in use since 2026-12-24: rate = claims linked to a member (out-of-cover included) / all claims Merit read in scope, as Merit's recon_claims reports them, by line count and by payer share (signed). Measured on the whole submission (every TPA added up); count and amount must both reach a band (thresholds.json G1.3). A TPA that is below the full band on its own is named in the result and does not change the band. Replaces 'matched / in-scope claims, less pre-inception, out-of-cover and reversals', which Merit's columns cannot give: recon_claims has no reversals column and no out-of-cover amount (HANDOVER R2)",
+  "level": "submission",
   "count": {
-   "numerator": null,
-   "denominator": null
+   "numerator": [
+    "matched_lines",
+    "out_of_cover_lines"
+   ],
+   "denominator": [
+    "claim_lines_in"
+   ]
   },
   "amount": {
-   "numerator": null,
-   "denominator": null
-  }
+   "numerator": [
+    "matched_share"
+   ],
+   "denominator": [
+    "payer_share_in"
+   ]
+  },
+  "uses": {
+   "full": "every benchmark and model",
+   "restricted": "level benchmarks only, no member-attribute models (D-2)"
+  },
+  "merit_stop_unexplained": {
+   "status": "proposed",
+   "action": "stop",
+   "rule": "Merit raises E-CL-MATCHRATE when the signed payer share, the payer share without regard to sign or the line count linked is under 95% for a TPA; its recon carries the first and the third only. When Merit's Stop stands on a TPA whose two rates here are both in the full band, this check cannot explain it: the run is not loaded, as SPEC G1.2 reads ('no Stop exception codes'). The owner decides whether that should instead be a Flag to sign, or a restricted run (HANDOVER Q31)"
+  },
+  "_basis": "Claude's proposal of 2026-12-24 (\"claims linked to a member divided by all claims received, measured on the whole submission, with weak TPAs listed\"; \"Reply go and I'll take that as yes\"). Owner 2026-12-24 12:08 Dubai: \"So proceed and build as much as you can now without my involvement\". His message does not name the rule, so it is in use as proposed, not recorded as decided, until he confirms it in words (HANDOVER R2)"
  },
  "maturity": {
   "_basis": "SPEC Stream 2 step 3; threshold in thresholds.json G2.7",
@@ -976,8 +996,9 @@
    "_decision": "Owner 2026-12-20 08:23 Dubai: \"Confirm\" (the six proposals in use, HANDOVER \"P2\"); Q5: the network list; the plan part stays unbuilt"
   },
   "government_schemes": {
-   "status": "open",
-   "rule": "D-1 excludes government-funded schemes; no Merit field is named that marks one (Q4). No row is excluded on this ground"
+   "status": "decided",
+   "rule": "government-funded schemes are included in the pool: no row is excluded on this ground and no field is needed to mark one. Replaces the exclusion of D-1 (HANDOVER Q4)",
+   "_decision": "Owner 2026-12-24 12:08 Dubai: \"You can include government schemes.\""
   },
   "labels": {
    "mandatory_basic": "Mandatory basic",

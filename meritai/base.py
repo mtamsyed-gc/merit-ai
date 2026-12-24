@@ -9,7 +9,8 @@ counted twice, and writes to <pool>/base/<snapshot id>/:
   comparability.csv       per cedant: key metrics against the pool on a robust scale (median, MAD) (G2.5)
   dominance.parquet       per cell: exposure, cedants, the largest cedant's share (G2.6)
   basis_register.csv      the basis each submission declared (G2.2)
-  base_manifest.json      snapshot, control versions, row counts, file hashes, the proposed and open rules in use
+  base_manifest.json      snapshot, control versions, row counts, file hashes, the proposed and open rules in use, and
+                          data_use per cedant: 'full' or 'restricted' (D-2: restricted = level benchmarks only)
 
 Nothing is dropped: every member-month and every claim line of the current submissions is in the base tables, with
 flags (mature, in experience, match status), so the totals tie to the snapshot exactly (G2.1).
@@ -357,6 +358,8 @@ def build(pool_dir, snapshot_id=None, exclude=()):
     st = rules_by_status()
     man = {"snapshot_id": snap["snapshot_id"], "incomplete_gate": snap["incomplete_gate"],
            "current_submissions": {p: f for p, f in snap["current"].items() if p not in set(exclude)},
+           "data_use": {s["pool_id"]: s.get("use", "") for s in snap["submissions"]
+                        if s["folder"] in snap["current"].values() and s["pool_id"] not in set(exclude)},
            "left_out": sorted(exclude), "g2": "not run", "meritai_version": VERSION,
            "control": {n: control.load(n)["version"] for n in ("pool", "crosswalk", "thresholds", "gates")},
            "rows": rows, "files": {f: export.sha256_file(out / f) for f in FILES},

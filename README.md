@@ -29,14 +29,15 @@ client run. Merit AI only reads Merit's outputs; it never changes Merit.
 | 6 Base tables and gate G2 | Builds the two analysis tables (exposure by member-month, claims by line) in the pool's vocabulary and runs the comparability checks for each insurer | Two TPAs' names for the same thing are made one before any statistic is computed |
 | 7 Gate reports | Writes `out\selftest_reports\G1_selftest.xlsx` and `G2_selftest.xlsx` | The report a reviewer reads: one row per check, its result, what it means and what to do |
 
-Expected: four insurers are **accepted** with G1 at **PASS (incomplete)** and show **FLAG** on G2; two are **rejected**
-at G1.2, as planted.
+Expected: five insurers are **accepted** with G1 at **PASS** and show **FLAG** on G2; one of the five is loaded as
+**restricted**, and one insurer is **rejected** at G1.3, as planted.
 
-- "Incomplete" at G1: check G1.3 (the claims match rate) is not built, because the rule for it is not yet
-  defined on the columns Merit writes (`HANDOVER.md`, R2). Until it is, a run can only enter the pool with the label
-  "PASS (incomplete)".
-- The two rejections: those insurers are planted with a low match rate (91% and 82%), so Merit itself raises its
-  match-rate Stop on them. Until G1.3 exists to admit the 85-95% band as "restricted", that Stop stands.
+- The match rate (check G1.3) is the share of the claims Merit read in scope that it linked to a member, by number of
+  claim lines and by payer share, for the whole run. Both at 95% or more: full use. One of them under 95% and neither
+  under 85%: the run is loaded as "restricted" and feeds level benchmarks only, never a model that reads member
+  attributes. Either under 85%: rejected. The rule is in use as proposed; the owner has still to confirm it in words.
+- The restricted insurer is planted at 91% and the rejected one at 82%. Merit itself writes its match-rate Stop on both
+  runs (it does so under 95%); Merit AI leaves that one code to check G1.3.
 - The Flag at G2 is G2.6: in a small pool most insurers hold more than half of some cells. A Flag is for a person to
   review and sign, it is never an error.
 
@@ -47,6 +48,7 @@ Parquet files; runs stamped IP4-15, IP4-14 or IP4-13, with their CSV files, are 
 
 | Step | Launcher | What you need |
 | --- | --- | --- |
+| Find the runs under a folder | `07_Find_Merit_runs.cmd` | The folder to search, for example a network folder. Lists each run with its valuation date and contract version. Read-only: nothing is changed or written |
 | Register the cedant once | `02_Add_cedant.cmd` | The key file's path (kept outside this folder and outside the pool folder) and the cedant's name exactly as Merit's master cedant name. Prints the pool ID |
 | Try a run without loading it | `03_Check_run.cmd` | The run's `04_Outputs` folder, the pool ID, the key file, the pool folder, the run's basis file |
 | Load the run | `04_Ingest_run.cmd` | The same, and your name as approver |
@@ -82,7 +84,7 @@ under `dropped`. A text value is kept only when it is on a closed list (`vocabul
 | --- | --- |
 | `control/` | Gate register (48 checks), thresholds, network tier map and other pool vocabulary, disclosure rules, pool control (what leaves a run, the basis, proposed and open rules) |
 | `contract/` | Pinned copy of Merit's output contract and its fingerprint |
-| `meritai/` | The code: contract reader, control loader, synthetic generator, gate engine, checks, submission export, pool store, base tables |
+| `meritai/` | The code: contract reader, control loader, synthetic generator, gate engine, checks, run finder, submission export, pool store, base tables |
 | `synth/` | The planted effects of the synthetic pool (`plant.json`) |
 | `ui/` | The page: Merit's page kit (`kit/`, copied unchanged) and Merit AI's own content and colours (`meritai/`) |
 | `launchers/` | Numbered double-click launchers |

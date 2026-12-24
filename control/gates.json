@@ -1,6 +1,6 @@
 {
   "_note": "Gate register (SPEC 'Gate register' and the gate tables of Streams 1-7). One entry per check. 'on_fail' is the level when the check fails; thresholds are in thresholds.json under the same id. 'phase' = the build phase that implements the check (SPEC 'Build sequence'). Plain text is what the gate report shows a non-coding reader.",
-  "version": "GR-1.0",
+  "version": "GR-1.1",
   "gates": {
     "G1": {"name": "Ingest", "between": "Merit run -> pool", "signer": "Pool owner"},
     "G2": {"name": "Comparability", "between": "Pool -> base tables", "signer": "Pool owner"},
@@ -15,8 +15,8 @@
      "plain": "Every table and column Merit promises is present with the right type, and the contract version (when Merit stamps it) is the one this release accepts."},
     {"id": "G1.2", "gate": "G1", "phase": "P2", "on_fail": "Stop", "title": "Merit run's own checks passed",
      "plain": "Merit's recon ties, the member-month fan-out differs from the life totals only by rounding, and Merit raised no Stop finding."},
-    {"id": "G1.3", "gate": "G1", "phase": "P2", "on_fail": "Stop", "title": "Claims match rate (in scope)",
-     "plain": "Share of in-scope claims linked to a member, by count and amount. At or above 95% the run is used fully; 85-95% only for level benchmarks; below 85% it is rejected (D-2)."},
+    {"id": "G1.3", "gate": "G1", "phase": "P2", "on_fail": "Stop", "title": "Claims match rate",
+     "plain": "Share of the claims Merit read in scope that it linked to a member, by number of claim lines and by payer share, for the whole run. Both at or above 95%: the run is used fully. Either between 85% and 95%: the run is marked restricted and used for level benchmarks only. Either below 85%: the run is rejected (D-2)."},
     {"id": "G1.4", "gate": "G1", "phase": "P1", "on_fail": "Stop", "title": "No identifiers left",
      "plain": "Only allowed columns remain after anonymisation, and a pattern scan finds no Emirates ID, e-mail or phone number."},
     {"id": "G1.5", "gate": "G1", "phase": "P2", "on_fail": "Stop", "title": "Anonymisation keeps every row and amount",

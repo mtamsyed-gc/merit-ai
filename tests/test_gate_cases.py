@@ -11,7 +11,7 @@ from helpers import (BASIS, as_csv, copy_run, done, edit_table, edit_parquet, ok
 
 from meritai import contract as K
 from meritai import gates, pool
-from meritai.checks.g1 import match_band
+from meritai.checks.g1 import match_band, submission_use
 
 EID = "784-1990-1234567-1"
 SIX = ["Claim_Report_Status", "Treatment Country", "Activity Type", "COpt_1", "COpt_2", "COpt_3"]   # IP4-15
@@ -245,6 +245,30 @@ def _in_pool(valuation=None):
     return fn
 
 
+def _match(lines=None, share=None, out_of_cover=0, only=None, drop=None, received=1000):
+    """Rewrite the claims recon so that each TPA (or only the n-th) reports `received` claim lines and a payer share of
+    `received`, of which `lines` lines and `share` payer share are linked to a member, `out_of_cover` of the lines as
+    out-of-cover. The claims tie of G1.2 is kept (all paid, nothing outstanding)."""
+    def fn(x):
+        for i in range(len(x)):
+            if only is not None and i != only:
+                continue
+            x.loc[i, ["claim_lines_in", "payer_share_in", "paid_in", "os_in"]] = [str(float(received))] * 3 + ["0.0"]
+            if lines is not None:
+                x.loc[i, ["matched_lines", "out_of_cover_lines", "unmatched_lines"]] = [
+                    str(float(lines - out_of_cover)), str(float(out_of_cover)), str(float(received - lines))]
+            if share is not None:
+                x.loc[i, "matched_share"] = str(float(share))
+        return x.drop(columns=drop or [])
+    return lambda r: edit_table(r, "recon_claims", fn)
+
+
+def _twice_tpa(r):
+    """A second claims-recon row for the first TPA, written in lower case: the pool reads both as the same TPA."""
+    edit_table(r, "recon_claims", lambda x: pd.concat([x.iloc[:1].assign(TPA=x["TPA"].iloc[0].lower(), matched_lines="0.0",
+                                                                         matched_share="0.0"), x]).reset_index(drop=True))
+
+
 def _sub(table, sql):
     return lambda c: edit_parquet(c["submission_dir"] / f"{table}.parquet", sql)
 
@@ -264,9 +288,51 @@ CASES2 = {
         ("Merit Stop finding E-FANOUT (its message holds identifiers) -> STOP", None, _exception("E-FANOUT"), None, "STOP"),
         ("Merit Stop finding in the claims file -> STOP", None, _exception("E-CF-RANGE", table="exceptions_claims"), None, "STOP"),
         ("a code that is not a Merit code, Severity Stop -> STOP", None, _exception("see 050 123 4567"), None, "STOP"),
-        ("Merit's match-rate Stop E-CL-MATCHRATE while G1.3 is not built -> STOP", None,
-         _exception("E-CL-MATCHRATE", table="exceptions_claims"), None, "STOP"),
+        ("Merit's match-rate Stop E-CL-MATCHRATE: left to G1.3, which bands the rate (R1) -> PASS", None,
+         _exception("E-CL-MATCHRATE", table="exceptions_claims"), None, "PASS"),
+        ("Merit's Stop below 50% linked, E-CL-MATCHLOW: not left to G1.3 -> STOP", None,
+         _exception("E-CL-MATCHLOW", table="exceptions_claims"), None, "STOP"),
         ("a Flag finding -> PASS", None, _exception("W-RI-NOTLISTED", "Flag"), None, "PASS"),
+        ("two recon rows that read as the same TPA -> STOP (the tie cannot be checked)", None, _twice_tpa, None, "STOP"),
+    ],
+    "G1.3": [
+        ("clean run, 98% planted -> PASS (full use)", None, None, None, "PASS"),
+        ("exactly 95% of lines and of payer share linked -> PASS (full use)", None, _match(950, 950), None, "PASS"),
+        ("94.9% of lines, all payer share -> INFO (restricted)", None, _match(949, 1000), None, "INFO"),
+        ("all lines, 94.9% of payer share: count and amount must both pass -> INFO (restricted)", None,
+         _match(1000, 949), None, "INFO"),
+        ("exactly 85% of both -> INFO (restricted)", None, _match(850, 850), None, "INFO"),
+        ("84.9% of lines -> STOP (rejected)", None, _match(849, 1000), None, "STOP"),
+        ("84.9% of payer share -> STOP (rejected)", None, _match(1000, 849), None, "STOP"),
+        ("out-of-cover lines count as linked (95% with 200 of them out of cover) -> PASS", None,
+         _match(950, 950, out_of_cover=200), None, "PASS"),
+        ("one TPA at 80%, the run as a whole at 96%: banded on the whole run -> PASS, the TPA is named", None,
+         lambda r: (_match(4000, 4000, received=4000, only=0)(r), _match(800, 800, only=1)(r)), None, "PASS"),
+        ("one TPA drags the whole run to 90% -> INFO (restricted)", None,
+         lambda r: (_match(1000, 1000, only=0)(r), _match(800, 800, only=1)(r)), None, "INFO"),
+        ("the recon lacks the out-of-cover lines measure -> STOP", None, _match(1000, 1000, drop=["out_of_cover_lines"]), None,
+         "STOP"),
+        ("the recon lacks the linked payer share -> STOP", None, _match(1000, 1000, drop=["matched_share"]), None, "STOP"),
+        ("a linked-lines value that is not a number -> STOP", None, _wide("matched_lines", lambda v: "n/a"), None, "STOP"),
+        ("no claim line received -> STOP (cannot be measured)", None, _match(0, 0, received=0), None, "STOP"),
+        ("payer share received is negative (reversals outweigh) -> STOP (cannot be measured)", None,
+         lambda r: (_match(1000, 1000)(r), _wide("payer_share_in", lambda v: "-5.0")(r)), None, "STOP"),
+        ("no claims recon in the run -> STOP", None,
+         lambda r: K.find_table(r, "recon_claims").unlink(), None, "STOP"),
+        ("more lines linked than received (a recon that does not add up) -> STOP", None,
+         lambda r: (_match(1000, 1000)(r), _wide("out_of_cover_lines", lambda v: "1000.0")(r)), None, "STOP"),
+        ("one TPA with more lines linked than received, hidden in a run that adds up to 99% -> STOP", None,
+         lambda r: (_match(3900, 4000, received=4000, only=0)(r), _match(1050, 1000, only=1)(r)), None, "STOP"),
+        ("more payer share linked than received (the lines not linked are net reversals) -> PASS, said in the result", None,
+         _match(1000, 1200), None, "PASS"),
+        ("two recon rows that read as the same TPA -> STOP (neither is dropped unseen)", None, _twice_tpa, None, "STOP"),
+        ("one TPA with no claims of its own, the other fully linked -> PASS, the TPA is named as not measured", None,
+         lambda r: (_match(1000, 1000, only=0)(r), _match(0, 0, received=0, only=1)(r)), None, "PASS"),
+        ("Merit's match-rate Stop on a TPA whose two rates are in the full band (Merit's absolute-share test) -> STOP", None,
+         lambda r: (_match(960, 1000)(r), _exception("E-CL-MATCHRATE", table="exceptions_claims")(r)), None, "STOP"),
+        ("Merit's match-rate Stop on a TPA that is under 95% on its own, the run at 96% -> PASS (explained)", None,
+         lambda r: (_match(4000, 4000, received=4000, only=1)(r), _match(800, 800, only=0)(r),
+                    _exception("E-CL-MATCHRATE", table="exceptions_claims")(r)), None, "PASS"),
     ],
     "G1.4": [
         ("clean submission, allow-list applied -> PASS", None, None, None, "PASS"),
@@ -344,22 +410,91 @@ for cid, cases in CASES2.items():
 r8 = gates.REGISTRY["G1.8"](staged(copy_run(d), KEYS))
 last = int(read_table(d / "C01" / "04_Outputs", "dim_life")["UWY"].astype(int).max())
 ok(r8.value == (2026 - last) * 12 + 6, f"G1.8: months from 1 January {last} to the valuation month 2026-06 = {r8.value}")
-for cid in ("G1.2", "G1.5", "G1.6", "G1.7", "G1.8"):
+for cid in ("G1.2", "G1.3", "G1.5", "G1.6", "G1.7", "G1.8"):
     res = gates.REGISTRY[cid]({"run_dir": copy_run(d)})
     ok(res.status == "STOP" and "not given" in res.message, f"{cid}: run without its anonymised submission -> STOP, said plainly")
 ok(match_band(0.97, 0.96) == "full" and match_band(0.97, 0.90) == "restricted"
    and match_band(0.85, 0.99) == "restricted" and match_band(0.849, 0.99) == "reject"
-   and match_band(0.95, 0.95) == "full", "G1.3 banding (D-2), ready for the owner's formula: count and amount must both pass")
-ok("G1.3" not in gates.built(), "G1.3 is not registered: its rate is not defined on Merit's recon columns (pool.json g1_3)")
-# R1 as proposed: once G1.3 governs the match rate, G1.2 leaves Merit's match-rate Stop to it
+   and match_band(0.95, 0.95) == "full", "G1.3 banding (D-2): count and amount must both pass")
+ok("G1.3" in gates.built(), "G1.3 is built: the rate of pool.json g1_3 on Merit's recon columns")
+# what G1.3 says, and the tag later streams read
+run = copy_run(d)
+(_match(1000, 1000, only=0)(run), _match(800, 800, only=1)(run))
+r13 = gates.REGISTRY["G1.3"](staged(run, KEYS))
+ok(r13.value == 0.9 and r13.threshold == 0.95 and "90.00% of claim lines and 90.00% of payer share" in r13.message
+   and "level benchmarks only" in r13.message, f"G1.3: the restricted result names both rates and the use ({r13.message[:90]})")
+tp = [x for x in r13.details if x["kind"] == "TPA"]
+ok([x["band"] for x in tp] == ["full", "reject"] and tp[1]["count_rate"] == 0.8 and tp[1]["tpa"] in r13.message
+   and tp[0]["tpa"] not in r13.message.split("on its own:")[1], "G1.3: each TPA's own rate is in the details; the weak one is named")
+ok(submission_use([r13]) == "restricted", "G1.3: the submission is tagged restricted")
+run = copy_run(d)
+(_match(4000, 4000, received=4000, only=0)(run), _match(800, 800, only=1)(run))
+r13 = gates.REGISTRY["G1.3"](staged(run, KEYS))
+tp = [x for x in r13.details if x["kind"] == "TPA"]
+ok(r13.status == "PASS" and "used fully; below 95% on its own: " + tp[1]["tpa"] in r13.message and tp[1]["band"] == "reject",
+   f"G1.3: a run in the full band names the TPA that is not ({r13.message[-60:]})")
+run = copy_run(d)
+(_match(1000, 1000, only=0)(run), _match(0, 0, received=0, only=1)(run))
+r13 = gates.REGISTRY["G1.3"](staged(run, KEYS))
+tp = [x for x in r13.details if x["kind"] == "TPA"]
+ok(tp[1]["band"] == "not measurable" and "no rate of its own" in r13.message and "below 95%" not in r13.message,
+   "G1.3: a TPA with nothing received is named as not measured, not as weak")
+run = copy_run(d)
+_match(1000, 1200)(run)
+r13 = gates.REGISTRY["G1.3"](staged(run, KEYS))
+ok("net reversals" in r13.message and "120.00% of payer share" in r13.message, "G1.3: a payer share above 100% is said, with its cause")
+run = copy_run(d)
+(_match(960, 1000)(run), _exception("E-CL-MATCHRATE", table="exceptions_claims")(run))
+c13 = staged(run, KEYS)
+r13 = gates.REGISTRY["G1.3"](c13)
+ok(r13.status == "STOP" and "do not" in r13.message and "without regard to sign" in r13.message and submission_use([r13]) == ""
+   and gates.REGISTRY["G1.2"](c13).status == "PASS",
+   "G1.3: Merit's match-rate Stop that the two rates do not explain stops the run here, since G1.2 left it to this check")
+run = copy_run(d)
+_match(9499996, 10000000, received=10000000)(run)
+r13 = gates.REGISTRY["G1.3"](staged(run, KEYS))
+ok(r13.status == "INFO" and r13.value < r13.threshold == 0.95, f"G1.3: the value shown beside the threshold is never rounded up to it ({r13.value})")
+run = copy_run(d)
+_match(94999, 100000, received=100000)(run)
+r13 = gates.REGISTRY["G1.3"](staged(run, KEYS))
+ok(r13.status == "INFO" and "94.99% of claim lines" in r13.message and "95.00% of claim" not in r13.message,
+   "G1.3: a rate just under a band is never shown rounded up to it")
+r13 = gates.REGISTRY["G1.3"](staged(copy_run(d), KEYS))
+ok(submission_use([r13]) == "full" and submission_use([]) == "", "G1.3: a full-use submission is tagged full; no G1.3 result, no tag")
+run = copy_run(d)
+_match(849, 1000)(run)
+r13 = gates.REGISTRY["G1.3"](staged(run, KEYS))
+ok(r13.status == "STOP" and submission_use([r13]) == "" and "rejected" in r13.message, "G1.3: a rejected run carries no use tag")
+want = truth["cedants"]["C01"]
+r13 = gates.REGISTRY["G1.3"](staged(copy_run(d), KEYS))
+sub13 = [x for x in r13.details if x["kind"] == "submission"][0]
+ok(abs(sub13["count_rate"] - want["lines_matched"] / want["lines_reported"]) < 1e-6
+   and abs(sub13["amount_rate"] - want["amount_matched"] / want["amount_reported"]) < 1e-6,
+   "G1.3: the measured rates are the rates the generator drew (truth.json), by lines and by payer share")
+# R1: G1.3 governs the match rate, so G1.2 leaves Merit's match-rate Stop to it; without G1.3 the code is a Stop again
 run = copy_run(d)
 _exception("E-CL-MATCHRATE", table="exceptions_claims")(run)
 c13 = staged(run, KEYS)
-ok(gates.REGISTRY["G1.2"](c13).status == "STOP", "G1.2: E-CL-MATCHRATE is a Stop while nothing else guards the match rate")
-gates.REGISTRY["G1.3"] = lambda ctx: gates.Result("G1.3", "PASS", "stand-in for the test")
 r12 = gates.REGISTRY["G1.2"](c13)
-del gates.REGISTRY["G1.3"]
-ok(r12.status == "PASS" and "left to G1.3" in r12.message, "G1.2: with G1.3 built, E-CL-MATCHRATE is left to it (proposed, HANDOVER R1)")
+ok(r12.status == "PASS" and "left to G1.3" in r12.message, "G1.2: with G1.3 built, E-CL-MATCHRATE is left to it (HANDOVER R1)")
+impl13 = gates.REGISTRY.pop("G1.3")
+r12 = gates.REGISTRY["G1.2"](c13)
+gates.REGISTRY["G1.3"] = impl13
+ok(r12.status == "STOP", "G1.2: were G1.3 out of the build, E-CL-MATCHRATE would be a Stop: nothing else guards the match rate")
+# the whole gate on a run in each band: the planted runs of the pack
+for label, change, outcome, decision, use in (
+        ("full", None, "PASS", "accepted", "full"),
+        ("restricted (with Merit's match-rate Stop on it, as Merit writes below 95%)",
+         lambda r: (_match(900, 900)(r), _exception("E-CL-MATCHRATE", table="exceptions_claims")(r)), "PASS", "accepted", "restricted"),
+        ("rejected", lambda r: (_match(800, 800)(r), _exception("E-CL-MATCHRATE", table="exceptions_claims")(r)), "STOP", "rejected", None)):
+    run, pl = copy_run(d), tmpdir("meritai_pool_")
+    if change:
+        change(run)
+    r = pool.ingest(run, pl, "P001", KEYS, basis=BASIS, approved_by="test", ingest_time="2026-01-01T00:00:00Z")
+    ok(r["gate"].outcome == outcome and r["decision"] == decision and r.get("use") == use
+       and (decision == "accepted" or r["reason_codes"] == ["G1.3"]),
+       f"gate G1 on a {label} run -> {outcome}, {decision} (got {r['gate'].outcome}, {r['reason_codes']})")
+    ok(pool.read_register(pl)[-1]["use"] == (use or ""), f"the ingest register carries the use of a {label} run")
 
 # =====================================================================================================================
 # P2: gate G2 on a pool whose cedants each carry one planted condition (helpers.variety_pool).

@@ -9,6 +9,7 @@ Commands
   keys-init --keys FILE           create the pool's key file (pool ID <-> cedant name, hashing secrets)
   keys-add --keys FILE --name NAME [--alias NAME ...]
                                   register a cedant: prints its pool ID
+  runs ROOT [--depth N]           list the Merit runs found under a folder (read-only; nothing is written)
   check RUN_DIR --pool-id P --keys FILE --pool DIR [--basis FILE] [--signoffs FILE] [--allow-incomplete]
                                   export a Merit run to the pool's staging folder and run gate G1; nothing is loaded
   ingest RUN_DIR --pool-id P --keys FILE --pool DIR --approved-by NAME [--basis FILE] [--signoffs FILE]
@@ -22,8 +23,10 @@ Commands
                                   open the Merit AI page in the browser on a pool folder (default: the self-test's
                                   demonstration pool); this computer only, stops when the window is closed
 
-G1 cannot pass while G1.3 (match rate) is not built (HANDOVER R2): --allow-incomplete lets a run through as
-"PASS (incomplete)", and the register, the snapshot and the base manifest carry that label.
+Every check of gates G1 and G2 is built. --allow-incomplete is for a gate that still has a check to build: it lets a
+run through as "PASS (incomplete)", and the register, the snapshot and the base manifest carry that label.
+A run whose claims match rate falls in the middle band of D-2 (thresholds.json G1.3) is loaded as "restricted"
+(check G1.3): the register, the snapshot and the base manifest carry it, and it feeds level benchmarks only.
 """
 import argparse
 import json
@@ -45,7 +48,8 @@ if _missing:
     print("Install once in a normal PowerShell window:  py -m pip install --user -r requirements.txt")
     sys.exit(5)
 
-from meritai import VERSION, base, contract, control, export, gates, pool, synth  # noqa: E402
+from meritai import VERSION, base, contract, control, discover, export, gates, pool, synth  # noqa: E402
+from meritai.checks.g1 import match_band  # noqa: E402
 
 OUT = HERE / "out"
 
@@ -84,22 +88,30 @@ def cmd_selftest(a):
         shutil.rmtree(pl)
     keys.unlink(missing_ok=True)
     export.init_keys(keys, provider_secret="5e1f" * 16)                 # fixed test secrets: the self-test repeats exactly
-    g1, bad, held = [], [], []
+    g1, bad, held, restricted = [], [], [], []
     for i, code in enumerate(sorted(truth["cedants"]), 1):
         pid = export.add_cedant(keys, truth["cedants"][code]["name"], secret=f"{i:02x}" * 32)
         basis = json.loads((pack / code / "basis.json").read_text(encoding="utf-8"))
         r = pool.ingest(pack / code / "04_Outputs", pl, pid, keys, basis=basis, approved_by="self-test",
-                        allow_incomplete=True, ingest_time="2026-01-01T00:00:00Z")
-        merit_stop = "E-CL-MATCHRATE" in contract.codes(pack / code / "04_Outputs")
+                        ingest_time="2026-01-01T00:00:00Z")
+        # the band each made-up cedant must land in, from the generator's own record of what it drew (truth.json),
+        # not from the recon the check reads
+        tc = truth["cedants"][code]
+        drawn = match_band(tc["lines_matched"] / tc["lines_reported"], tc["amount_matched"] / tc["amount_reported"])
+        th = control.threshold("G1.3")
         note = ""
-        if r["decision"] != "accepted":
-            if merit_stop and r["reason_codes"] == ["G1.2"]:
+        if drawn == "reject":
+            if r["decision"] == "rejected" and r["reason_codes"] == ["G1.3"]:
                 held.append(code)
-                note = "  <- as planted: Merit's match-rate Stop stands until G1.3 is built"
+                note = f"  <- as planted: under {th['restricted_min']:.0%} of its claims are linked to a member (check G1.3)"
             else:
                 bad.append(code)
-        elif merit_stop:
+        elif r["decision"] != "accepted" or r.get("use") != drawn:
             bad.append(code)
+        elif drawn == "restricted":
+            restricted.append(code)
+            note = (f"  <- as planted: {th['restricted_min']:.0%} to {th['full_min']:.0%} linked, loaded as restricted "
+                    f"({control.load('pool')['g1_3']['uses']['restricted']})")
         say(f"    {code} -> {pid}: {r['decision']}  ({r['gate'].outcome if r['gate'] else r['reason']}){note}")
         if r["gate"]:
             g1.append(r["gate"])
@@ -125,8 +137,8 @@ def cmd_selftest(a):
     if stops:
         say(f"SELF-TEST FAILED: {len(stops)} cedant(s) stopped at G2 ({', '.join(stops)})")
         return 1
-    say(f"SELF-TEST PASSED ({len(snap['current'])} cedants in the pool, {len(held)} held back at G1 as planted; G1 is "
-        f"'incomplete' until G1.3 is built; Flags at G2 are for a person to review)")
+    say(f"SELF-TEST PASSED ({len(snap['current'])} cedants in the pool, {len(restricted)} of them restricted, {len(held)} "
+        f"held back at G1 as planted; Flags at G2 are for a person to review)")
     return 0
 
 
@@ -174,13 +186,45 @@ def cmd_check(a):
 
 
 def cmd_ingest(a):
-    r = pool.ingest(a.run_dir, a.pool, a.pool_id, a.keys, _basis(a.basis), a.approved_by,
-                    gates.load_signoffs(a.signoffs), a.allow_incomplete)
+    try:
+        r = pool.ingest(a.run_dir, a.pool, a.pool_id, a.keys, _basis(a.basis), a.approved_by,
+                        gates.load_signoffs(a.signoffs), a.allow_incomplete)
+    except pool.PoolError as e:
+        say(f"{a.pool_id}: NOT LOADED  {e}")
+        return 1
     if r["gate"]:
         _show(r["gate"])
     say(f"{a.pool_id}: {r['decision'].upper()}" + (f"  ({'; '.join(r['reason_codes'])})" if r["reason_codes"] else "")
-        + (f"  {r['reason']}" if r["reason"] else ""))
+        + (f"  {r['reason']}" if r["reason"] else "")
+        + (f"  RESTRICTED (check G1.3): {control.load('pool')['g1_3']['uses']['restricted']}"
+           if r.get("use") == "restricted" else ""))
     return 0 if r["decision"] == "accepted" else 1
+
+
+def cmd_runs(a):
+    given = a.root.strip().strip('"').strip()     # a path pasted with its quotes, or cut by a closing backslash
+    if len(given) == 2 and given[1] == ":":       # a drive letter alone means its top folder
+        given += "\\"
+    root = Path(given)
+    if not given or not root.is_dir():
+        say(f"There is no folder {given or '(nothing was typed)'}. Give the full path of a folder that holds Merit runs.")
+        return 2
+    enc = getattr(sys.stdout, "encoding", None) or "utf-8"
+
+    def show(msg):                                # a folder name the console cannot show must not end the list
+        print(msg.encode(enc, "replace").decode(enc), flush=True)
+    show(f"Looking for Merit runs under {root} (at most {a.depth} folders deep; nothing is changed or written) ...")
+    found, st = discover.find_runs(root, a.depth, progress=lambda m: show("  " + m))
+    for i, r in enumerate(found, 1):
+        show(f"{i:3d}. {r['path']}")
+        show(f"     valuation {r['valuation_date'] or 'not stated'}; contract {r['contract_version'] or 'not read'}"
+            + (f" ({r['note']})" if r["note"] else ""))
+    show(f"{len(found)} Merit run(s) found in {st['folders']:,} folder(s)"
+        + (f"; {st['unreadable']} folder(s) could not be opened" if st["unreadable"] else "")
+        + (f"; stopped after {discover.MAX_FOLDERS:,} folders: search a smaller folder" if st["cut_short"] else ""))
+    if found:
+        show("To try one: launchers\\03_Check_run.cmd, and paste its path when asked for the run outputs folder.")
+    return 0
 
 
 def cmd_snapshot(a):
@@ -240,6 +284,9 @@ def main(argv=None):
     s.add_argument("--keys", required=True)
     s.add_argument("--name", required=True)
     s.add_argument("--alias", action="append")
+    s = sub.add_parser("runs")
+    s.add_argument("root")
+    s.add_argument("--depth", type=int, default=6)
     for name in ("check", "ingest"):
         s = sub.add_parser(name)
         s.add_argument("run_dir")
@@ -267,7 +314,7 @@ def main(argv=None):
     s.add_argument("--no-browser", action="store_true")
     a = p.parse_args(argv)
     return {"selftest": cmd_selftest, "synth": cmd_synth, "contract": cmd_contract, "keys-init": cmd_keys_init,
-            "keys-add": cmd_keys_add, "check": cmd_check, "ingest": cmd_ingest, "snapshot": cmd_snapshot,
+            "keys-add": cmd_keys_add, "runs": cmd_runs, "check": cmd_check, "ingest": cmd_ingest, "snapshot": cmd_snapshot,
             "base": cmd_base, "signoff": cmd_signoff, "page": cmd_page}[a.cmd](a)
 
 

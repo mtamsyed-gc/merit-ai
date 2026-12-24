@@ -45,6 +45,22 @@ ok(d["loss_cost"] == {"min_cedants": 3, "max_single_share": 0.5, "min_life_years
 ok(d["pricing"] == {"min_cedants": 5, "max_single_share": 0.25, "min_life_years": 1000}, "D-4 pricing class")
 th = control.load("thresholds")
 ok(th["checks"]["G1.3"]["full_min"] == 0.95 and th["checks"]["G1.3"]["restricted_min"] == 0.85, "D-2 bands 95 / 85")
+pj = control.load("pool")
+g13 = pj["g1_3"]
+ok(g13["status"] == "proposed" and g13["level"] == "submission" and g13["merit_stop_unexplained"]["action"] == "stop"
+   and g13["merit_stop_unexplained"]["status"] == "proposed"
+   and g13["count"] == {"numerator": ["matched_lines", "out_of_cover_lines"], "denominator": ["claim_lines_in"]}
+   and g13["amount"] == {"numerator": ["matched_share"], "denominator": ["payer_share_in"]},
+   "D-2 rate (proposed, in use since 2026-12-24): linked lines incl. out-of-cover / lines received; linked payer share / payer share received")
+ok(set(th["checks"]["G1.3"]["measures"]) == {"count", "amount"} and set(g13["uses"]) == {"full", "restricted"},
+   "G1.3 computes the rates thresholds.json names, and each band has its use in words")
+rx = re.compile(pj["vocabulary"]["patterns"]["recon_measure"])
+ok(all(rx.fullmatch(c) for m in ("count", "amount") for k in ("numerator", "denominator") for c in g13[m][k]),
+   "every column of the match rate is a recon measure the submission keeps")
+gs = pj["segments"]["government_schemes"]
+ok(gs["status"] == "decided" and "included" in gs["rule"] and "2026-12-24" in gs["_decision"]
+   and control.load("crosswalk")["segments"]["excluded"]["status"] == "decided",
+   "government-funded schemes are included in the pool (owner 2026-12-24), nothing is excluded")
 ok(th["credibility"]["p"] == 0.90 and th["credibility"]["k"] == 0.10 and th["credibility"]["cv_basis"] == "capped",
    "D-3 credibility 90% / 10%, capped CV")
 ok(th["credibility"]["badges"] == {"high_min": 0.7, "medium_min": 0.3}, "D-3 badges 0.7 / 0.3")

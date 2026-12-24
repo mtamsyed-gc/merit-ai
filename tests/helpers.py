@@ -177,16 +177,25 @@ def variety_pool():
     network on 1 life in 20, P004 also an unknown relation on 1 life in 3; P005 an unknown network on 1 life in 5 and, on its first six ultimates
     rows, two Bornhuetter-Ferguson months, two with no development factor, one with BF on the paid basis only and one
     with a wording Merit does not write; P006 also as a paid-basis TPA (no reported-basis factors); P006 claims
-    x 30 and no pharmacy provider type. Merit's match-rate Stop (E-CL-MATCHRATE, which G1.2 holds until G1.3 is built)
-    is removed from the runs that carry it, so that all six enter. Returns (pool_dir, snapshot, base_dir, key file)."""
+    x 30 and no pharmacy provider type. So that all six enter, the two runs planted with a low match rate report
+    another one in their claims recon: P004 exactly 90% linked (restricted, D-2), P006 all linked (and so without
+    Merit's match-rate Stop).
+    Returns (pool_dir, snapshot, base_dir, key file)."""
     from meritai import base, pool
     d, truth = pack()
     keys = test_keys(truth)
     pl = tmpdir("meritai_vpool_")
     runs = {c: copy_run(d, c) for c in sorted(truth["cedants"])}
     old = copy_run(d, "C01")
-    for r in runs.values():      # the G2 cases need all six cedants in the pool: Merit's match-rate Stop is taken off
-        edit_table(r, "exceptions_claims", lambda x: x[x["Code"] != "E-CL-MATCHRATE"])
+    def linked(rate):            # the G2 cases need all six cedants in the pool
+        def fn(x):
+            n, s = x["claim_lines_in"].astype(float), x["payer_share_in"].astype(float)
+            return x.assign(matched_lines=(n * rate).round().map(repr), out_of_cover_lines="0.0",
+                            unmatched_lines=(n - (n * rate).round()).map(repr), matched_share=(s * rate).round(2).map(repr))
+        return fn
+    edit_table(runs["C04"], "recon_claims", linked(0.90))
+    edit_table(runs["C06"], "recon_claims", linked(1.0))
+    edit_table(runs["C06"], "exceptions_claims", lambda x: x[x["Code"] != "E-CL-MATCHRATE"])   # all linked: Merit writes none
     for f in ("run_manifest_premium", "run_manifest_claims"):
         edit_table(old, f, lambda x: x.assign(Value=x["Value"].where(x["Key"] != "valuation_date", "2025-12-31")))
     every = lambda x, n: (x.index % n == 0)  # noqa: E731
@@ -214,7 +223,7 @@ def variety_pool():
     jobs = [("P001", old)] + [(f"P{i:03d}", runs[c]) for i, c in enumerate(sorted(runs), 1)]
     for pid, run in jobs:
         code = sorted(runs)[int(pid[1:]) - 1]
-        r = pool.ingest(run, pl, pid, keys, basis=bases.get(code, BASIS), approved_by="test", allow_incomplete=True,
+        r = pool.ingest(run, pl, pid, keys, basis=bases.get(code, BASIS), approved_by="test",
                         ingest_time="2026-01-01T00:00:00Z")
         assert r["decision"] == "accepted", (pid, r["reason_codes"], r["reason"])
     snap = pool.snapshot(pl, created="2026-01-01T00:00:00Z")
