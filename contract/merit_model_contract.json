@@ -95,7 +95,7 @@
      "text"
     ]
    ],
-   "files": "diagnostics.csv",
+   "files": "diagnostics.parquet",
    "grain": "finding: Code x Side x TPA x UWY (counts and amounts only)",
    "optional": true
   },
@@ -745,7 +745,7 @@
      "double"
     ]
    ],
-   "files": "dq_quarantine.csv",
+   "files": "dq_quarantine.parquet",
    "grain": "quarantined source row x failed rule (no identifiers)",
    "optional": true
   },
@@ -804,7 +804,7 @@
      "text"
     ]
    ],
-   "files": "dq_recon_control.csv",
+   "files": "dq_recon_control.parquet",
    "grain": "control total: Payer x TPA x Side x Measure x Period",
    "optional": true
   },
@@ -859,7 +859,7 @@
      "text"
     ]
    ],
-   "files": "dq_recon_scope.csv",
+   "files": "dq_recon_scope.parquet",
    "grain": "Side x TPA x UWY ('(all)' = every year) x Measure (rows / amount)",
    "optional": true
   },
@@ -906,7 +906,7 @@
      "double"
     ]
    ],
-   "files": "exceptions*.csv"
+   "files": "exceptions*.parquet"
   },
   "fact_claims": {
    "columns": [
@@ -1612,7 +1612,7 @@
    "optional": true
   },
   "recon": {
-   "files": "recon_*.csv"
+   "files": "recon_*.parquet"
   },
   "run_manifest": {
    "columns": [
@@ -1625,7 +1625,7 @@
      "text"
     ]
    ],
-   "files": "run_manifest*.csv"
+   "files": "run_manifest*.parquet"
   },
   "scope_tags": {
    "columns": [
@@ -1760,5 +1760,5 @@
    "optional": true
   }
  },
- "version": "IP4-15"
+ "version": "IP5-0"
 }

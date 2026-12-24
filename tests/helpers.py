@@ -86,11 +86,66 @@ def staged(run, keys, pool_id="P001", pool_dir=None, basis=BASIS):
             "allowed_columns": export.allowed_columns(stage)}
 
 
-def edit_csv(run, table, fn):
-    """Rewrite one CSV table of a run copy through fn(DataFrame) -> DataFrame (all text)."""
+def read_table(run, table, columns=None):
+    """A table of a Merit run as a pandas frame of text ('' = missing), whichever way it is stored."""
+    from meritai import contract as K
+    p = K.find_table(run, table)
+    con = K.connect()
+    try:
+        have = K.materialise(con, p)
+        have = columns or have
+        sel = ", ".join('coalesce(CAST("%s" AS VARCHAR), \'\') AS "%s"' % ((c.replace('"', '""'),) * 2) for c in have)
+        return con.execute(f'SELECT {sel} FROM "t" ORDER BY rowid').fetchdf().astype(str)
+    finally:
+        con.close()
+
+
+def typed_table(run, table, columns=None):
+    """A table of a Merit run as pandas would type it from text (numbers as numbers), for arithmetic in a test."""
+    import io
     import pandas as pd
-    p = Path(run) / "csv" / f"{table}.csv"
-    fn(pd.read_csv(p, dtype=str, keep_default_na=False)).to_csv(p, index=False)
+    return pd.read_csv(io.StringIO(read_table(run, table, columns).to_csv(index=False)))
+
+
+def _refit(values, typ):
+    """Text back to a stored type; a column holding one value that is not of the type stays text (a planted fault)."""
+    import re
+    import pyarrow as pa
+    v = [None if x is None or x != x or x == "" else str(x) for x in values]
+    text = pa.array(v, type=pa.string())
+    if typ is None or pa.types.is_string(typ) or (pa.types.is_integer(typ) and any(
+            x is not None and not re.fullmatch(r"-?[0-9]+", x) for x in v)):
+        return text
+    try:
+        return text.cast(typ)
+    except pa.ArrowInvalid:
+        return text
+
+
+def edit_table(run, table, fn):
+    """Rewrite one table of a run copy through fn(DataFrame) -> DataFrame (all text), stored as it was: a Parquet
+    column keeps its type unless the change planted a value that does not fit it."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from meritai import contract as K
+    p = K.find_table(run, table)
+    x = fn(read_table(run, table))
+    if p.suffix == ".csv":
+        x.to_csv(p, index=False)
+        return
+    types = {f.name: f.type for f in pq.read_schema(p)}
+    pq.write_table(pa.table([_refit(x[c].tolist(), types.get(c)) for c in x.columns], names=list(x.columns)), p)
+
+
+def as_csv(run):
+    """Turn a run copy into the layout of Merit before v13 (IP4-x): every table a CSV file in csv/."""
+    run = Path(run)
+    (run / "csv").mkdir()
+    for p in sorted((run / "parquet").glob("*.parquet")):
+        read_table(run, p.stem).to_csv(run / "csv" / f"{p.stem}.csv", index=False)
+        p.unlink()
+    (run / "parquet").rmdir()
+    return run
 
 
 def edit_parquet(path, sql):
@@ -131,29 +186,29 @@ def variety_pool():
     runs = {c: copy_run(d, c) for c in sorted(truth["cedants"])}
     old = copy_run(d, "C01")
     for r in runs.values():      # the G2 cases need all six cedants in the pool: Merit's match-rate Stop is taken off
-        edit_csv(r, "exceptions_claims", lambda x: x[x["Code"] != "E-CL-MATCHRATE"])
+        edit_table(r, "exceptions_claims", lambda x: x[x["Code"] != "E-CL-MATCHRATE"])
     for f in ("run_manifest_premium", "run_manifest_claims"):
-        edit_csv(old, f, lambda x: x.assign(Value=x["Value"].where(x["Key"] != "valuation_date", "2025-12-31")))
+        edit_table(old, f, lambda x: x.assign(Value=x["Value"].where(x["Key"] != "valuation_date", "2025-12-31")))
     every = lambda x, n: (x.index % n == 0)  # noqa: E731
-    edit_csv(runs["C03"], "dim_life", lambda x: x.assign(
+    edit_table(runs["C03"], "dim_life", lambda x: x.assign(
         Gender=x["Gender"].where(~every(x, 8), "Not Available"),
         Network=x["Network"].where(~((x["TPA"] == "AAFIYA") & every(x, 5)), "Apn (Enhanced Ebp)")))
-    edit_csv(runs["C04"], "dim_life", lambda x: x.assign(
+    edit_table(runs["C04"], "dim_life", lambda x: x.assign(
         Currency=x["Currency"].where(x.index >= 3, "SAR"), Network=x["Network"].where(~every(x, 20), "Platinum Plus"),
         Relation=x["Relation"].where(~every(x, 3), "TO BE MAPPED")))
-    edit_csv(runs["C05"], "dim_life", lambda x: x.assign(Network=x["Network"].where(~every(x, 5), "Mystery Net")))
-    edit_csv(runs["C05"], "ultimates", lambda x: x.assign(
+    edit_table(runs["C05"], "dim_life", lambda x: x.assign(Network=x["Network"].where(~every(x, 5), "Mystery Net")))
+    edit_table(runs["C05"], "ultimates", lambda x: x.assign(
         Method=x["Method"].where(x.index >= 2, "BF: expected loss ratio x net earned premium (IBNR and IBNP)")
         .where(~x.index.isin([2, 3]), "No factors (CF = 1)")
         .where(x.index != 4, "BF: expected loss ratio x net earned premium (IBNP; IBNR on factors)")
         .where(x.index != 5, "A wording Merit does not write today")))
     # C06 as a paid-basis TPA: Merit's wording for it, and no reported-basis (IBNR) factors in cf_selected
-    edit_csv(runs["C06"], "ultimates", lambda x: x.assign(
+    edit_table(runs["C06"], "ultimates", lambda x: x.assign(
         Method="IBNP-basis ultimate (no reported-date coverage: 03b paid basis)"))
-    edit_csv(runs["C06"], "cf_selected", lambda x: x[x["Basis"] != "IBNR"])
-    edit_csv(runs["C06"], "fact_claims", _scale(["Claimed", "Approved", "PayerShare", "Paid", "OS", "UltimateAmount",
+    edit_table(runs["C06"], "cf_selected", lambda x: x[x["Basis"] != "IBNR"])
+    edit_table(runs["C06"], "fact_claims", _scale(["Claimed", "Approved", "PayerShare", "Paid", "OS", "UltimateAmount",
                                                  "UltimateAmount_IBNP", "VisitPayerShare"], 30))
-    edit_csv(runs["C06"], "fact_claims", lambda x: x.assign(
+    edit_table(runs["C06"], "fact_claims", lambda x: x.assign(
         **{"Provider Type": x["Provider Type"].where(x["Provider Type"] != "Pharmacy", "Clinic / Medical Center")}))
     bases = {"C02": {k: v for k, v in BASIS.items() if k != "premium_fees"}, "C03": {**BASIS, "claims_amount": "net"}}
     jobs = [("P001", old)] + [(f"P{i:03d}", runs[c]) for i, c in enumerate(sorted(runs), 1)]

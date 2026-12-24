@@ -40,8 +40,8 @@ at G1.2, as planted.
 - The Flag at G2 is G2.6: in a small pool most insurers hold more than half of some cells. A Flag is for a person to
   review and sign, it is never an error.
 
-The synthetic runs carry Merit's contract version stamp (contract IP4-15: Merit v11.6.0 or later; runs stamped
-IP4-14 or IP4-13 are let in with a note).
+The synthetic runs carry Merit's contract version stamp (contract IP5-0: Merit v13.0.0 or later, tables as
+Parquet files; runs stamped IP4-15, IP4-14 or IP4-13, with their CSV files, are let in with a note).
 
 ## Loading a real Merit run (GC laptop only)
 

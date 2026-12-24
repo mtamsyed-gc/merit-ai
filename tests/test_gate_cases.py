@@ -6,9 +6,10 @@ import hmac
 import shutil
 
 import pandas as pd
-from helpers import (BASIS, copy_run, done, edit_csv, edit_parquet, ok, pack, staged, test_keys, tmpdir,
-                     variety_pool)
+from helpers import (BASIS, as_csv, copy_run, done, edit_table, edit_parquet, ok, pack, read_table, staged,
+                     test_keys, tmpdir, variety_pool)
 
+from meritai import contract as K
 from meritai import gates, pool
 from meritai.checks.g1 import match_band
 
@@ -16,73 +17,75 @@ EID = "784-1990-1234567-1"
 SIX = ["Claim_Report_Status", "Treatment Country", "Activity Type", "COpt_1", "COpt_2", "COpt_3"]   # IP4-15
 
 
-def _csv(run, table):
-    return run / "csv" / f"{table}.csv"
+def _file(run, table):
+    return K.find_table(run, table)
 
 
 def _set(run, table, col, row, value):
-    p = _csv(run, table)
-    df = pd.read_csv(p, dtype=str, keep_default_na=False)
-    df.loc[row, col] = value
-    df.to_csv(p, index=False)
+    def fn(x):
+        x.loc[row, col] = value
+        return x
+    edit_table(run, table, fn)
 
 
-def _drop(run, table, col):
-    p = _csv(run, table)
-    pd.read_csv(p, dtype=str, keep_default_na=False).drop(columns=[col]).to_csv(p, index=False)
+def _drop(run, table, *cols):
+    edit_table(run, table, lambda x: x.drop(columns=list(cols)))
 
 
 def _add_col(run, table, name, value):
-    p = _csv(run, table)
-    df = pd.read_csv(p, dtype=str, keep_default_na=False)
-    df[name] = value
-    df.to_csv(p, index=False)
+    edit_table(run, table, lambda x: x.assign(**{name: value}))
 
 
-def _stamp(run, file, version):
-    p = run / "csv" / file
-    df = pd.read_csv(p, dtype=str, keep_default_na=False)
-    pd.concat([df, pd.DataFrame([{"Key": "contract_version", "Value": version}])]).to_csv(p, index=False)
+MANIFESTS = ("run_manifest_premium", "run_manifest_claims")
 
 
 def _unstamp(run):
-    for p in (run / "csv").glob("run_manifest*.csv"):
-        df = pd.read_csv(p, dtype=str, keep_default_na=False)
-        df[df["Key"] != "contract_version"].to_csv(p, index=False)
+    for t in MANIFESTS:
+        edit_table(run, t, lambda x: x[x["Key"] != "contract_version"])
 
 
-def _restamp(run, file, version):
-    p = run / "csv" / file
-    df = pd.read_csv(p, dtype=str, keep_default_na=False)
-    df.loc[df["Key"] == "contract_version", "Value"] = version
-    df.to_csv(p, index=False)
+def _restamp(run, table, version):
+    edit_table(run, table, lambda x: x.assign(Value=x["Value"].where(x["Key"] != "contract_version", version)))
 
 
 def _restamp_all(run, version):
-    return [_restamp(run, f, version) for f in ("run_manifest_premium.csv", "run_manifest_claims.csv")]
+    for t in MANIFESTS:
+        _restamp(run, t, version)
+
+
+def _earlier(run, version, *absent):
+    """The run as an earlier Merit wrote it: CSV tables, its stamp, without the fact_claims columns added since."""
+    as_csv(run)
+    _restamp_all(run, version)
+    if absent:
+        _drop(run, "fact_claims", *absent)
 
 
 def _ragged(run, table, extra):
-    with open(_csv(run, table), "a", encoding="utf-8") as f:
+    as_csv(run)
+    with open(_file(run, table), "a", encoding="utf-8") as f:
         f.write(extra + "\n")
 
 
+def _cut(run, table):
+    """A Parquet file whose copy stopped half way."""
+    p = _file(run, table)
+    p.write_bytes(p.read_bytes()[:-200])
+
+
 def _hash_keys(run):
-    for t in ("dim_life", "fact_claims"):
-        p = _csv(run, t)
-        df = pd.read_csv(p, dtype=str, keep_default_na=False)
+    def fn(x):
         for c in ("MemKey", "PolKey", "LifeKey", "ClaimantKey"):
-            if c in df:
-                df[c] = [hmac.new(b"synthetic-secret", v.encode(), hashlib.sha256).hexdigest() for v in df[c]]
-        df.to_csv(p, index=False)
+            if c in x:
+                x[c] = [hmac.new(b"synthetic-secret", v.encode(), hashlib.sha256).hexdigest() for v in x[c]]
+        return x
+    for t in ("dim_life", "fact_claims"):
+        edit_table(run, t, fn)
 
 
-def _parquet_eid(run):
-    p = _csv(run, "cf_selected")
-    df = pd.read_csv(p, dtype=str, keep_default_na=False)
-    df.loc[0, "Source"] = EID
-    (run / "parquet").mkdir(exist_ok=True)
-    df.to_parquet(run / "parquet" / "cf_selected.parquet", index=False)
+def _empty_csv(run, table, keep_header):
+    p = _file(as_csv(run), table)
+    p.write_text(p.read_text(encoding="utf-8").splitlines()[0] + "\n" if keep_header else "", encoding="utf-8")
 
 
 def run_check(cid, run, **ctx):
@@ -96,8 +99,8 @@ CASES = {
     "G1.1": [
         ("stamped with the pinned version (Merit v7.3.2+) -> PASS", lambda r: None, "PASS"),
         ("unstamped (Merit before v7.3.2) -> FLAG (interim rule, HANDOVER Q1)", lambda r: _unstamp(r), "FLAG"),
-        ("stamped with another version -> STOP", lambda r: _restamp(r, "run_manifest_premium.csv", "IP4-7"), "STOP"),
-        ("conflicting stamps across manifests -> STOP", lambda r: _restamp(r, "run_manifest_claims.csv", "IP4-7"),
+        ("stamped with another version -> STOP", lambda r: _restamp(r, "run_manifest_premium", "IP4-7"), "STOP"),
+        ("conflicting stamps across manifests -> STOP", lambda r: _restamp(r, "run_manifest_claims", "IP4-7"),
          "STOP"),
         ("column missing -> STOP", lambda r: _drop(r, "fact_claims", "PayerShare"), "STOP"),
         ("date not yyyy-mm-dd -> STOP", lambda r: _set(r, "fact_member_month", "MonthStart", 0, "2026-7-1"), "STOP"),
@@ -105,27 +108,28 @@ CASES = {
         ("decimal in an integer column -> STOP", lambda r: _set(r, "dim_life", "UWY", 1, "2025.5"), "STOP"),
         ("hex in an integer column -> STOP", lambda r: _set(r, "dim_life", "CovDays", 1, "0x7E9"), "STOP"),
         ("infinite double -> STOP", lambda r: _set(r, "fact_claims", "PayerShare", 0, "inf"), "STOP"),
-        ("table missing -> STOP", lambda r: _csv(r, "cf_selected").unlink(), "STOP"),
-        ("manifest missing -> STOP", lambda r: [p.unlink() for p in (r / "csv").glob("run_manifest*.csv")], "STOP"),
+        ("table missing -> STOP", lambda r: _file(r, "cf_selected").unlink(), "STOP"),
+        ("manifest missing -> STOP", lambda r: [_file(r, t).unlink() for t in MANIFESTS], "STOP"),
         ("exceptions file lacks a contract column -> STOP", lambda r: _drop(r, "exceptions", "Message"), "STOP"),
-        ("stamped with the previous pin (IP4-14), none of the six claims fields -> INFO (default in use, Q15)",
-         lambda r: _restamp_all(r, "IP4-14") + [_drop(r, "fact_claims", c) for c in SIX], "INFO"),
+        ("a run of the previous pin (IP4-15, CSV files) -> INFO (default in use, Q27)", lambda r: _earlier(r, "IP4-15"), "INFO"),
+        ("IP4-15 and lacking one of its columns -> STOP", lambda r: _earlier(r, "IP4-15", "COpt_2"), "STOP"),
+        ("IP4-15 stamp on Parquet files -> INFO", lambda r: _restamp_all(r, "IP4-15"), "INFO"),
+        ("the pinned version's tables exported as CSV -> PASS", as_csv, "PASS"),
+        ("stamped IP4-14, none of the six claims fields -> INFO (default in use, Q15)",
+         lambda r: _earlier(r, "IP4-14", *SIX), "INFO"),
         ("stamped IP4-14 with the six claims fields present anyway -> INFO",
-         lambda r: _restamp_all(r, "IP4-14"), "INFO"),
+         lambda r: _earlier(r, "IP4-14"), "INFO"),
         ("stamped IP4-14 and lacking the visit payer share (an IP4-14 column) -> STOP",
-         lambda r: _restamp_all(r, "IP4-14") + [_drop(r, "fact_claims", c) for c in SIX + ["VisitPayerShare"]], "STOP"),
+         lambda r: _earlier(r, "IP4-14", *SIX, "VisitPayerShare"), "STOP"),
         ("stamped IP4-13, no visit payer share and none of the six claims fields -> INFO (owner 2026-11-30, Q14)",
-         lambda r: _restamp_all(r, "IP4-13") + [_drop(r, "fact_claims", c) for c in SIX + ["VisitPayerShare"]], "INFO"),
+         lambda r: _earlier(r, "IP4-13", *SIX, "VisitPayerShare"), "INFO"),
         ("stamped IP4-13 and lacking another contract column -> STOP",
-         lambda r: _restamp_all(r, "IP4-13") + [_drop(r, "fact_claims", c) for c in SIX + ["VisitPayerShare", "PayerShare"]],
-         "STOP"),
-        ("stamped IP4-12 (not accepted) -> STOP", lambda r: [_restamp(r, f, "IP4-12") for f in
-         ("run_manifest_premium.csv", "run_manifest_claims.csv")], "STOP"),
-        ("stamped with an older pin (IP4-11) -> STOP", lambda r: [_restamp(r, f, "IP4-11") for f in
-         ("run_manifest_premium.csv", "run_manifest_claims.csv")], "STOP"),
-        ("exceptions.csv lacks its premium amount (IP4-12) -> STOP",
+         lambda r: _earlier(r, "IP4-13", *SIX, "VisitPayerShare", "PayerShare"), "STOP"),
+        ("stamped IP4-12 (not accepted) -> STOP", lambda r: _earlier(r, "IP4-12"), "STOP"),
+        ("stamped with an older pin (IP4-11) -> STOP", lambda r: _earlier(r, "IP4-11"), "STOP"),
+        ("exceptions lacks its premium amount (IP4-12) -> STOP",
          lambda r: _drop(r, "exceptions", "Gross Premium"), "STOP"),
-        ("exceptions_claims.csv lacks its payer share (IP4-12) -> STOP",
+        ("exceptions_claims lacks its payer share (IP4-12) -> STOP",
          lambda r: _drop(r, "exceptions_claims", "Payer Share"), "STOP"),
         ("dim_life lacks an optional field column (IP4-12) -> STOP", lambda r: _drop(r, "dim_life", "Opt_3"), "STOP"),
         ("dim_life lacks the reinsured share (IP4-13) -> STOP", lambda r: _drop(r, "dim_life", "ReinsuredPct"), "STOP"),
@@ -138,9 +142,12 @@ CASES = {
         ("visit payer share not a number -> STOP", lambda r: _set(r, "fact_claims", "VisitPayerShare", 0, "n/a"), "STOP"),
         ("reinsured share not a number -> STOP", lambda r: _set(r, "dim_life", "ReinsuredPct", 0, "100%"), "STOP"),
         ("ragged row -> STOP", lambda r: _ragged(r, "fact_member_month", f"1,2,3,{EID}"), "STOP"),
-        ("empty file -> STOP", lambda r: _csv(r, "ultimates").write_text("", encoding="utf-8"), "STOP"),
-        ("header-only table reads (no rows) -> PASS", lambda r: _csv(r, "ultimates").write_text(
-            _csv(r, "ultimates").read_text(encoding="utf-8").splitlines()[0] + "\n", encoding="utf-8"), "PASS"),
+        ("empty CSV file -> STOP", lambda r: _empty_csv(r, "ultimates", False), "STOP"),
+        ("header-only CSV table reads (no rows) -> PASS", lambda r: _empty_csv(r, "ultimates", True), "PASS"),
+        ("empty Parquet file -> STOP", lambda r: _file(r, "ultimates").write_bytes(b""), "STOP"),
+        ("Parquet file cut short -> STOP", lambda r: _cut(r, "fact_claims"), "STOP"),
+        ("recon Parquet file cut short -> STOP", lambda r: _cut(r, "recon_claims"), "STOP"),
+        ("Parquet table with no rows -> PASS", lambda r: edit_table(r, "ultimates", lambda x: x.iloc[:0]), "PASS"),
     ],
     "G1.4": [
         ("clean -> PASS", lambda r: None, "PASS"),
@@ -173,12 +180,12 @@ CASES = {
          lambda r: _set(r, "fact_claims", "Treatment Country", 1, "050 123 4567"), "STOP"),
         ("identifier in an exceptions message -> STOP",
          lambda r: _set(r, "exceptions", "Message", 0, "member +971501234567 not found"), "STOP"),
-        ("identifier in a recon value -> STOP", lambda r: _set(r, "recon_premium", "Value", 0, "784199012345671"), "STOP"),
+        ("identifier in a recon value -> STOP", lambda r: _set(r, "recon_premium", "rows_in", 0, "784199012345671"), "STOP"),
         ("identifier in an extra recon column -> STOP", lambda r: _add_col(r, "recon_claims", "note", "050 123 4567"),
          "STOP"),
         ("identifier in a manifest value -> STOP",
          lambda r: _set(r, "run_manifest_premium", "Value", 0, "contact 0501234567"), "STOP"),
-        ("identifier in a parquet table -> STOP", _parquet_eid, "STOP"),
+        ("identifier in a CSV table (Merit before v13) -> STOP", lambda r: _set(as_csv(r), "cf_selected", "Source", 0, EID), "STOP"),
         ("unreadable table -> STOP", lambda r: _ragged(r, "exceptions", f"a,b,c,d,e,f,g,{EID}"), "STOP"),
     ],
 }
@@ -209,16 +216,12 @@ KEYS = test_keys(truth)
 NAMES = tuple(c["name"] for c in truth["cedants"].values())
 
 
-def _measure(table, measure, value, tpa=None):
-    def fn(x):
-        hit = x.index[(x["Measure"] == measure) & ((x["TPA"] == tpa) if tpa else True)]
-        x.loc[hit[0], "Value"] = value
-        return x
-    return lambda r: edit_csv(r, table, fn)
+def _measure(table, measure, value):
+    return lambda r: _set(r, table, measure, 0, value)
 
 
 def _wide(col, fn):
-    return lambda r: edit_csv(r, "recon_claims", lambda x: x.assign(**{col: [fn(v) for v in x[col]]}))
+    return lambda r: edit_table(r, "recon_claims", lambda x: x.assign(**{col: [fn(v) for v in x[col]]}))
 
 
 def _exception(code, severity="Stop", table="exceptions"):
@@ -226,7 +229,7 @@ def _exception(code, severity="Stop", table="exceptions"):
         row = {c: "" for c in x.columns}
         row.update({"Code": code, "Severity": severity, "TPA": "NAS", "Message": f"member {EID} of 0501234567 not found"})
         return pd.concat([x, pd.DataFrame([row])])
-    return lambda r: edit_csv(r, table, fn)
+    return lambda r: edit_table(r, table, fn)
 
 
 def _in_pool(valuation=None):
@@ -235,7 +238,7 @@ def _in_pool(valuation=None):
         run = copy_run(d)
         if valuation:
             for f in ("run_manifest_premium", "run_manifest_claims"):
-                edit_csv(run, f, lambda x: x.assign(Value=x["Value"].where(x["Key"] != "valuation_date", valuation)))
+                edit_table(run, f, lambda x: x.assign(Value=x["Value"].where(x["Key"] != "valuation_date", valuation)))
         r = pool.ingest(run, pl, "P001", KEYS, basis=BASIS, approved_by="test", allow_incomplete=True,
                         ingest_time="2026-01-01T00:00:00Z")
         assert r["decision"] == "accepted", r["reason_codes"]
@@ -253,10 +256,10 @@ CASES2 = {
         ("fan-out difference of exactly 0.01 (must be under) -> STOP", None, _measure("recon_premium", "FanDiff_EarnedPrem_Net", "-0.01"), None, "STOP"),
         ("fan-out difference 0.009 -> PASS", None, _measure("recon_premium", "FanDiff_EarnedPrem_Net", "0.009"), None, "PASS"),
         ("no FanDiff measure in the premium recon -> STOP", None,
-         lambda r: edit_csv(r, "recon_premium", lambda x: x[~x["Measure"].str.startswith("FanDiff_")]), None, "STOP"),
+         lambda r: edit_table(r, "recon_premium", lambda x: x.drop(columns=[c for c in x if c.startswith("FanDiff_")])), None, "STOP"),
         ("payer share in differs from paid in + OS in -> STOP", None, _wide("paid_in", lambda v: repr(float(v) + 5.0)), None, "STOP"),
         ("claims recon lacks OS in -> STOP", None,
-         lambda r: edit_csv(r, "recon_claims", lambda x: x.drop(columns=["os_in"])), None, "STOP"),
+         lambda r: edit_table(r, "recon_claims", lambda x: x.drop(columns=["os_in"])), None, "STOP"),
         ("a recon value that is not a number -> STOP", None, _wide("matched_lines", lambda v: "n/a"), None, "STOP"),
         ("Merit Stop finding E-FANOUT (its message holds identifiers) -> STOP", None, _exception("E-FANOUT"), None, "STOP"),
         ("Merit Stop finding in the claims file -> STOP", None, _exception("E-CF-RANGE", table="exceptions_claims"), None, "STOP"),
@@ -314,7 +317,7 @@ CASES2 = {
     "G1.8": [
         ("maturity of the latest UW year is reported -> INFO", None, None, None, "INFO"),
         ("an earlier valuation date -> INFO", None,
-         lambda r: [edit_csv(r, f, lambda x: x.assign(Value=x["Value"].where(x["Key"] != "valuation_date", "2026-02-28")))
+         lambda r: [edit_table(r, f, lambda x: x.assign(Value=x["Value"].where(x["Key"] != "valuation_date", "2026-02-28")))
                     for f in ("run_manifest_premium", "run_manifest_claims")], None, "INFO"),
     ],
 }
@@ -339,7 +342,7 @@ for cid, cases in CASES2.items():
         ok(not any(s in blob for s in LEAKS + NAMES), f"{cid}: {label}: no value, name or unknown header in the result or the report")
 
 r8 = gates.REGISTRY["G1.8"](staged(copy_run(d), KEYS))
-last = int(pd.read_csv(d / "C01" / "04_Outputs" / "csv" / "dim_life.csv")["UWY"].max())
+last = int(read_table(d / "C01" / "04_Outputs", "dim_life")["UWY"].astype(int).max())
 ok(r8.value == (2026 - last) * 12 + 6, f"G1.8: months from 1 January {last} to the valuation month 2026-06 = {r8.value}")
 for cid in ("G1.2", "G1.5", "G1.6", "G1.7", "G1.8"):
     res = gates.REGISTRY[cid]({"run_dir": copy_run(d)})

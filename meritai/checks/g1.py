@@ -49,8 +49,9 @@ def g1_1(ctx):
                       details=details + [{"file": f, "contract_version": v} for f, v in stamps])
     if earlier:
         return Result("G1.1", earlier["level"].upper(), f"run stamped contract {values[0]}, accepted beside "
-                                                        f"{pin['version']} ({earlier.get('basis', 'thresholds accepted_earlier')}); {note}; it lacks the "
-                                                        f"columns added since, which the pool leaves empty",
+                                                        f"{pin['version']} ({earlier.get('basis', 'thresholds accepted_earlier')}); {note}"
+                                                        + ("; it lacks the columns added since, which the pool "
+                                                           "leaves empty" if absent else ""),
                       value=values[0], threshold=pin["version"], details=details)
     if values and values[0] != pin["version"]:
         return Result("G1.1", fail_level("G1.1"), f"run stamped contract {values[0]}; this release accepts "

@@ -2,7 +2,7 @@
 import json
 import shutil
 
-from helpers import BASIS, copy_run, done, edit_csv, ok, pack, test_keys, tmpdir
+from helpers import BASIS, copy_run, done, edit_table, ok, pack, test_keys, tmpdir
 
 from meritai import export, gates, pool
 
@@ -63,7 +63,7 @@ ok(r["decision"] == "rejected" and "784" not in r["reason"] and "Person" not in 
 
 # same cedant and valuation, other content: Flag, then a signed replacement
 run1b = copy_run(d)
-edit_csv(run1b, "fact_claims", lambda x: x.assign(FOC=x["FOC"].where(x.index != 0, "Accident")))
+edit_table(run1b, "fact_claims", lambda x: x.assign(FOC=x["FOC"].where(x.index != 0, "Accident")))
 r = ing(run1b, "P001")
 ok(r["decision"] == "rejected" and r["reason_codes"] == ["G1.7 (Flag, not signed)"], "same cedant and valuation -> Flag, not loaded unsigned")
 flag = [x for x in r["gate"].results if x.check_id == "G1.7"][0]
@@ -79,7 +79,7 @@ ok(pool.submission_path(pl, reg[2]).exists(), "the replaced submission's files s
 # an earlier valuation of the same cedant stays beside the current one
 old = copy_run(d, "C02")
 for f in ("run_manifest_premium", "run_manifest_claims"):
-    edit_csv(old, f, lambda x: x.assign(Value=x["Value"].where(x["Key"] != "valuation_date", "2025-12-31")))
+    edit_table(old, f, lambda x: x.assign(Value=x["Value"].where(x["Key"] != "valuation_date", "2025-12-31")))
 r = ing(old, "P002")
 ok(r["decision"] == "accepted", "an earlier valuation of a cedant is accepted beside the later one")
 
