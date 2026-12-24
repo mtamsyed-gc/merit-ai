@@ -416,15 +416,27 @@ Run by Claude on t-surface (Windows 11, Python 3.14.6, all pins as in requiremen
 | Page in a browser on the laptop, dark and light | Overview, gate G2, function window: shown as in the cloud; no console messages |
 | `py tests/run_all.py`, page left open | **ALL PASS, 11 of 11 suites (722 s)**. test_gate_cases took 438 s of it (about 212 s on 20 Dec); cause not looked into |
 
-Not covered: test_merit_run skips itself there (no ete-dashboard clone next to the folder), so the run against current Merit
-is cloud-only; no real data; the other launchers were not started by hand.
+Not covered: test_merit_run skips itself there (no ete-dashboard clone next to the folder): done in "Laptop run 4"; no real
+data; the other launchers were not started by hand.
+
+## Laptop run 4 (24 Dec 2026, 12:02-13:50 Dubai, owner: "Run on laptop")
+Run by Claude on t-surface (Python 3.14.6) from `Documents\20261224_v8`, main c3583b4. Synthetic data only. Nothing installed.
+| Step | Result |
+| --- | --- |
+| `py run.py selftest` | SELF-TEST PASSED |
+| `py tests/run_all.py`, nothing else started by the run | 11 of 11 suites (743 s); test_merit_run skipped itself (no Merit beside it yet). test_gate_cases 441 s, so the open page was not what slowed "Laptop run 3"; cause still not known |
+| `py tests/test_merit_run.py`, Merit v13.11.0 beside it | **Passed, not skipped (115 s)**: Merit ran its demo client on Windows; G1.1, G1.2, G1.4 to G1.7 PASS |
+| `py tests/test_export.py`, Merit beside it | Passed (40 s), with Merit's own sample |
+
+The laptop has no GitHub sign-in that can read ete-dashboard: Merit's files (ete-dashboard main 2ce70d0, side_tools/merit
+without docs and powerbi) were copied there as a zip.
 
 ## Next step
 1. Owner: R2 first (the D-2 match rate on Merit's recon_claims columns). It unlocks G1.3, completes gate G1 and switches
    R1 on. With `pool.json` `g1_3` filled, G1.3 is a short build: the banding is written and tested.
 2. Owner: the six proposals in use are decided (20 Dec). Still to confirm or change: the readings Q16, Q17, Q20;
    decide Q4, Q15, Q18, Q19 (the lists), Q21 to Q27 and the two open parts of R4. Each is listed in "P2" above with what it changes.
-3. Laptop: 0.2.2 and the page done on t-surface 24 Dec ("Laptop run 3"). The 0.2.1 fix is on main (pull request #8, 21 Dec). Owner: Q25 and Q26.
+3. Laptop: 0.2.2, the page and a run of current Merit done on t-surface 24 Dec ("Laptop run 3" and "4"). The 0.2.1 fix is on main (pull request #8, 21 Dec). Owner: Q25 and Q26.
 4. Then, on the GC laptop: key file with SB, the first cedants through `02` - `05`; P2 closes when G1 and G2 pass for each.
 5. A second independent review, of the fixes made after the first one, before any real run is loaded.
 6. Still open from before: Q6, Q7, Q9, Q11, Q12, Q13 (a) and (c).
