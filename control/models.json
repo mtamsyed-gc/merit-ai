@@ -1,6 +1,6 @@
 {
  "_note": "Model specs (SPEC Stream 4, step 1: one page per model, signed by the owner before the model is fitted on the pool). The owner's copy is the Claude Doc named under 'doc'; this file is what the code reads. Where SPEC decides a value its decision is named; where SPEC is silent the value is a reading of Claude's, marked proposed, written to every model manifest and listed for the owner in HANDOVER (P4). An unsigned spec lets a model be built and tested on synthetic data only: every output says so, and no version is released.",
- "version": "MD-1.3",
+ "version": "MD-1.4",
  "doc": "https://claude.ai/artifact/8FsjG9w7qXYG2YUizFHEYn",
  "unsigned": {
   "status": "proposed",
@@ -31,7 +31,7 @@
    "G5.6": [
     "M4"
    ],
-   "rule": "A check written for another model is not part of this model's gate. While that check is not built, gate G5 of M1 or M2 counts as passed when every check of its own passes."
+   "rule": "A check written for another model is not part of this model's gate: built, it answers 'not applicable' for the others; while it is not built, gate G5 of a model counts as passed when every check of its own passes."
   },
   "estimator": {
    "status": "proposed",
@@ -51,6 +51,11 @@
   "member_attributes": {
    "status": "proposed",
    "rule": "A claim line takes its member's attributes in the month it was incurred; where the member has no exposure row in that month, those of the member's first month in the submission. A line whose cell holds no exposure at all stays out of the fit: its visits and cost are counted per model ('without exposure cell') and added back when G4.3 ties the fitted cells to the base tables. No limit is set on that amount; it is shown on the card."
+  },
+  "tie": {
+   "status": "proposed",
+   "rel_tolerance": 1e-06,
+   "rule": "A figure a gate works out again equals the figure in a table when the two differ by less than rel_tolerance of the larger."
   }
  },
  "M1": {
@@ -370,6 +375,13 @@
     "Factors the pool does not hold (occupation, plan design in detail) sit inside the cedant control and the residual.",
     "The held-out year and each held-out cedant helped choose which levels are merged and which factors stay; only the coefficients are estimated without them. The validation results are to that extent kinder than on data never seen.",
     "No fit was repeated in R (D-8): that check is made by a person offline and is not part of any gate."
+   ],
+   "M3": [
+    "K is one figure per market segment, estimated from how much policyholders of the pool differ; it is not a property of one client.",
+    "The cost above the large-claim cap is not included until M5 is built.",
+    "The expected loss ratio is at the expiring rate: no rate change, no change of benefits or membership.",
+    "M1 and M2 are used as fitted on the whole snapshot, so M3's holdouts are kinder than on data never seen.",
+    "No floor or cap is applied to K: D-3 names them and sets no values."
    ]
   },
   "card": {
@@ -403,6 +415,16 @@
      "bootstrap",
      "new_cedant",
      "structure_and_holdout"
+    ],
+    "M3": [
+     "unit",
+     "expectation",
+     "experience",
+     "credibility",
+     "complement",
+     "prediction",
+     "watch_list",
+     "bootstrap"
     ]
    },
    "m1_trend": "{seg}, {group}: annual trend in cost per member {pmpm} ({lo} to {hi}); visits {freq}, cost per visit {sev}.",
@@ -414,7 +436,13 @@
    "m2_lift_where": {
     "out_of_time": "the held-out year",
     "out_of_cedant": "the cedants left out"
-   }
+   },
+   "m3_reads": "Read from {models}. M3 is released only when both are released, and is fitted again when either changes.",
+   "m3_no_premium": "The base tables hold no earned premium: the expected cost is given, the expected loss ratio is left empty.",
+   "m3_fit": "{seg}: K = {k} life-years ({lo} to {hi}) from {n} policyholders; spread between policyholders {spread}; at the median size of {ly} life-years Z = {z}.",
+   "m3_holdout": "{seg}, held-out year {subject}, {n} policyholders: error of the blend {eb}, of the pool expectation alone {ep}, of own experience alone {eo}.",
+   "m3_ooc": "Cedants left out: {n} scored; the blend is not worse than the pool expectation alone in {pool} and than own experience alone in {own}.",
+   "m3_watch": "Watch list: {n} policyholders ({high} High, {medium} Medium, {low} Low credibility); {lr} with an expected loss ratio."
   }
  },
  "sign_off": {
@@ -489,10 +517,292 @@
  "demonstration": {
   "status": "proposed",
   "life_years": 2000000,
-  "policyholders": 60,
+  "policyholders": 200,
   "seed": 20261224,
   "market": "Synthetic",
   "segment": "Sample",
-  "rule": "P4's exit is shown on synthetic data. M2's minimum (D-3: 20,000 life-years, five cedants) is beyond the self-test's small pool, so the models are shown on the planted sample written as base tables (meritai/modeldemo.py): six cedants, every one full-use, every month developed. A pool of that size built through the whole chain is a volume run, made when the owner asks for it. It holds as many life-years as the G4.1 sample, so that sampling noise is small: the demonstration is of the method, not of what a pool of a given size can show."
+  "rule": "The exits of P4 and P5 are shown on synthetic data. M2's minimum (D-3: 20,000 life-years, five cedants) is beyond the self-test's small pool, so the models are shown on the planted sample written as base tables (meritai/modeldemo.py): six cedants, every one full-use, every month developed, policyholders of very different sizes each with its own planted level, and an earned premium. A pool of that size built through the whole chain is a volume run, made when the owner asks for it. It holds as many life-years as the G4.1 sample, so that sampling noise is small: the demonstration is of the method, not of what a pool of a given size can show.",
+  "policyholder_spread": "plant.json heterogeneity.policyholder_sigma",
+  "size_spread": "plant.json members.policy_size_lognormal (its spread)",
+  "premium": "the planted cost of each policyholder's mix / a target loss ratio drawn per policyholder (plant.json premium.loss_ratio_target_range)"
+ },
+ "M3": {
+  "spec_version": "MS-M3 0.1",
+  "signed_by": "",
+  "signed_on": "",
+  "name": "Expected loss ratio by policyholder",
+  "approved_use": "The cost and loss ratio to expect at renewal for a group: the pool's expectation on the group's own mix, blended with the group's own developed experience by credibility. The renewal watch list. Inside a client output only after G6 and G7.",
+  "prohibited_use": "Any decision about an individual member. A figure shown to a client outside a pack that passed G6 and G7. Any entry in Merit's PNLR workbook: D-6 allows that only after M3 has passed G5, and by a Merit change request.",
+  "minimum": {
+   "status": "SPEC model ladder; what 'released' means for a draft, and Z = 0 under the minimum, are proposed",
+   "threshold": "model_minimums.M3.uw_years_per_group",
+   "needs": [
+    "M1",
+    "M2"
+   ],
+   "rule": "M1 and M2 fitted on the same snapshot, their files unchanged since. M3 is read from their files and is released only after both are released, with the files it was read from. A policyholder enters the estimate of K with at least uw_years_per_group UW years of mature experience; one with fewer gets Z = 0 (the pool expectation only), whatever its size."
+  },
+  "unit": {
+   "status": "proposed",
+   "rule": "One policyholder (master contract token) of one cedant in one UW year: its mature months. Full-use runs only (D-2)."
+  },
+  "expectation": {
+   "status": "proposed",
+   "rule": "The pool's expectation for a policyholder-year is the sum, over its member-months and over the benefit groups M2 fitted, of: life-years x the benefit's base rate x M2's cost relativity of each factor level (a factor M2 left out counts 1; the cedant term and M2's own time term are not applied) x M1's index of that benefit group for that month (frequency trend, cost-per-visit trend and the month-of-year factor). The base rate of a benefit is the one figure that makes the expectation equal the capped developed cost on the data M3 is fitted on. A benefit group M1 did not fit takes the index of all benefits together. Benefit groups M2 did not fit are outside M3 and are listed.",
+   "m1_fallback": "All"
+  },
+  "experience": {
+   "status": "SPEC Stream 6 step 4; D-7",
+   "rule": "Developed payer cost of the policyholder-year, capped per claimant and policy year exactly as in M2 (thresholds large_claim, provisional)."
+  },
+  "premium": {
+   "status": "proposed",
+   "column": "EarnedPrem_Gross",
+   "rule": "Earned premium, gross basis, over the same developed months as the cost. Where the base tables hold no premium the expected cost is given and the expected loss ratio is left empty; the card says so. A policyholder-year or a window with a member-month that carries no premium gets no premium and no loss ratio."
+  },
+  "credibility": {
+   "status": "SPEC (Buhlmann-Straub), D-3; the estimator's details are proposed",
+   "weight": "life-years",
+   "rule": "X = capped developed cost / pool expectation of a policyholder-year, weight w = its life-years. K = expected process variance / variance of hypothetical means, both by the Buhlmann-Straub estimators over the policyholders with the minimum UW years, all full-use cedants of the market segment together (D-3: client K at policyholder level). Z = w / (w + K), w the policyholder's life-years over the years used. If no variance between policyholders is found (the estimate is zero or less) Z is 0 for everyone and G4.2 stops. A policyholder with fewer than the minimum UW years gets Z = 0.",
+   "k_floor_ly": null,
+   "k_cap_ly": null,
+   "floor_cap": "D-3 names a floor and a cap for K and sets no values. None is applied until the owner sets them (owner question)."
+  },
+  "complement": {
+   "status": "proposed",
+   "rule": "What a policyholder's own ratio is blended with is the pool expectation on its own mix (ratio 1), not its cedant's own level: a cedant-level K is reviewed at 10 cedants or more (D-3). Stream 6 brings the client's level in for a client run."
+  },
+  "prediction": {
+   "status": "proposed",
+   "rule": "Expected capped cost of the next UW year = (Z x own ratio + 1 - Z) x the pool expectation on the policyholder's latest UW year of exposure, moved one year on at M1's trend. Expected loss ratio = that cost / the earned premium of the latest UW year (gross basis): the expiring rate, no rate change. The cost above the large-claim cap is not in it until M5 is built (P6). Only the benefit groups M2 fitted are in the cost while the premium is whole, so the expected loss ratio is low where a group was not fitted (the notes name them). M1's cost trend is fitted on amounts before the cap and is applied here to capped cost.",
+   "interval": "90%, taken as normal around the blended ratio, with variance = the process variance at the size of the policyholder's latest UW year + (1 - Z) x the variance between policyholders. The uncertainty of K itself is shown beside K (G4.6) and is not inside this interval. The lower end is not taken below zero."
+  },
+  "watch_list": {
+   "status": "proposed",
+   "rule": "Every policyholder with its expected loss ratio, highest first, with Z, the D-3 badge (0.7 / 0.3), own ratio, life-years and UW years. The plan names the list and sets no cut-off: none is applied."
+  },
+  "baselines": {
+   "status": "SPEC G5.5",
+   "pool_only": "the pool expectation on the policyholder's mix (Z = 0)",
+   "own_only": "the policyholder's own ratio applied to the pool expectation (Z = 1)"
+  },
+  "holdout": {
+   "status": "proposed",
+   "rule": "Out-of-time: base rates, K and each own ratio from the UW years before the latest; the latest UW year of every policyholder with the minimum UW years before it is predicted three ways (blend, pool only, own only). Out-of-cedant: the same with base rates and K from the other cedants. M1 and M2 are used as fitted, so their figures have seen the held-out year and cedant: said on the card.",
+   "error": "root of the life-year-weighted mean squared gap between actual and predicted cost, each as a ratio to the pool expectation",
+   "scored": "Every policyholder scored on a holdout is written to m3_scored (life-years, actual over expectation, own ratio on the years before, Z): gate G5 works the three errors out again from those rows."
+  },
+  "bootstrap": {
+   "status": "proposed",
+   "resamples": 200,
+   "unit": "policyholder_token",
+   "within": "pool_id",
+   "seed": 20261224,
+   "rule": "Policyholders are resampled with replacement within each cedant; the 90% interval of K is the 5th to 95th percentile of the resamples in which a variance between policyholders was found. No interval is given when fewer than min_valid resamples, or fewer than min_valid_share of them, found one.",
+   "min_valid": 20,
+   "min_valid_share": 0.5
+  },
+  "acceptance": {
+   "G4.1": {
+    "status": "proposed",
+    "sample_life_years": 2000000,
+    "sample_policyholders": 200,
+    "sample_seed": 20261224,
+    "spread_tolerance_pts": 1.5,
+    "rule": "On a synthetic sample with a planted spread between policyholders (plant.json heterogeneity.policyholder_sigma; group sizes spread as members.policy_size_lognormal; the cedants' own effects left out) and the planted relativities and trend given as M1's and M2's answer: the spread found (root of the variance of hypothetical means) within spread_tolerance_pts points of the planted one."
+   },
+   "G4.2": {
+    "status": "proposed",
+    "min_policyholders": 30,
+    "rule": "A variance between policyholders was found (K is finite) from at least min_policyholders policyholders with the minimum UW years."
+   },
+   "G4.3": {
+    "status": "SPEC (0.1%)",
+    "rule": "The pool expectation equals the capped developed cost on the fitting data, per benefit group, within thresholds G4.3; the policyholder-years tie to the base tables; and the tables of M1 and M2 are the ones M3 was read from."
+   },
+   "G4.4": {
+    "status": "SPEC",
+    "rule": "Owner reviews K and what it gives: Z at the sizes of sizes_ly (life-years over the years used). A Flag until signed.",
+    "sizes_ly": [
+     50,
+     200,
+     1000,
+     5000
+    ]
+   },
+   "G4.5": {
+    "status": "proposed",
+    "applies": false,
+    "rule": "Not applicable: M3 has no one-way table."
+   },
+   "G4.6": {
+    "status": "proposed",
+    "reference": "median",
+    "width_max": "thresholds G4.6",
+    "rule": "The 90% bootstrap interval of Z at the median policyholder's size narrower than thresholds G4.6 of Z, else a Flag."
+   },
+   "G5.1": {
+    "status": "SPEC",
+    "rule": "Out-of-time actual / blended expectation on the whole holdout within thresholds G5.1."
+   },
+   "G5.2": {
+    "status": "proposed",
+    "rule": "Actual / blended expectation per group-size band with Z (D-3, on the band's visits) at or above thresholds G5.2 within its band."
+   },
+   "G5.3": {
+    "status": "SPEC",
+    "rule": "Out-of-cedant error of the blend, taken over the policyholders of every cedant left out, not worse than pool only."
+   },
+   "G5.4": {
+    "status": "proposed",
+    "applies": false,
+    "rule": "Not applicable: Stream 5 step 3 measures M3 by the error of the blend against pool only and own only, which is G5.5."
+   },
+   "G5.5": {
+    "status": "SPEC",
+    "rule": "Out-of-time error of the blend strictly lower than pool only and than own only, on the policyholders with the minimum UW years before the held-out year."
+   }
+  }
+ },
+ "client": {
+  "spec_version": "CA 0.1",
+  "signed_by": "",
+  "signed_on": "",
+  "name": "Client prediction",
+  "status": "proposed: every rule below is a reading of Stream 6 for the owner; none is signed",
+  "data": {
+   "status": "SPEC Stream 6 step 1; a client outside the pool is not built",
+   "rule": "The client is a cedant whose latest run passed gate G1 and whose base tables passed gate G2 in the snapshot named for it. A restricted-use run (D-2) holds no member-level claims: no prediction is made for it. The client is read from the pool: a client that never joins the pool (Stream 6 step 1 allows it) cannot be predicted yet."
+  },
+  "prior": {
+   "status": "SPEC Stream 6 step 2, G6.2, G6.3; how it is done is proposed",
+   "models": [
+    "M1",
+    "M2",
+    "M3"
+   ],
+   "rule": "The prior is the released M1, M2 and M3 of a snapshot that holds no submission of the client: a snapshot taken without it. For a pool member that is one set of models per client, fitted, reviewed and released on the pool without it."
+  },
+  "window": {
+   "status": "proposed",
+   "months": 12,
+   "rule": "The client's mix is its latest 12 developed months of exposure, which must follow one another. Fewer: no prediction."
+  },
+  "target": {
+   "status": "proposed",
+   "months": 12,
+   "rule": "The target period is 12 months. Unless another start month is typed, it is the 12 months that follow the window. A typed start is not before the window's end. A target period of another length than the window is not built."
+  },
+  "expectation": {
+   "status": "SPEC Stream 6 step 3; proposed: the base rate, the index and the move of the window to the target months",
+   "rule": "Pool expectation = the sum, over the window's member-months each moved to its month of the target period and over the benefit groups of the prior, of life-years x M3's base rate x M2's cost relativities x M1's index at that month. It is a capped cost (large-claim cap, D-7). Only the benefit groups the prior covers are in it."
+  },
+  "experience": {
+   "status": "SPEC Stream 6 step 4; proposed: all developed UW years, no blend of thin development (not built)",
+   "rule": "The client's own ratio = its capped developed cost / the pool expectation over all its developed UW years. The expectation carries M1's index month by month, so both sides stand at the same date. Developed months only: blending a thin client's completion factors with the pool's development benchmark is not built."
+  },
+  "credibility": {
+   "status": "SPEC Stream 6 step 5, D-3; proposed: the client is one unit against the K found between policyholders (owner question)",
+   "rule": "Z = w / (w + K): w the client's life-years over those UW years, K the released M3's (D-3: client K at policyholder level). Client adjustment = Z x own ratio + 1 - Z."
+  },
+  "large_loss": {
+   "status": "SPEC Stream 6 step 6; M5 is phase P6",
+   "built": false,
+   "rule": "The load for cost above the large-claim cap comes from M5, which is not built: the load is 0 and every output says so."
+  },
+  "premium": {
+   "status": "proposed",
+   "rule": "Projected premium = the window's earned premium (gross) x (1 + rate change). The rate change is typed in the run; 0 is the expiring rate. Where the base tables hold no premium the projected loss ratio is left empty."
+  },
+  "interval": {
+   "status": "proposed",
+   "rule": "90%, taken as normal around the client adjustment, with variance = M3's process variance at the window's life-years + (1 - Z) x M3's variance between policyholders. The uncertainty of the models themselves is not inside it. The lower end is not taken below zero."
+  },
+  "overrides": {
+   "status": "SPEC Stream 6 step 8; proposed: one scenario name per set of inputs; the cap override is not built",
+   "allowed": [
+    "trend",
+    "rate_change"
+   ],
+   "trend": "an annual trend in cost per member, typed in place of M1's, from the window to the target period",
+   "rate_change": "the change of the premium rate against the expiring one",
+   "cap": "not built: the released models are fitted at the provisional cap; another cap needs models fitted at it",
+   "rule": "Overrides are typed into the run, written to the scenario log and printed with the result. They never change a released model. A typed trend, rate change or target period is never run under the name base, and a scenario name stands for one set of inputs: other inputs need another name. A typed as-of date is printed with the overrides.",
+   "as_of": "the date the models' review dates are held against, typed in place of the day of the run"
+  },
+  "policyholders": {
+   "status": "proposed",
+   "rule": "The client's policyholders are listed as in M3's watch list, with the released K. Their complement is the pool expectation on their own mix, not the client's level. In every scenario they stand at M1's trend and the expiring rate."
+  },
+  "z_rule": {
+   "status": "open: G6.6 names an owner rule and gives none",
+   "flag_above": 0.9,
+   "rule": "A Z above flag_above is a Flag for the client actuary to read against the client's size, until the owner sets what a small client is."
+  },
+  "domain": {
+   "status": "SPEC G6.4; what counts as outside is proposed",
+   "rule": "A member-month of the window is outside the model's domain when, for a factor M2 uses, its level is not in M2's table, or that level's Z on M2's held-out year is under thresholds G6.4 z_low or was not measured."
+  },
+  "disclosure": {
+   "status": "proposed",
+   "class": "loss_cost",
+   "rule": "The output shows the client's own figures and one figure about the rest of the market, the pool expectation on the client's mix. The prior it comes from must meet the loss_cost disclosure class (cedants, largest share, life-years), and no other cedant's ID or policyholder appears in any file."
+  },
+  "handoff": {
+   "status": "D-6",
+   "built": false,
+   "rule": "No file for Merit's PNLR is written: D-6 allows it only after M3 passes G5, by a Merit change request."
+  },
+  "not_included": [
+   "large_loss",
+   "experience",
+   "handoff",
+   "benefits"
+  ],
+  "texts": {
+   "title": "Client prediction for {client}",
+   "head": "Scenario {scenario}. Prepared by {by}. Client data: snapshot {csnap}. Prior: the models of snapshot {psnap} (gate G6.3 checks that it holds nothing of {client}). Merit AI {meritai}.",
+   "result": "{seg}: expected capped cost for the 12 months from {start}: {result} (90% range {lo} to {hi}).",
+   "lr": "Against a projected premium of {premium} (rate change {rate}): expected loss ratio {lr} ({lo} to {hi}).",
+   "no_premium": "The base tables hold no earned premium for the window: no loss ratio is given.",
+   "decomposition": "How it is made up: pool expectation on the client's mix {pool} x client adjustment {adj} + large-loss load {load} = {result}.",
+   "adjustment": "Client adjustment: Z = {z} ({badge}) from {ly} life-years over {years} UW year(s) against K = {k}; the client's own cost is {own} of the pool expectation.",
+   "trend": "From the window ({wfrom} to {wto}) to the target period the expectation moves by {factor} ({basis}).",
+   "trend_m1": "M1's trend and seasons",
+   "trend_override": "a typed trend of {trend} a year in place of M1's",
+   "not_predicted": "{seg}: no prediction. {why}",
+   "models": "Models used: {models}.",
+   "overrides": "Overrides typed into this run: {overrides}.",
+   "no_overrides": "none",
+   "domain": "{share} of the window's life-years sit on levels outside the model's domain.",
+   "sections": [
+    "Result",
+    "How it is made up",
+    "Assumptions",
+    "What is not in it"
+   ],
+   "unsigned": "Spec {spec} of the client run is not signed by the owner: this output is not for use outside the build.",
+   "left_out": "{seg}: in the result: {inside}. Not in the result: {amount} of the client's capped developed cost, {share} of it ({names}).",
+   "left_out_none": "{seg}: every benefit group of the client's claims is in the result ({inside}).",
+   "no_exposure_row": "cost with no exposure row",
+   "stopped": "Gate G6 did not pass ({outcome}): this prediction is not for use. The reasons are in G6.md.",
+   "as_of": "review dates held against a typed date, {date}",
+   "premium_gaps": "Some member-months of the window carry no earned premium: no loss ratio is given.",
+   "review": "Review dates are held against {date}. Large-claim cap: {cap} per claimant and policy year, the cap of the models used.",
+   "cap_override": "Cap override: {text}.",
+   "proposed": "{n} rule(s) of the client run rest on a reading the owner has not yet signed; they are listed in {manifest}."
+  },
+  "review_date": {
+   "status": "proposed",
+   "rule": "A model is current when its next review date is on or after the day of the run. A typed as-of date replaces the day of the run; it is an override and is printed."
+  },
+  "cap": {
+   "status": "SPEC Stream 6 step 4",
+   "rule": "The client's experience is capped at the large-claim cap the models of the prior were fitted at. Where today's cap is not theirs, no prediction is made."
+  },
+  "benefits": {
+   "status": "proposed",
+   "rule": "The result holds the benefit groups the prior covers: those M2 fitted and M3 has a base rate for. The client's capped developed cost in any other group, and its cost with no exposure row, is not in the result, while the premium is whole: the amount and its share of the client's cost are printed, and the loss ratio is low by about that share."
+  }
  }
 }

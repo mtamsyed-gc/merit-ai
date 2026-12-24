@@ -73,7 +73,7 @@ if _missing:
     print("Install once in a normal PowerShell window:  py -m pip install --user -r requirements.txt")
     sys.exit(5)
 
-from meritai import VERSION, base, bench, contract, control, discover, export, gates, modeldata, modeldemo, models, pool, synth  # noqa: E402
+from meritai import VERSION, base, bench, client, contract, control, discover, export, gates, modeldata, modeldemo, models, pool, synth  # noqa: E402
 from meritai import pack as client_pack  # noqa: E402
 from meritai.checks.g1 import match_band  # noqa: E402
 
@@ -459,11 +459,13 @@ def cmd_model_withdraw(a):
 
 
 def cmd_model_demo(a):
-    """P4's exit on synthetic data: both models through gates G4 and G5 on a pool with planted effects."""
+    """The exits of P4 and P5 on synthetic data: each model through gates G4 and G5 on a pool with planted effects."""
     D = modeldata.spec()["demonstration"]
     pl = Path(a.out) if a.out else OUT / "model_demo_pool"
     say(f"Merit AI {VERSION} model demonstration; synthetic data only")
-    say(f"1/4 Demonstration pool: {D['life_years']:,} life-years, six made-up cedants, planted trend, seasons and relativities ...")
+    N = len(models.MODELS) + 2
+    say(f"1/{N} Demonstration pool: {D['life_years']:,} life-years, six made-up cedants, planted trend, seasons, relativities "
+        f"and a level of its own for each policyholder ...")
     if pl.exists() and any(pl.iterdir()):
         if not modeldemo.is_demo(pl):
             say(f"   {pl} holds something that is not a demonstration pool: give an empty folder. Nothing was deleted.")
@@ -471,12 +473,13 @@ def cmd_model_demo(a):
         shutil.rmtree(pl)
     sid, truth = modeldemo.build(pl)
     say(f"    snapshot {sid} in {pl}")
-    say(f"    planted: visits {truth['frequency_pa']:+.1%} a year, cost per visit {truth['severity_pa']:+.1%} a year")
+    say(f"    planted: visits {truth['frequency_pa']:+.1%} a year, cost per visit {truth['severity_pa']:+.1%} a year, "
+        f"spread between policyholders {truth['policyholder_spread']:.1%}")
     so = pl / "demo_signoffs.json"
     failed = []
     for i, M in enumerate(models.MODELS, 2):
         S = modeldata.spec(M)
-        say(f"{i}/4 {M} {S['name']}: fit, gates G4 and G5, every Flag signed by a made-up person, independent review ...")
+        say(f"{i}/{N} {M} {S['name']}: fit, gates G4 and G5, every Flag signed by a made-up person, independent review ...")
         mm, out, runs = models.build_gated(pl, M, sid, fitted_by="Self Test", progress=lambda m: say("      " + m),
                                            owner="Self Test Owner", risk_rating="Medium", next_review="2027-04-30")
         stops = [x.check_id for r in runs for x in r.results if x.status == "STOP"]
@@ -497,14 +500,45 @@ def cmd_model_demo(a):
                 failed.append(f"{M}: released although its spec is not signed")
         except models.ModelError as e:
             say(f"    release: refused, as it must be. {e}")
-    say("4/4 Summary ...")
+    say(f"{N}/{N} Summary ...")
     if failed:
         say("MODEL DEMONSTRATION FAILED: " + "; ".join(failed))
         return 1
-    say("MODEL DEMONSTRATION PASSED (both models found the planted effects, passed gates G4 and G5 on the pool and came "
+    say("MODEL DEMONSTRATION PASSED (every model found the planted effects, passed gates G4 and G5 on the pool and came "
         "out identical when fitted again; every Flag was signed by a made-up person: on a real pool the model owner and "
         "the independent reviewer read each one)")
     return 0
+
+
+def cmd_client_prior(a):
+    """The pool without one client: a snapshot that leaves it out, with its base tables and gate G2 (Stream 6 step 2)."""
+    try:
+        snap = pool.snapshot(a.pool, without=[a.pool_id])
+    except pool.PoolError as e:
+        say(f"Not taken: {e}")
+        return 2
+    say(f"snapshot {snap['snapshot_id']} without {a.pool_id}: {len(snap['submissions'])} submissions, {len(snap['current'])} cedants")
+    a.snapshot = snap["snapshot_id"]
+    rc = cmd_base(a)
+    say(f"Next: fit, review and release M1, M2 and M3 on snapshot {snap['snapshot_id']} (launchers 14 to 17, giving this snapshot ID), "
+        f"then the client prediction (launcher 21).")
+    return rc
+
+
+def cmd_client_predict(a):
+    try:
+        man, out, run = client.predict(a.pool, a.pool_id, a.prior_snapshot, a.client_snapshot, prepared_by=a.prepared_by,
+                                       scenario=a.scenario or "base", target_start=a.target or None, rate_change=a.rate_change or 0.0,
+                                       trend=a.trend, as_of=a.as_of, signoffs=gates.load_signoffs(a.signoffs),
+                                       progress=lambda m: say("   " + m))
+    except (client.ClientError, models.ModelError, pool.PoolError) as e:
+        say(f"Not predicted: {e}")
+        return 2
+    say(f"  gate G6 for {run.subject}: {run.outcome}")
+    _show(run)
+    say(f"prediction: {out / 'prediction.md'}   tables: prediction.csv, prediction_policyholders.csv   G6 report: {out / 'G6.xlsx'}")
+    say("  " + modeldata.spec()["client"]["large_loss"]["rule"])
+    return _outcome(run)
 
 
 def cmd_signoff(a):
@@ -614,6 +648,22 @@ def main(argv=None):
             s.add_argument("--reviewer", required=True)
     s = sub.add_parser("model-demo")
     s.add_argument("--out")
+    s = sub.add_parser("client-prior")
+    s.add_argument("pool_id")
+    s.add_argument("--pool", required=True)
+    s.add_argument("--signoffs")
+    s = sub.add_parser("client-predict")
+    s.add_argument("pool_id")
+    s.add_argument("--pool", required=True)
+    s.add_argument("--prior-snapshot", required=True)
+    s.add_argument("--client-snapshot")
+    s.add_argument("--prepared-by", required=True)
+    s.add_argument("--scenario")
+    s.add_argument("--target")
+    s.add_argument("--rate-change", type=float)
+    s.add_argument("--trend", type=float)
+    s.add_argument("--as-of")
+    s.add_argument("--signoffs")
     s = sub.add_parser("page")
     s.add_argument("--pool")
     s.add_argument("--port", type=int, default=None)
@@ -624,7 +674,7 @@ def main(argv=None):
             "base": cmd_base, "signoff": cmd_signoff, "page": cmd_page, "bench": cmd_bench, "publish": cmd_publish, "withdraw": cmd_withdraw,
             "pack": cmd_pack, "review": cmd_review, "model": cmd_model, "model-gate": cmd_model_gate,
             "model-review": cmd_model_review, "model-release": cmd_model_release, "model-withdraw": cmd_model_withdraw,
-            "model-demo": cmd_model_demo}[a.cmd](a)
+            "model-demo": cmd_model_demo, "client-prior": cmd_client_prior, "client-predict": cmd_client_predict}[a.cmd](a)
 
 
 if __name__ == "__main__":

@@ -47,9 +47,12 @@ def prepare(con, base_dir, man):
     con.execute(f"CREATE OR REPLACE TEMP TABLE m_e0 AS SELECT * FROM {_pq(base_dir / 'exposure.parquet')}")
     con.execute(f"CREATE OR REPLACE TEMP TABLE m_c0 AS SELECT * FROM {_pq(base_dir / 'claims.parquet')}")
     att = ["market", "segment", "policyholder_token"] + fc
+    pc = spec("M3")["premium"]["column"]
+    has = pc in [r[0] for r in con.execute("DESCRIBE m_e0").fetchall()]
+    prem = f'e."{pc}"' if has else "CAST(NULL AS DOUBLE)"
     con.execute(f"""CREATE OR REPLACE TEMP TABLE mx AS
         SELECT e.pool_id, e.submission_id, e."UWY" AS uwy, {MONTH.format(d='e.month')} AS midx, e.mature,
-               coalesce(u.full_use, false) AS full_use, {', '.join('e.' + c for c in att)}, e.{E['ly']} AS ly
+               coalesce(u.full_use, false) AS full_use, {', '.join('e.' + c for c in att)}, e.{E['ly']} AS ly, {prem} AS prem
         FROM m_e0 e LEFT JOIN m_uses u USING (pool_id)""")
     con.execute(f"""CREATE OR REPLACE TEMP TABLE m_lm AS
         SELECT submission_id, "LifeID", month, {', '.join(f'arg_max({c}, {E["ly"]}) AS {c}' for c in att)}
@@ -75,7 +78,7 @@ def prepare(con, base_dir, man):
         LEFT JOIN m_capf k ON {on}
         LEFT JOIN m_uses u ON u.pool_id = c.pool_id
         WHERE coalesce(c.in_experience, 0) = 1""")
-    return {"cap_aed": cap, "factor_columns": fc}
+    return {"cap_aed": cap, "factor_columns": fc, "premium": has}
 
 
 KEYS = ["market", "segment", "pool_id", "uwy", "midx", "policyholder_token"]
@@ -97,6 +100,18 @@ def frames(con):
     return e, c
 
 
+def premium(con):
+    """Earned premium (spec M3 premium) per policyholder and UW year over the same member-months as frames(): the
+    full-use runs' mature months. NaN where the base tables hold none."""
+    d = con.execute("""SELECT market, segment, pool_id, policyholder_token, uwy,
+                              CASE WHEN count(*) FILTER (WHERE prem IS NULL AND ly > 0) = 0 THEN sum(prem) END AS prem FROM mx
+                       WHERE full_use AND mature GROUP BY ALL HAVING sum(ly) > 0 ORDER BY ALL""").fetchdf()
+    for col in ("market", "segment", "pool_id", "policyholder_token"):
+        d[col] = d[col].astype("object").where(d[col].notna(), "").astype(str)
+    d["prem"] = d["prem"].astype("float64")
+    return d
+
+
 # ------------------------------------------------------------------------------------------------ synthetic sample
 def planted(plant=None):
     """The planted effects a model must find, in the model's own terms: annual trends, month-of-year factors and, per
@@ -116,19 +131,29 @@ def planted(plant=None):
         for comp in rel[b_]:
             if "network_tier_pooled" in rel[b_][comp]:
                 rel[b_][comp]["network_tier_pooled"] = {k: v for k, v in rel[b_][comp]["network_tier_pooled"].items() if k not in gone}
+    sg = float(P["heterogeneity"]["policyholder_sigma"])        # a lognormal effect with mean 1: its spread is its CV
     return {"frequency_pa": P["trend"]["freq_pa"], "severity_pa": P["trend"]["sev_pa"],
-            "seasonality": [x / g for x in s], "relativities": rel, "plant_version": P["version"]}
+            "seasonality": [x / g for x in s], "relativities": rel, "plant_version": P["version"],
+            "policyholder_sigma": sg, "policyholder_spread": round(math.sqrt(math.exp(sg * sg) - 1.0), 6),
+            "size_sigma": float(P["members"]["policy_size_lognormal"][1])}
 
 
-def sample(life_years, seed, plant=None, months=None, policyholders=200, cell_id=False):
+def sample(life_years, seed, plant=None, months=None, policyholders=200, cell_id=False, policyholder_sigma=0.0,
+           cedant_effect=True, premium=False, size_sigma=0.0):
     """A synthetic sample at the models' grain: (exposure cells, claim cells, truth). Counts are Poisson on the planted
     frequency (relativities x cedant effect x trend x season), cost is Gamma around the planted severity with the
     planted spread. Attributes with no planted effect (group size, nationality, relation) are drawn independently, so
-    their true relativity is 1. No policyholder effect and no large losses: the answer is exactly the plant's."""
+    their true relativity is 1. No large losses. By default no policyholder effect: the answer is exactly the plant's.
+    policyholder_sigma > 0 plants a lognormal frequency effect with mean 1 per policyholder (for M3: the spread between
+    policyholders that credibility must find); cedant_effect=False leaves the cedant's own effect out; premium=True adds
+    an earned premium per row (the planted cost of its mix / a target loss ratio drawn per policyholder); size_sigma > 0
+    spreads the policyholders' sizes lognormally (small and large groups side by side). These draw from a second random
+    stream, so the sample without them is bit for bit what it was."""
     import numpy as np
     import pandas as pd
     P = plant or synth.load_plant()
     rng = np.random.default_rng(seed)
+    rng2 = np.random.default_rng([int(seed), 3])              # policyholder effects and premium: their own stream
     y0 = min(P["dates"]["uw_years"])
     n_m = months or 12 * len(P["dates"]["uw_years"])
     ced = P["cedants"]
@@ -144,6 +169,9 @@ def sample(life_years, seed, plant=None, months=None, policyholders=200, cell_id
     for ci, c in enumerate(ced):
         pid = f"P{ci + 1:03d}"
         cfx = float(np.exp(rng.normal(-0.5 * P["heterogeneity"]["cedant_sigma"] ** 2, P["heterogeneity"]["cedant_sigma"])))
+        if not cedant_effect:
+            cfx = 1.0
+        lr_lo, lr_hi = P["premium"]["loss_ratio_target_range"]
         pooled = control.load("crosswalk")["network"]["pooled_as"]
         tw = {}
         for k_, v_ in sorted(c["tiers"].items()):            # a tier pooled into another is drawn as that tier
@@ -155,14 +183,17 @@ def sample(life_years, seed, plant=None, months=None, policyholders=200, cell_id
             reg = regs[rng.choice(len(regs), p=np.array(rp) / sum(rp))]
             ptype = "SME" if rng.random() < c["sme_share"] else "GROUP"
             size = sizes[rng.integers(len(sizes))]
+            pfx = float(np.exp(rng2.normal(-0.5 * policyholder_sigma ** 2, policyholder_sigma))) if policyholder_sigma > 0 else 1.0
+            lr_t = float(rng2.uniform(lr_lo, lr_hi))
+            big = float(np.exp(rng2.normal(0.0, size_sigma))) if size_sigma > 0 else 1.0
             for a_i in rng.choice(len(ages), size=6, replace=False, p=age_p):
                 for gender in ("Male", "Female"):
                     rows.append((pid, f"{pid}-H{pol:04d}", ages[a_i], gender, tier, reg, ptype, size,
-                                 nats[rng.integers(len(nats))], rels[rng.integers(len(rels))], cfx,
-                                 age_p[a_i] * c["lives_2023"] / total * rng.uniform(0.5, 1.5)))
+                                 nats[rng.integers(len(nats))], rels[rng.integers(len(rels))], cfx * pfx,
+                                 age_p[a_i] * c["lives_2023"] / total * rng.uniform(0.5, 1.5) * big, cfx * pfx, lr_t))
     L = pd.DataFrame(rows, columns=["pool_id", "policyholder_token", "age_band", "gender", "network_tier_pooled",
                                     "regulator", "policy_type", "group_size_band", "nationality_group", "relation",
-                                    "cfx", "w"])
+                                    "cfx", "w", "fx_all", "lr_t"])
     if cell_id:
         L["cell"] = np.arange(len(L))                        # one line of the sample = one "life" of a demonstration pool
     L["gender_group"] = np.where((L["gender"] == "Female") & L["age_band"].isin(ages[2:5]), elig, L["gender"])
@@ -171,9 +202,10 @@ def sample(life_years, seed, plant=None, months=None, policyholders=200, cell_id
     ex, cl = [], []
     for m in range(n_m):
         t = (m + 0.5) / 12.0
-        e = L.drop(columns=["cfx", "w"]).rename(columns={"ly_m": "ly"}).copy()
+        e = L.drop(columns=["cfx", "w", "fx_all", "lr_t"]).rename(columns={"ly_m": "ly"}).copy()
         e["midx"], e["uwy"] = y0 * 12 + m, y0 + m // 12
         ex.append(e)
+        cost_m = np.zeros(len(L))                             # planted cost of the row's mix this month, effects left out
         for b, B in sorted(P["benefits"].items()):
             excl = set(P["rel_excludes"].get(b, []))
             lam = L["ly_m"].to_numpy() * B["freq"] * L["cfx"].to_numpy() * season[m % 12] * (1 + P["trend"]["freq_pa"]) ** t
@@ -190,13 +222,16 @@ def sample(life_years, seed, plant=None, months=None, policyholders=200, cell_id
                 * L["regulator"].map(sr["regulator"]).to_numpy()
             cv2 = math.exp(B["sev_sigma"] ** 2) - 1
             amt = np.where(n > 0, rng.gamma(np.maximum(n, 1) / cv2, mean * cv2), 0.0)
+            cost_m += lam / L["fx_all"].to_numpy() / season[m % 12] * mean
             hit = n > 0
-            d = L.loc[hit].drop(columns=["cfx", "w", "ly_m"]).copy()
+            d = L.loc[hit].drop(columns=["cfx", "w", "ly_m", "fx_all", "lr_t"]).copy()
             d["midx"], d["uwy"], d["benefit"] = y0 * 12 + m, y0 + m // 12, b
             d["cnt"], d["amount"], d["capped"] = n[hit].astype(float), amt[hit], amt[hit]
             d["sv_n"], d["sv_1"] = n[hit].astype(float), amt[hit]
             d["sv_2"] = n[hit] * (mean[hit] ** 2) * (1 + cv2)   # the planted second moment: the sample holds no single visits
             cl.append(d)
+        if premium:
+            e["prem"] = cost_m / L["lr_t"].to_numpy()
     e, c = pd.concat(ex, ignore_index=True), pd.concat(cl, ignore_index=True)
     for d in (e, c):
         d["market"], d["segment"] = "Synthetic", "Sample"

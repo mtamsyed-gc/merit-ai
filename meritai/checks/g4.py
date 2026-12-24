@@ -1,4 +1,4 @@
-"""Gate G4 (Fit, per model, before validation), built in P4 for M1 and M2. Each check reads the files of one model
+"""Gate G4 (Fit, per model, before validation), built in P4 for M1 and M2 and in P5 for M3. Each check reads the files of one model
 version (meritai/models.py) and, where it can, works the figure out again from the fitted cells or the base tables
 rather than trusting the column the build wrote.
 
@@ -6,7 +6,7 @@ ctx keys:
   pool_dir    the pool folder
   snapshot    the snapshot (dict)
   base_dir    <pool>/base/<snapshot id>
-  model       'M1' or 'M2'
+  model       'M1', 'M2' or 'M3'
   model_dir   <pool>/models/<snapshot id>/<model>
 
 No result carries a data value of a cedant: only groups, factor levels, pool IDs, ratios and counts."""
@@ -89,6 +89,31 @@ def g4_1(ctx):
         return Result(cid, fail_level(cid), "; ".join(why) if why else "the report lists no planted effect")
     fails, seen = [], set()
     tol = control.threshold("G4.1")["relativity_tolerance"]
+    if M == "M3":
+        sp = [it for it in items if it.get("kind") == "spread"]
+        for it in items:
+            if it.get("kind") == "fit":
+                fails.append(f"the sample was not fitted ({it.get('note', '')})")
+        for it in sp:
+            f, p = num(it.get("found")), num(it.get("planted"))
+            want = truth["policyholder_spread"]
+            if f is None or p is None:
+                fails.append("the spread between policyholders: no figure")
+            elif abs(p - want) > 1e-5:
+                fails.append(f"the planted spread in the report ({p}) is not the plant file's ({want})")
+            elif abs(f - want) * 100 > A["spread_tolerance_pts"]:
+                fails.append(f"spread between policyholders: planted {want:.2%}, found {f:.2%} (tolerance {A['spread_tolerance_pts']:g} points)")
+        if not sp and not fails:
+            fails.append("no line for the planted spread between policyholders")
+        if (rec.get("sample", {}).get("life_years") or 0) != A["sample_life_years"] or rec.get("sample", {}).get("policyholders") != A["sample_policyholders"]:
+            fails.append("the sample is not the size the spec names")
+        if fails:
+            return Result(cid, fail_level(cid), f"the planted spread between policyholders was not recovered on the synthetic "
+                                                f"sample: {'; '.join(fails[:SHOW])}", value=len(fails), details=fails)
+        it = sp[0]
+        return Result(cid, "PASS", f"the planted spread between policyholders ({truth['policyholder_spread']:.2%}) was found as "
+                                   f"{num(it['found']):.2%} on a synthetic sample of {rec['sample']['life_years']:,} life-years "
+                                   f"(tolerance {A['spread_tolerance_pts']:g} points)", value=1)
     for it in items:
         kind, g = it.get("kind"), it.get("group")
         name = f"{g}: {it.get('what')}"
@@ -147,11 +172,13 @@ def g4_1(ctx):
 # ------------------------------------------------------------------------------------------------------------ G4.2
 def fitted(ctx):
     """(fit rows that are fitted, fit rows that are not) of the model."""
-    fr = rows(ctx, "m1_fit" if ctx["model"] == "M1" else "m2_fit")
+    fr = rows(ctx, models.FIT[ctx["model"]])
     return [r for r in fr if r["status"] == "fitted"], [r for r in fr if r["status"] != "fitted"]
 
 
 def _name(ctx, r):
+    if ctx["model"] == "M3":
+        return _seg(r)
     return f"{_seg(r)} / {r['group'] if ctx['model'] == 'M1' else r['benefit']}"
 
 
@@ -170,6 +197,19 @@ def g4_2(ctx):
     if bad:
         return bad
     ok, no = fitted(ctx)
+    if ctx["model"] == "M3":
+        mn = modeldata.spec("M3")["acceptance"][cid]["min_policyholders"]
+        fails = [f"{_seg(r)}: {r['status'][12:]}" for r in no]
+        for r in ok:
+            k, n = num(r["k"]), num(r["policyholders_in_k"]) or 0
+            if k is None or k <= 0:
+                fails.append(f"{_seg(r)}: no K")
+            elif n < mn:
+                fails.append(f"{_seg(r)}: K rests on {n:,.0f} policyholder(s), {mn} needed")
+        if fails:
+            return Result(cid, fail_level(cid), f"{len(fails)} finding(s): {'; '.join(fails[:SHOW])}", value=len(fails), details=fails)
+        return Result(cid, "PASS", "a variance between policyholders was found: " + "; ".join(
+            f"{_seg(r)}: K = {num(r['k']):,.0f} life-years from {num(r['policyholders_in_k']):,.0f} policyholders" for r in ok[:SHOW]), value=len(ok))
     fails = [f"{_name(ctx, r)}: did not converge" for r in ok if r["converged"] != "True"]
     fails += [f"{_name(ctx, r)}: {r['status'][12:]}" for r in no if r["converged"] == "False"]
     no = [r for r in no if r["converged"] != "False"]
@@ -240,7 +280,34 @@ def g4_3(ctx):
     fails, worst = [], 0.0
     con = K.connect()
     try:
-        if M == "M1":
+        if M == "M3":
+            got = {(r[0], r[1], r[2]): r[3:] for r in con.execute(
+                f"SELECT market, segment, benefit, sum(expected), sum(capped) FROM {cells} GROUP BY ALL").fetchall()}
+            bases = rows(ctx, "m3_bases")
+            for r in bases:
+                c = got.get((r["market"], r["segment"], r["benefit"]))
+                if c is None:
+                    fails.append(f"{_seg(r)} / {r['benefit']}: no policyholder-years")
+                    continue
+                if not _tol(c[0], c[1], tol):
+                    fails.append(f"{_seg(r)} / {r['benefit']}: the pool expectation is {c[0] / c[1] - 1:+.3%} from the capped developed cost"
+                                 if c[1] else f"{_seg(r)} / {r['benefit']}: no cost")
+                elif c[1]:
+                    worst = max(worst, abs(c[0] / c[1] - 1))
+                if not _tol(num(r["actual"]), c[1], 1e-9):
+                    fails.append(f"{_seg(r)} / {r['benefit']}: the table of base rates and the policyholder-years disagree")
+            base = {(mk, b): a or 0.0 for mk, b, _n, a in _base_totals(ctx, True)}
+            for mk, b in sorted({(r["market"], r["benefit"]) for r in bases}):
+                have = math.fsum(v[1] for k, v in got.items() if k[0] == mk and k[2] == b)
+                lost = math.fsum(num(x["claims_without_exposure_row"]) or 0.0 for x in bases if x["market"] == mk and x["benefit"] == b)
+                if not _tol(have + lost, base.get((mk, b), 0.0), TIE):
+                    fails.append(f"{mk} / {b}: the policyholder-years hold {have + lost:,.0f} of capped cost, the base tables {base.get((mk, b), 0.0):,.0f}")
+            stale = models.reads_changed(ctx["pool_dir"], manifest(ctx))
+            if stale:
+                fails.append(f"the tables of {', '.join(stale)} are not the ones M3 was read from: fit M3 again")
+            if not manifest(ctx).get("reads"):
+                fails.append("the manifest does not say which M1 and M2 the model was read from")
+        elif M == "M1":
             got = {(r[0], r[1], r[2]): r[3:] for r in con.execute(
                 f"SELECT market, segment, \"group\", sum(cnt), sum(fitted_visits), sum(amount), sum(fitted_cost) FROM {cells} GROUP BY ALL").fetchall()}
             for r in ok:
@@ -306,6 +373,11 @@ def g4_3(ctx):
     fails = sorted(set(fails))
     if fails:
         return Result(cid, fail_level(cid), f"{len(fails)} finding(s): {'; '.join(fails[:SHOW])}", value=len(fails), details=fails)
+    if M == "M3":
+        rd = manifest(ctx)["reads"]
+        return Result(cid, "PASS", f"the pool expectation equals the capped developed cost in every benefit group (largest gap "
+                                   f"{worst:.4%}), the policyholder-years tie to the base tables, and the tables read are those of "
+                                   f"{' and '.join(v['model_version'] for _k, v in sorted(rd.items()))}", value=round(worst, 6))
     if M == "M1":
         return Result(cid, "PASS", f"fitted visits equal actual in all {len(ok)} model(s) and tie to the base tables; the severity "
                                    f"models' fitted cost is within {worst:.2%} of actual (not a stop: the projection starts "
@@ -327,6 +399,13 @@ def g4_4(ctx):
     bad = missing(cid, ctx) or nothing_fitted(cid, ctx)
     if bad:
         return bad
+    if ctx["model"] == "M3":
+        ok, _no = fitted(ctx)
+        sizes = modeldata.spec("M3")["acceptance"][cid]["sizes_ly"]
+        tid = table_id(ctx, "m3_fit", ["market", "segment", "status", "k", "spread"])
+        txt = "; ".join(f"{_seg(r)}: K = {num(r['k']):,.0f} life-years, so Z is " + ", ".join(
+            f"{models.m3.z_of(s, num(r['k'])):.2f} at {s:,}" for s in sizes) + " life-years" for r in ok[:SHOW])
+        return Result(cid, fail_level(cid), f"the owner reviews K and the credibility it gives (table {tid}): {txt}", value=tid)
     if ctx["model"] == "M1":
         tid = table_id(ctx, "m1_trend", ["market", "segment", "group", "component", "annual_rate"]) + \
             table_id(ctx, "m1_season", ["market", "segment", "group", "month_of_year", "factor"])
@@ -348,6 +427,8 @@ def g4_5(ctx):
     bad = missing(cid, ctx) or nothing_fitted(cid, ctx)
     if bad:
         return bad
+    if ctx["model"] == "M3":
+        return Result(cid, "PASS", "not applicable to M3 (it has no one-way table): the relativities it uses are M2's, checked there")
     if ctx["model"] == "M1":
         t = [r for r in rows(ctx, "m1_trend") if r["component"] == "pmpm" and r["group"] == models.m1.ALL]
         txt = "; ".join(f"{_seg(r)}: mix-fixed {float(r['annual_rate']):+.1%}, raw {float(r['raw_rate']):+.1%}" for r in t if num(r["raw_rate"]) is not None)
@@ -373,6 +454,22 @@ def g4_6(ctx):
     if bad:
         return bad
     wide = []
+    if ctx["model"] == "M3":
+        mx = control.threshold("G4.6")["interval_width_max_share"]
+        ok, _no = fitted(ctx)
+        seen = []
+        for r in ok:
+            z, lo, hi = num(r["z_at_median"]), num(r["z_at_median_lo"]), num(r["z_at_median_hi"])
+            if lo is None or hi is None or not z:
+                wide.append(f"{_seg(r)}: no bootstrap interval for K")
+            elif (hi - lo) / z >= mx:
+                wide.append(f"{_seg(r)}: Z at the median size is {z:.3f} ({lo:.3f} to {hi:.3f})")
+            else:
+                seen.append(f"{_seg(r)}: Z at the median size {z:.3f} ({lo:.3f} to {hi:.3f}); K {num(r['k']):,.0f} ({num(r['k_lo']):,.0f} to {num(r['k_hi']):,.0f})")
+        if wide:
+            return Result(cid, fail_level(cid), f"the 90% bootstrap interval of Z at the median policyholder's size is {mx:.0%} of Z or "
+                                                f"more, or there is none: {'; '.join(wide[:SHOW])}", value=len(wide), details=wide)
+        return Result(cid, "PASS", f"the 90% bootstrap interval of Z at the median size is narrower than {mx:.0%} of Z: {'; '.join(seen[:SHOW])}")
     if ctx["model"] == "M1":
         mx = control.load("thresholds")["trend"]["governed_default_after_M1"]["interval_width_max_pts"]
         t = [r for r in rows(ctx, "m1_trend") if r["component"] == "pmpm"]

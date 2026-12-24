@@ -1,4 +1,5 @@
-"""A model version from fit to release (SPEC Stream 4 steps 1 to 7, Stream 5 steps 4 to 6), for M1 and M2.
+"""A model version from fit to release (SPEC Stream 4 steps 1 to 7, Stream 5 steps 4 to 6), for M1, M2 and M3.
+M3 is read from the files of M1 and M2 fitted on the same snapshot (a later model uses an earlier one's output).
 
   recover()       the model fitted on a synthetic sample with planted effects (gate G4.1's evidence)
   build()         the model fitted on one snapshot's base tables: tables, fitted cells, holdouts, manifest
@@ -15,11 +16,13 @@ import math
 import shutil
 from pathlib import Path
 
-from . import VERSION, control, export, m1, m2, modeldata, pool
+from . import VERSION, control, export, m1, m2, m3, modeldata, pool
 from . import contract as K
 from .glm import sig
 
-MODELS = ("M1", "M2")
+MODELS = ("M1", "M2", "M3")
+FIT = {"M1": "m1_fit", "M2": "m2_fit", "M3": "m3_fit"}
+READS = {"M1": ("m1_fit", "m1_trend", "m1_season"), "M2": ("m2_fit", "m2_relativities")}     # what M3 reads
 CONTROL = ("models", "thresholds", "bench", "crosswalk", "gates", "pool")
 TAIL = ["model_version", "spec", "snapshot_id"]
 SEG = ["market", "segment"]
@@ -50,8 +53,23 @@ TABLES = {
         "m2_lift": SEG + ["holdout", "measure", "part", "ly", "actual", "model", "one_way"],
         "m2_notes": SEG + ["note"],
     },
+    "M3": {
+        "m3_fit": SEG + ["status", "policyholders", "policyholders_in_k", "ly", "actual", "expected", "epv", "vhm", "k", "k_lo",
+                         "k_hi", "spread", "mean_ratio", "median_ly", "z_at_median", "z_at_median_lo", "z_at_median_hi",
+                         "bootstrap_resamples", "index_from"],
+        "m3_bases": SEG + ["benefit", "base_rate", "actual", "expected", "frequency_trend", "severity_trend",
+                           "claims_without_exposure_row"],
+        "m3_watch": SEG + ["pool_id", "policyholder_token", "latest_uwy", "uw_years", "ly", "latest_ly", "own_ratio", "z",
+                           "badge", "blended_ratio", "pool_expectation", "expected_cost", "premium", "expected_lr", "lr_lo",
+                           "lr_hi", "status"],
+        "m3_holdout": SEG + ["kind", "subject", "policyholders", "ly", "actual", "expected_blend", "expected_pool",
+                             "expected_own", "error_blend", "error_pool", "error_own", "k", "note"],
+        "m3_levels": SEG + ["factor", "level", "policyholders", "ly", "actual", "expected", "z"],
+        "m3_scored": SEG + ["kind", "subject", "pool_id", "policyholder_token", "ly", "actual_ratio", "own_ratio", "z"],
+        "m3_notes": SEG + ["note"],
+    },
 }
-CELLS = {"M1": "m1_cells.parquet", "M2": "m2_cells.parquet"}
+CELLS = {"M1": "m1_cells.parquet", "M2": "m2_cells.parquet", "M3": "m3_cells.parquet"}
 RECOVERY, MANIFEST, CARD, REVIEW = "recovery.json", "model_manifest.json", "model_card.md", "review.json"
 INVENTORY = "inventory.csv"
 INVENTORY_COLS = ["model", "version", "snapshot_id", "spec_version", "status", "owner", "risk_rating", "next_review",
@@ -117,9 +135,29 @@ def recover(model, progress=None):
     key = (model, control.load("models")["version"], VERSION, json.dumps(A, sort_keys=True))
     if key in _RECOVERED:
         return json.loads(_RECOVERED[key])
-    e, c, truth = modeldata.sample(A["sample_life_years"], A["sample_seed"], policyholders=A["sample_policyholders"])
+    if model == "M3":
+        # the spread between policyholders is the planted effect; the cedants' own effects are left out of the sample and
+        # the planted relativities and trend are given as M1's and M2's answer, so that the spread is the only unknown
+        pl = modeldata.planted()
+        e, c, truth = modeldata.sample(A["sample_life_years"], A["sample_seed"], policyholders=A["sample_policyholders"],
+                                       policyholder_sigma=pl["policyholder_sigma"], cedant_effect=False,
+                                       size_sigma=pl["size_sigma"])
+    else:
+        e, c, truth = modeldata.sample(A["sample_life_years"], A["sample_seed"], policyholders=A["sample_policyholders"])
     items = []
-    if model == "M1":
+    if model == "M3":
+        r = m3.fit_segment(e, c, m3.prior_from_truth(truth, sorted(c["benefit"].unique())), None, with_bootstrap=False)
+        f = r["fit"]
+        if f["status"] != "fitted":
+            items.append({"group": m3.ALL, "kind": "fit", "what": "fit", "planted": None, "found": None, "basis": "fitted",
+                          "note": f["status"]})
+        else:
+            items.append({"group": m3.ALL, "kind": "spread", "what": "spread between policyholders (root of the variance "
+                          "of their true cost ratios)", "planted": truth["policyholder_spread"], "found": round(f["spread"], 6),
+                          "basis": "points", "k": f["k"], "policyholders": f["policyholders_in_k"]})
+        if progress:
+            progress(f"planted effects, M3: {f['status']}")
+    elif model == "M1":
         groups = [m1.ALL] + sorted(b for b in c["benefit"].unique() if b not in modeldata.spec("M1")["by"]["exclude"])
         for g in groups:
             r = m1.fit_group(e, c, g, holdouts=False)
@@ -206,6 +244,9 @@ def outside(model, rec):
         elif i["kind"] == "season":
             if abs(f / p - 1) > A["season_tolerance"]:
                 bad.append(i)
+        elif i["kind"] == "spread":
+            if abs(f - p) * 100 > A["spread_tolerance_pts"]:
+                bad.append(i)
         elif abs(f / p - 1) > tol and not (i["share"] < A["min_share"] and i["lo"] <= p <= i["hi"]):
             bad.append(i)
     return bad
@@ -277,9 +318,40 @@ def _base(pool_dir, snapshot_id):
     return snap, base, man
 
 
+def _reads(pool_dir, snapshot_id):
+    """What M3 is read from: the tables of the models its spec names, as fitted on the same snapshot. Returns
+    ({model: {model_version, spec, files: {table: sha256}}}, {(market, segment): prior})."""
+    got, tabs = {}, {}
+    for dep in modeldata.spec("M3")["minimum"]["needs"]:
+        d = folder(pool_dir, snapshot_id, dep)
+        mf = d / MANIFEST
+        if not mf.exists():
+            raise ModelError(f"M3 is read from the files of {dep}: fit {dep} on snapshot {snapshot_id} first")
+        dm = json.loads(mf.read_text(encoding="utf-8"))
+        _unchanged(d, dm)
+        got[dep] = {"model_version": dm["model_version"], "spec": dm["spec"],
+                    "files": {f"{t}.csv": dm["files"][f"{t}.csv"] for t in READS[dep]}}
+        for t in READS[dep]:
+            tabs[t] = _read(d, t)
+    return got, m3.prior_from_tables(tabs["m1_trend"], tabs["m1_season"], tabs["m1_fit"], tabs["m2_relativities"], tabs["m2_fit"])
+
+
+def reads_changed(pool_dir, mm):
+    """The models M3 was read from whose files are no longer the ones it read (refitted, withdrawn or changed)."""
+    out = []
+    for dep, rd in sorted((mm.get("reads") or {}).items()):
+        d = folder(pool_dir, mm["snapshot_id"], dep)
+        for f, h in sorted(rd["files"].items()):
+            if not (d / f).exists() or export.sha256_file(d / f) != h:
+                out.append(dep)
+                break
+    return out
+
+
 def _fit(pool_dir, model, out, snap, base, man, fitted_by, target, progress, with_bootstrap, inv):
     """Fit and write every file of the model into out. Returns the manifest (not yet gated)."""
     sid = snap["snapshot_id"]
+    reads, priors = _reads(pool_dir, sid) if model == "M3" else (None, None)
     out.mkdir(parents=True, exist_ok=True)
     for f in files(model) + [MANIFEST, CARD, REVIEW, "G4.xlsx", "G4.md", "G5.xlsx", "G5.md"]:
         (out / f).unlink(missing_ok=True)
@@ -295,6 +367,7 @@ def _fit(pool_dir, model, out, snap, base, man, fitted_by, target, progress, wit
         info = modeldata.prepare(con, base, man)
         e, c = modeldata.frames(con)
         val = con.execute(f"SELECT max({modeldata.MONTH.format(d='valuation_date')}) FROM m_e0").fetchall()[0][0]
+        prem = modeldata.premium(con) if model == "M3" else None
         if model == "M1":
             P = modeldata.spec("M1")["projection"]
             if target:
@@ -319,6 +392,19 @@ def _fit(pool_dir, model, out, snap, base, man, fitted_by, target, progress, wit
                         d.insert(0, "market", mk)
                         cells.append(d)
                     say(f"M1 {mk} / {sg} / {g}: {r['fit'][0]['status']}")
+            elif model == "M3":
+                ps = None
+                if info["premium"]:
+                    ps = prem[(prem["market"] == mk) & (prem["segment"] == sg)]
+                r = m3.fit_segment(es, cs, priors.get((mk, sg)), ps, with_bootstrap, progress)
+                rows["m3_fit"].append({**head, **r["fit"]})
+                for t_, key in (("m3_bases", "bases"), ("m3_watch", "watch"), ("m3_holdout", "holdout"), ("m3_levels", "levels"),
+                                 ("m3_scored", "scored")):
+                    rows[t_] += [{**head, **x} for x in r[key]]
+                rows["m3_notes"] += [{**head, "note": n} for n in r["notes"]]
+                if r["cells"] is not None:
+                    cells.append(m3.long_cells(r["cells"], r["benefits"], r["rates"]))
+                say(f"M3 {mk} / {sg}: {r['fit']['status']}")
             else:
                 r = m2.fit_segment(es, cs, with_bootstrap, progress)
                 for t_, key in (("m2_fit", "fit"), ("m2_relativities", "relativities"), ("m2_coefficients", "coefficients"),
@@ -354,11 +440,15 @@ def _fit(pool_dir, model, out, snap, base, man, fitted_by, target, progress, wit
                               "used_for": "M2 severity and the spread behind Z; not inside the M1 trend"},
           "target": {"from": m1.month_name(tgt[0]), "months": tgt[1]} if tgt else None,
           "seeds": {"sample": S["acceptance"]["G4.1"]["sample_seed"],
-                    "bootstrap": S["bootstrap"]["seed"] if model == "M2" else None},
-          "bootstrap": bool(with_bootstrap) if model == "M2" else None,
+                    "bootstrap": S["bootstrap"]["seed"] if model != "M1" else None},
+          "bootstrap": bool(with_bootstrap) if model != "M1" else None,
           "rows": counts,
           "proposed_rules_in_use": proposed_rules(model) + man.get("proposed_rules_in_use", []),
           "open_rules": man.get("open_rules", [])}
+    if reads is not None:
+        mm["reads"] = reads
+        mm["premium"] = bool(info["premium"])
+        mm["large_claim_cap"]["used_for"] = S["experience"]["rule"]
     (out / CARD).write_text(card(model, mm, out), encoding="utf-8", newline="\n")
     mm["files"] = {f: export.sha256_file(out / f) for f in reviewed(model)}
     (out / MANIFEST).write_text(json.dumps(mm, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
@@ -378,7 +468,7 @@ def build(pool_dir, model, snapshot_id=None, fitted_by="", target=None, progress
         raise ModelError(f"the risk rating is one of: {', '.join(I['risk_ratings'])}")
     if str(next_review).strip():
         try:
-            dt.date.fromisoformat(str(next_review).strip())
+            next_review = dt.date.fromisoformat(str(next_review).strip()).isoformat()
         except ValueError:
             raise ModelError("the next review date is written as YYYY-MM-DD") from None
     pool_dir = Path(pool_dir)
@@ -449,14 +539,42 @@ def card(model, mm, out):
     n_prop = len([r for r in mm["proposed_rules_in_use"] if r.startswith(f"models.{model}")])
     if n_prop:
         L.append(f"- {K_['proposed'].format(n=n_prop)}")
-    fit = _read(out, "m1_fit" if model == "M1" else "m2_fit")
+    fit = _read(out, FIT[model])
     for r in fit:
         if r["status"] != "fitted":
-            L.append(f"- {K_['not_fitted'].format(what=seg(r) + ' / ' + (r['group'] if model == 'M1' else r['benefit']) + ': ' + r['status'][12:])}")
+            name = seg(r) + {"M1": " / " + r.get("group", ""), "M2": " / " + r.get("benefit", ""), "M3": ""}[model]
+            L.append(f"- {K_['not_fitted'].format(what=name + ': ' + r['status'][12:])}")
+    if model == "M3":
+        rd = mm["reads"]
+        L.append("- " + K_["m3_reads"].format(models="; ".join(f"{v['model_version']}, spec {v['spec']}" for _d, v in sorted(rd.items()))))
+        if not mm["premium"]:
+            L.append(f"- {K_['m3_no_premium']}")
+        for n in _read(out, "m3_notes"):
+            L.append(f"- {seg(n)}: {n['note']}")
     L += ["", f"## {sec[5]}", ""]
     rec = json.loads((Path(out) / RECOVERY).read_text(encoding="utf-8"))
     L.append(f"- {K_['recovery'].format(n=rec['compared'], bad=rec['outside'])}")
-    if model == "M1":
+    if model == "M3":
+        for r in fit:
+            if r["status"] == "fitted":
+                L.append("- " + K_["m3_fit"].format(seg=seg(r), k=_n(r["k"]), lo=_n(r["k_lo"]), hi=_n(r["k_hi"]), n=_n(r["policyholders_in_k"]),
+                                                    spread=_pct(r["spread"], False), ly=_n(r["median_ly"]), z=_n(r["z_at_median"], ".2f")))
+        hs = _read(out, "m3_holdout")
+        for r in hs:
+            if r["kind"] == m3.OOT and r["error_blend"]:
+                L.append("- " + K_["m3_holdout"].format(seg=seg(r), subject=r["subject"], n=_n(r["policyholders"]), eb=_n(r["error_blend"], ".4f"),
+                                                        ep=_n(r["error_pool"], ".4f"), eo=_n(r["error_own"], ".4f")))
+        oc = [r for r in hs if r["kind"] == m3.OOC and r["error_blend"]]
+        if oc:
+            L.append("- " + K_["m3_ooc"].format(n=len(oc), pool=len([r for r in oc if float(r["error_blend"]) <= float(r["error_pool"])]),
+                                                own=len([r for r in oc if float(r["error_blend"]) <= float(r["error_own"])])))
+        w = _read(out, "m3_watch")
+        if w:
+            L.append("- " + K_["m3_watch"].format(n=len(w), high=len([r for r in w if r["badge"] == "High"]),
+                                                  medium=len([r for r in w if r["badge"] == "Medium"]),
+                                                  low=len([r for r in w if r["badge"] == "Low"]),
+                                                  lr=len([r for r in w if r["expected_lr"] != ""])))
+    elif model == "M1":
         tr = _read(out, "m1_trend")
         by = {}
         for r in tr:
@@ -554,6 +672,9 @@ def released(pool_dir, model, snapshot_id):
     return bool(e) and e["status"] == modeldata.spec()["inventory"]["statuses"]["released"]
 
 
+_is_released = released          # release() has a parameter of that name
+
+
 def _same(a, b):
     return " ".join(str(a).split()).lower() == " ".join(str(b).split()).lower()
 
@@ -635,6 +756,12 @@ def release(pool_dir, model, snapshot_id=None, signoffs=None, released=None):
             if r.status == "FLAG" and r.signed and not _same(r.signed["signer"], need[g][1]):
                 raise ModelError(f"the Flag of {r.check_id} is not signed by {need[g][0]}: for a release, Flags of G4 are signed "
                                  f"by the model's owner and Flags of G5 by the independent reviewer (D-9)")
+    for dep in modeldata.spec(model).get("minimum", {}).get("needs", []):
+        if not _is_released(pool_dir, dep, mm["snapshot_id"]):
+            raise ModelError(f"{model} is read from {dep}: it is released only when {dep} is released on the same snapshot")
+    stale = reads_changed(pool_dir, mm)
+    if stale:
+        raise ModelError(f"the files of {', '.join(stale)} are not the ones {model} was read from: fit {model} again")
     return _enter(pool_dir, mm, out, released or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
 
 
@@ -650,6 +777,9 @@ def withdraw(pool_dir, model, reason, snapshot_id=None):
     hit = [i for i, r in enumerate(rows) if not r.get("withdrawn") and r["model"] == model and r["snapshot_id"] == snap["snapshot_id"]]
     if not hit:
         raise ModelError(f"{model} has no version on snapshot {snap['snapshot_id']} in the inventory")
+    for other in MODELS:
+        if model in modeldata.spec(other).get("minimum", {}).get("needs", []) and released(pool_dir, other, snap["snapshot_id"]):
+            raise ModelError(f"{other} is released on this snapshot and is read from {model}: withdraw {other} first")
     out = folder(pool_dir, snap["snapshot_id"], model)
     n = 1
     while (out.parent / "withdrawn" / f"{model}-{n}").exists():

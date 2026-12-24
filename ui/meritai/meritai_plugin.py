@@ -73,6 +73,7 @@ def state(tool, runner):
         # the same live submissions give the same snapshot, which is written once: the current one need not be the last
         want = {r["folder"] for r in live}
         found = [(s, _json(pl / "snapshots" / f"{s['snapshot_id']}.json")) for s in reversed(snaps)]
+        found = [(s, b) for s, b in found if not (b or {}).get("without")] or found      # never a pool without a client
         s, body = next(((s, b) for s, b in found if b and {x["folder"] for x in b["submissions"]} == want), found[0])
         snap = {"id": s["snapshot_id"], "created": s["created"], "submissions": int(s["submissions"]),
                 "cedants": int(s["cedants"]), "current": bool(body) and {x["folder"] for x in body["submissions"]} == want}

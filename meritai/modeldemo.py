@@ -1,9 +1,10 @@
-"""A demonstration pool for the models (P4 exit: G4 and G5 shown on synthetic data).
+"""A demonstration pool for the models (the exits of P4 and P5: G4 and G5 shown on synthetic data).
 
 M2 needs 20,000 life-years from five full-use cedants (D-3); the self-test's pool is a hundredth of that, and a pool of
 that size built through the whole chain (Merit-shaped runs, ingest, anonymisation) is a volume run. So this module
 writes the planted sample of meritai.modeldata straight into a pool folder as base tables: every cedant full-use, every
-month developed. What is not real about it, and is said in its manifest:
+month developed, each policyholder with its own planted level and size (for M3) and an earned premium. What is not real
+about it, and is said in its manifest:
   - a "life" is one line of the sample (a cedant's policyholder, age band, gender ...) carrying many life-years a month;
   - a claim line is a month's visits of such a line for one benefit, so the spread of visit costs is that of monthly
     means and the credibility (Z) of a level is higher than on visit-level data;
@@ -39,14 +40,18 @@ def build(pool_dir, life_years=None, seed=None, policyholders=None, created="202
     pool_dir = Path(pool_dir)
     if pool_dir.exists() and any(pool_dir.iterdir()):
         raise pool.PoolError(f"{pool_dir} is not empty: the demonstration pool is written into a new folder")
-    e, c, truth = modeldata.sample(life_years, seed, policyholders=policyholders, cell_id=True)
+    pl = modeldata.planted()
+    e, c, truth = modeldata.sample(life_years, seed, policyholders=policyholders, cell_id=True,
+                                   policyholder_sigma=pl["policyholder_sigma"], size_sigma=pl["size_sigma"], premium=True)
+    pc = modeldata.spec("M3")["premium"]["column"]
     E = bench.cfg()["experience"]
     last = int(e["midx"].max())
     val = f"{(last + 1) // 12:04d}-{(last + 1) % 12 + 1:02d}-01"          # first day of the month after the last one
     subs, regs = [], []
     for pid in sorted(e["pool_id"].unique()):
         sub = f"{pid}-DEMO-{seed}"
-        h = hashlib.sha256(f"{NOTE}|{sub}|{life_years}|{policyholders}|{truth['plant_version']}".encode("utf-8")).hexdigest()
+        h = hashlib.sha256(f"{NOTE}|{sub}|{life_years}|{policyholders}|{truth['plant_version']}|"
+                           f"{pl['policyholder_sigma']}|{pl['size_sigma']}|premium".encode("utf-8")).hexdigest()
         folder = f"{sub}_{h[:8]}"
         subs.append({"submission_id": sub, "folder": folder, "pool_id": pid, "market": D["market"], "valuation_date": val,
                      "hash": h, "files": {}, "gate_outcome": "PASS", "contract_version": NOTE, "path": "", "use": "full"})
@@ -80,7 +85,7 @@ def build(pool_dir, life_years=None, seed=None, policyholders=None, created="202
         con.execute(f"""COPY (SELECT pool_id, {sub_sql} AS submission_id, '{D['market']}' AS market, '{D['segment']}' AS segment,
                                      DATE '{val}' AS valuation_date, CAST(uwy AS BIGINT) AS "UWY", {mdate} AS month,
                                      CAST(cell AS BIGINT) AS "LifeID", policyholder_token, {', '.join(fc)},
-                                     ly AS {E['ly']}, true AS mature
+                                     ly AS {E['ly']}, prem AS "{pc}", true AS mature
                               FROM d_e ORDER BY ALL)
                         TO '{str(base / 'exposure.parquet').replace("'", "''")}' (FORMAT PARQUET, COMPRESSION ZSTD)""")
         con.execute(f"""COPY (SELECT pool_id, {sub_sql} AS submission_id, '{D['market']}' AS market, CAST(uwy AS BIGINT) AS "UWY",
@@ -98,8 +103,49 @@ def build(pool_dir, life_years=None, seed=None, policyholders=None, created="202
            "current_submissions": body["current"], "g2": {s["pool_id"]: "PASS" for s in subs},
            "data_use": {s["pool_id"]: "full" for s in subs}, "left_out": [],
            "control": {k: control.load(k)["version"] for k in ("crosswalk", "gates", "pool", "thresholds", "models")},
-           "sample": {"life_years": life_years, "seed": seed, "policyholders": policyholders, "plant_version": truth["plant_version"]},
+           "sample": {"life_years": life_years, "seed": seed, "policyholders": policyholders, "plant_version": truth["plant_version"],
+                      "policyholder_sigma": pl["policyholder_sigma"], "size_sigma": pl["size_sigma"], "premium": True},
            "rows": n, "files": {f: export.sha256_file(base / f) for f in ("claims.parquet", "exposure.parquet")},
            "proposed_rules_in_use": [], "open_rules": []}
     (base / "base_manifest.json").write_text(json.dumps(man, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     return sid, truth
+
+
+def leave_out(pool_dir, snapshot_id, pool_id, created="2026-01-01T00:00:00Z"):
+    """The demonstration pool without one cedant: a second snapshot with its base tables, as pool.snapshot(without=...)
+    and the base step give on a real pool. It is the prior of that cedant's client run (SPEC Stream 6 step 2).
+    Returns the snapshot id."""
+    pool_dir = Path(pool_dir)
+    if not is_demo(pool_dir):
+        raise pool.PoolError(f"{pool_dir} is not a demonstration pool")
+    snap = pool.load_snapshot(pool_dir, snapshot_id)
+    subs = [s for s in snap["submissions"] if s["pool_id"] != pool_id]
+    if len(subs) == len(snap["submissions"]) or not subs:
+        raise pool.PoolError(f"{pool_id} is not one of several cedants of snapshot {snap['snapshot_id']}")
+    body = {"submissions": subs, "current": {p: f for p, f in sorted(snap["current"].items()) if p != pool_id}}
+    sid = "S" + hashlib.sha256(json.dumps(body, sort_keys=True).encode("utf-8")).hexdigest()[:12]
+    sp = pool_dir / "snapshots" / f"{sid}.json"
+    if not sp.exists():
+        sp.write_text(json.dumps({"snapshot_id": sid, "incomplete_gate": False, **body, "without": [pool_id]}, indent=1, sort_keys=True)
+                      + "\n", encoding="utf-8", newline="\n")
+        pool._append(pool_dir / "register" / "snapshots.csv", pool.SNAP_COLS,
+                     {"created": created, "snapshot_id": sid, "submissions": len(subs), "cedants": len(body["current"])})
+    src, base = pool_dir / "base" / snap["snapshot_id"], pool_dir / "base" / sid
+    man = json.loads((src / "base_manifest.json").read_text(encoding="utf-8"))
+    base.mkdir(parents=True, exist_ok=True)
+    lit = "'" + str(pool_id).replace("'", "''") + "'"
+    con = K.connect()
+    try:
+        n = {}
+        for t in ("exposure", "claims"):
+            a, b = (str(x / f"{t}.parquet").replace("'", "''") for x in (src, base))
+            con.execute(f"COPY (SELECT * FROM read_parquet('{a}') WHERE pool_id <> {lit} ORDER BY ALL) TO '{b}' (FORMAT PARQUET, COMPRESSION ZSTD)")
+            n[t] = con.execute(f"SELECT count(*) FROM read_parquet('{b}')").fetchall()[0][0]
+    finally:
+        con.close()
+    man.update({"snapshot_id": sid, "current_submissions": body["current"], "without": [pool_id], "rows": n,
+                "g2": {p: v for p, v in man["g2"].items() if p != pool_id},
+                "data_use": {p: v for p, v in man["data_use"].items() if p != pool_id},
+                "files": {f: export.sha256_file(base / f) for f in ("claims.parquet", "exposure.parquet")}})
+    (base / "base_manifest.json").write_text(json.dumps(man, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    return sid

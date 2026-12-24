@@ -1,5 +1,5 @@
-"""Gate G5 (Release, per model), built in P4 for M1 and M2: validation on data the fit never saw, and the documents.
-G5.5 (the blend, M3) and G5.6 (the reserve range, M4) are built with their models in P5 and P6.
+"""Gate G5 (Release, per model), built in P4 for M1 and M2 and in P5 for M3: validation on data the fit never saw, and
+the documents. G5.5 (the blend) is M3's; G5.6 (the reserve range, M4) is built with its model in P6.
 
 ctx: as gate G4 (meritai/checks/g4.py). The holdout figures are added up again here from the holdout tables."""
 import hashlib
@@ -13,7 +13,52 @@ from .g4 import SHOW, _seg, missing, nothing_fitted, num, rows
 
 
 def _hold(ctx):
-    return rows(ctx, "m1_holdout" if ctx["model"] == "M1" else "m2_holdout")
+    return rows(ctx, {"M1": "m1_holdout", "M2": "m2_holdout", "M3": "m3_holdout"}[ctx["model"]])
+
+
+def _rescored(ctx):
+    """M3: the three holdout errors worked out again from the scored policyholders (m3_scored).
+    {(market, segment, kind, subject): {"n", "error_blend", "error_pool", "error_own"}}."""
+    acc = {}
+    for r in rows(ctx, "m3_scored"):
+        ly, a, own, z = (num(r[c]) for c in ("ly", "actual_ratio", "own_ratio", "z"))
+        if None in (ly, a, own, z) or ly <= 0:
+            continue
+        t = acc.setdefault((r["market"], r["segment"], r["kind"], r["subject"]), [0, 0.0, 0.0, 0.0, 0.0])
+        t[0] += 1
+        t[1] += ly
+        t[2] += ly * (a - (z * own + 1.0 - z)) ** 2
+        t[3] += ly * (a - 1.0) ** 2
+        t[4] += ly * (a - own) ** 2
+    return {k: {"n": t[0], "error_blend": math.sqrt(t[2] / t[1]), "error_pool": math.sqrt(t[3] / t[1]),
+                "error_own": math.sqrt(t[4] / t[1])} for k, t in acc.items()}
+
+
+def _agrees(r, again):
+    """A row of m3_holdout against the errors worked out again: None when they agree, else what differs."""
+    tol = modeldata.spec()["common"]["tie"]["rel_tolerance"]
+    g = again.get((r["market"], r["segment"], r["kind"], r["subject"]))
+    n = int(num(r["policyholders"]) or 0)
+    if g is None:
+        return None if n == 0 else "no scored policyholder behind it"
+    if g["n"] != n:
+        return f"{n} policyholders in the table, {g['n']} scored"
+    for c in ("error_blend", "error_pool", "error_own"):
+        v = num(r[c])
+        if v is None or abs(v - g[c]) > tol * max(abs(v), abs(g[c]), 1e-12):
+            return f"{c.replace('_', ' ')} is {r[c] or 'empty'} in the table and {g[c]:.6g} from the scored policyholders"
+    return None
+
+
+def _pooled(rs, col):
+    """Root of the life-year weighted mean squared error over holdout rows that each carry such an error."""
+    w = t = 0.0
+    for r in rs:
+        e, ly = num(r[col]), num(r["ly"]) or 0.0
+        if e is not None and ly > 0:
+            w += ly
+            t += ly * e * e
+    return math.sqrt(t / w) if w > 0 else None
 
 
 def _ae(a, e):
@@ -41,10 +86,11 @@ def g5_1(ctx):
     T = control.threshold(cid)
     M = ctx["model"]
     whole = models.m1.ALL
-    hs = [r for r in _hold(ctx) if r["kind"] == "out_of_time" and (r["group"] if M == "M1" else r["benefit"]) == whole]
+    col = "expected_blend" if M == "M3" else "expected"
+    hs = [r for r in _hold(ctx) if r["kind"] == "out_of_time" and (M == "M3" or (r["group"] if M == "M1" else r["benefit"]) == whole)]
     fails, seen = [], []
     for r in hs:
-        ae = _ae(num(r["actual"]), num(r["expected"]))
+        ae = _ae(num(r["actual"]), num(r[col]))
         if ae is None:
             fails.append(f"{_seg(r)}: the held-out year could not be scored ({r['note'] or 'no expected cost'})")
         elif not (T["ae_min"] <= ae <= T["ae_max"]):
@@ -69,6 +115,8 @@ def g5_2(ctx):
     out, n = [], 0
     if ctx["model"] == "M1":
         lv = [(f"{_seg(r)} / {r['group']}", r) for r in _hold(ctx) if r["kind"] == "out_of_time" and r["group"] != models.m1.ALL]
+    elif ctx["model"] == "M3":
+        lv = [(f"{_seg(r)} / {r['factor']} = {r['level']}", r) for r in rows(ctx, "m3_levels")]
     else:
         lv = [(f"{_seg(r)} / {r['factor']} = {r['level']}", r) for r in rows(ctx, "m2_levels")]
     for name, r in lv:
@@ -97,6 +145,30 @@ def g5_3(ctx):
     if bad:
         return bad
     M = ctx["model"]
+    if M == "M3":
+        hs = [r for r in _hold(ctx) if r["kind"] == "out_of_cedant"]
+        fails, seen = [], []
+        again = _rescored(ctx)
+        fails += [f"{_seg(r)}, cedant left out {r['subject']}: the holdout table does not agree with the scored policyholders "
+                  f"({_agrees(r, again)})" for r in hs if _agrees(r, again)]
+        for mk, sg in sorted({(r["market"], r["segment"]) for r in hs}):
+            rs = [r for r in hs if (r["market"], r["segment"]) == (mk, sg)]
+            scored = [r for r in rs if num(r["error_blend"]) is not None and num(r["error_pool"]) is not None]
+            b, p_, o = _pooled(scored, "error_blend"), _pooled(scored, "error_pool"), _pooled(scored, "error_own")
+            if b is None or p_ is None:
+                fails.append(f"{mk} / {sg}: no cedant left out could be scored")
+            elif len(scored) < len(rs):
+                fails.append(f"{mk} / {sg}: {len(rs) - len(scored)} of {len(rs)} cedant(s) left out could not be scored")
+            elif b > p_ + 1e-12:
+                fails.append(f"{mk} / {sg}: the blend's error is {b:.4f}, the pool expectation alone {p_:.4f} ({len(scored)} cedant(s) left out)")
+            else:
+                seen.append(f"{mk} / {sg}: blend {b:.4f}, pool expectation alone {p_:.4f}, own experience alone "
+                            f"{'not scored' if o is None else format(o, '.4f')} ({len(scored)} of {len(rs)} cedant(s) scored)")
+        if not hs:
+            fails.append("no cedant was left out")
+        if fails:
+            return Result(cid, fail_level(cid), f"predicting the policyholders of a cedant left out: {'; '.join(fails[:SHOW])}", value=len(fails), details=fails)
+        return Result(cid, "PASS", f"error on the policyholders of a cedant left out of the base rates and of K: {'; '.join(seen[:SHOW])}")
     base_col, base_name = ("expected_no_trend", "no trend") if M == "M1" else ("expected_pool", "the pool average")
     hs = [r for r in _hold(ctx) if r["kind"] == "out_of_cedant" and (M == "M2" or r["group"] == models.m1.ALL)]
     segs = sorted({(r["market"], r["segment"]) for r in hs})
@@ -134,6 +206,9 @@ def g5_4(ctx):
     if bad:
         return bad
     fails, seen = [], []
+    if ctx["model"] == "M3":
+        return Result(cid, "PASS", "not applicable to M3: its measure against today's method is the error of the blend against "
+                                   "the pool expectation alone and own experience alone, which is G5.5")
     if ctx["model"] == "M1":
         hs = [r for r in _hold(ctx) if r["kind"] == "out_of_time" and r["group"] == models.m1.ALL]
         for r in hs:
@@ -174,6 +249,43 @@ def g5_4(ctx):
             fails.append("no lift table was built")
     if fails:
         return Result(cid, fail_level(cid), f"not strictly better than today's method: {'; '.join(fails[:SHOW])}", value=len(fails), details=fails)
+    return Result(cid, "PASS", "; ".join(seen[:SHOW]))
+
+
+# ------------------------------------------------------------------------------------------------------------ G5.5
+@check("G5.5")
+def g5_5(ctx):
+    cid = "G5.5"
+    bad = missing(cid, ctx)
+    if bad:
+        return bad
+    scope = modeldata.spec()["common"]["gate_scope"][cid]
+    if ctx["model"] not in scope:
+        return Result(cid, "PASS", f"not applicable to {ctx['model']}: the check is of the credibility blend ({', '.join(scope)})")
+    bad = nothing_fitted(cid, ctx)
+    if bad:
+        return bad
+    hs = [r for r in _hold(ctx) if r["kind"] == "out_of_time"]
+    fails, seen = [], []
+    again = _rescored(ctx)
+    for r in hs:
+        b, p_, o = num(r["error_blend"]), num(r["error_pool"]), num(r["error_own"])
+        if None in (b, p_, o) or not (num(r["policyholders"]) or 0):
+            fails.append(f"{_seg(r)}: the held-out year could not be scored ({r['note'] or 'no policyholder with enough years before it'})")
+            continue
+        odd = _agrees(r, again)
+        if odd:
+            fails.append(f"{_seg(r)}: the holdout table does not agree with the scored policyholders ({odd})")
+            continue
+        g = again[(r["market"], r["segment"], r["kind"], r["subject"])]     # the verdict rests on the figures worked out here
+        b, p_, o = g["error_blend"], g["error_pool"], g["error_own"]
+        txt = (f"{_seg(r)}: on UW year {r['subject']}, {num(r['policyholders']):,.0f} policyholders, the blend's error is {b:.4f}, "
+               f"the pool expectation alone {p_:.4f}, own experience alone {o:.4f}")
+        (seen if b < p_ and b < o else fails).append(txt)
+    if not hs:
+        fails.append("no out-of-time holdout was run")
+    if fails:
+        return Result(cid, fail_level(cid), f"the blend does not beat both extremes: {'; '.join(fails[:SHOW])}", value=len(fails), details=fails)
     return Result(cid, "PASS", "; ".join(seen[:SHOW]))
 
 

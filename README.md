@@ -89,23 +89,26 @@ What leaves a Merit run is exactly the list in `control/pool.json` (`tables`); t
 under `dropped`. A text value is kept only when it is on a closed list (`vocabulary`); any other value leaves as an
 `Unlisted-...` token and is counted in the submission manifest, so read those counts first on a new cedant. Every rule there marked `proposed` or `open` is waiting for the owner.
 
-## Models M1 and M2
+## Models M1, M2 and M3
 - **M1, trend and projection.** The market's yearly trend in visits and in cost per visit with the mix of members held
   fixed, the month-of-year pattern, and the cost per member projected to a target period with a 90% range.
 - **M2, relativities.** What each rating factor does to cost when the others are held fixed, per benefit group, with a
   90% range per figure. It needs 20,000 life-years from five full-use cedants; under that it says "not fitted".
-- Both are specified in `control/models.json`. Version 0.1 of the specs is recorded as accepted on the owner's reply of
+- **M3, credibility blend.** Each policyholder's own cost against what the pool expects for its mix of members (M2's
+  relativities, M1's trend), blended by its size: Z = life-years / (life-years + K). It gives the watch list of expected
+  loss ratios. It is read from the M1 and M2 of the same snapshot, so it is fitted after them and released after them.
+- All three are specified in `control/models.json`. Version 0.1 of the specs is recorded as accepted on the owner's reply of
   24 December; version 0.2 carries what the build and its review changed and is **not signed**, so every output is
   stamped "spec not signed" and no model is released.
 
 | Step | Launcher | It asks for |
 | --- | --- | --- |
-| Fit a model and run gates G4 and G5 | `14_Fit_model.cmd` | The pool folder, M1 or M2, your name, the model owner, a risk rating, the next review date, the sign-off file |
+| Fit a model and run gates G4 and G5 | `14_Fit_model.cmd` | The pool folder, M1, M2 or M3, your name, the model owner, a risk rating, the next review date, the sign-off file |
 | Run the gates again after a Flag was signed (`12_Sign_a_flag.cmd`) | `15_Model_gates_again.cmd` | The pool folder, the model, the sign-off file. Nothing is fitted |
 | Independent review | `16_Review_model.cmd` | The reviewer's name (not the fitter's and not the model owner's). The model is fitted a second time and every file must come out identical |
 | Release | `17_Release_model.cmd` | Refused until the spec is signed, both gates pass, the files are as reviewed, G4's Flags are signed by the model owner named at the fit and G5's by the reviewer |
 | Withdraw a version | `18_Withdraw_model.cmd` | The snapshot ID and the reason. The files are kept |
-| See both models on made-up data | `19_Model_demonstration.cmd` | Nothing. About ten minutes |
+| See the three models on made-up data | `19_Model_demonstration.cmd` | Nothing. About a quarter of an hour |
 
 A model's files are in `<pool>\models\<snapshot ID>\<model>`: its tables (CSV), `model_card.md`, `G4.xlsx`, `G5.xlsx`,
 and the report of the planted-effects test. `<pool>\models\inventory.csv` lists every version with its owner, risk
@@ -113,7 +116,30 @@ rating, next review date and gate outcomes. G4's Flags are signed in the role "M
 "Independent reviewer".
 
 The demonstration pool is not a pool of Merit runs: it is the planted effects written straight into base tables, large
-enough (2,000,000 life-years) for the checks to show the method and not the noise. It says so in its manifest.
+enough (2,000,000 life-years, 200 policyholders per cedant) for the checks to show the method and not the noise. It says
+so in its manifest.
+
+## A client's prediction
+A prediction for one client reads released models and fits nothing. The models may hold nothing of the client, so they
+are fitted on the pool without it.
+
+| Step | Launcher | It asks for |
+| --- | --- | --- |
+| 1. Take the pool without the client | `20_Client_prior_snapshot.cmd` | The pool folder and the client's pool ID. It prints the new snapshot ID |
+| 2. Fit, review and release M1, M2 and M3 on that snapshot | `14` to `17`, each with that snapshot ID | As for any model |
+| 3. Make the prediction | `21_Client_prediction.cmd` | The pool folder, the client's pool ID, the snapshot ID of step 1, your name. Optional: a scenario name, a start month, a rate change, a trend in place of M1's |
+
+The result is in `<pool>\client\<snapshot ID of the whole pool>\<pool ID>\prediction\<scenario>`: `prediction.md` (the summary to read
+first), `prediction.csv` (the result, its range and every component), the client's policyholders, the client's mix
+against the model's domain, and the report of gate G6. A typed trend, rate change or start month needs a scenario name and gets its own folder; a
+name stands for one set of inputs. `scenario_log.csv` beside the scenarios lists every run. A prediction whose gate G6
+did not pass has a file `NOT_FOR_USE.txt` beside it.
+
+What the result does not hold, and says so: a load for cost above the large-claim cap (0 until model M5 is built), the
+blend of thin development, a file for Merit's PNLR, and any benefit group the models do not cover (the summary gives the
+client's cost in them; the premium is whole, so the loss ratio is low by that share). A client must be in the pool to be
+predicted. With M2's minimum of five cedants, a pool member's prior needs six full-use cedants in the pool. Every rule of the client run is a proposal waiting for the
+owner (`control/models.json`, `client`).
 
 ## Reading a gate report
 

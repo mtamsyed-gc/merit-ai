@@ -1,4 +1,5 @@
-"""P4: models M1 (trend and projection) and M2 (relativities), their versions, card, inventory, review and release.
+"""P4 and P5: models M1 (trend and projection), M2 (relativities) and M3 (expected loss ratio by policyholder), their
+versions, card, inventory, review and release.
 Synthetic data only. The fail-on-purpose cases of gates G4 and G5 are in test_gate_cases.py."""
 import csv
 import json
@@ -9,7 +10,7 @@ import pandas as pd
 import statsmodels.api as sm
 from helpers import bench_pool, done, ok, sign_flags, tmpdir
 
-from meritai import control, export, gates, glm, modeldata, modeldemo, models
+from meritai import client, control, export, gates, glm, m3, modeldata, modeldemo, models, pool
 
 MD, TH = control.load("models"), control.load("thresholds")
 # small and quick: fewer policyholders in the samples, fewer resamples. In memory only; the control files keep theirs.
@@ -68,6 +69,20 @@ bad_cost = pd.DataFrame({"f": ["a", "a", "b", "b", "a", "b"], "ly": [10.0] * 6, 
 fb = glm.fit(glm.Design.of(bad_cost, ["f"]), bad_cost, reported=False)
 ok(not fb.ok and "zero or less" in fb.reason, "a cell with visits and no cost: the cost model is not fitted and says why (the plan is silent)")
 
+# ---- Buhlmann-Straub against values worked by hand: A has 10 life-years in each of two years at 1.0 and 1.2 of its
+#      expectation, B has 30 and 30 at 0.8 and 0.9
+bs = pd.DataFrame({"market": "m", "segment": "s", "pool_id": "P", "policyholder_token": ["A", "A", "B", "B"], "uwy": [1, 2, 1, 2],
+                   "ly": [10.0, 10.0, 30.0, 30.0], "E": [100.0, 100.0, 300.0, 300.0], "A": [100.0, 120.0, 240.0, 270.0]})
+bs["X"] = bs["A"] / bs["E"]
+st = m3.stats(bs)
+est = m3.estimate(st["n"], st["w"], st["xbar"], st["s"])
+ok(abs(est["epv"] - 0.175) < 1e-12 and abs(est["vhm"] - 0.7625 / 30) < 1e-12 and abs(est["k"] - 0.175 / (0.7625 / 30)) < 1e-9
+   and abs(est["mean"] - 0.9125) < 1e-12 and abs(m3.z_of(20.0, est["k"]) - 20 / (20 + 0.175 * 30 / 0.7625)) < 1e-12,
+   "Buhlmann-Straub by hand: process variance 0.175, variance between policyholders 0.7625 / 30, K = 6.885, Z of 20 life-years 0.744")
+flat = m3.estimate([2, 2], [20.0, 60.0], [1.0, 1.0], [0.2, 0.15])
+ok(flat["k"] is None and m3.z_of(20.0, None) == 0.0 and m3.estimate([1], [20.0], [1.0], [0.0])["k"] is None,
+   "no difference between policyholders, or one policyholder only: no K, and Z is 0")
+
 # ---- the planted sample: what is planted is what the plant file says
 truth = modeldata.planted()
 e, c, t2 = modeldata.sample(50000, 5, policyholders=10)
@@ -75,10 +90,18 @@ ok(t2 == truth and abs(float(e["ly"].sum()) - 50000) < 1e-6 and set(c["benefit"]
    and abs(np.prod(truth["seasonality"]) - 1) < 1e-9, "sample: the life-years asked for, every benefit, seasonal factors centred on 1")
 e2, c2, _ = modeldata.sample(50000, 5, policyholders=10)
 ok(e.equals(e2) and c.equals(c2), "the same seed draws the same sample")
+e3, c3, _ = modeldata.sample(50000, 5, policyholders=10, policyholder_sigma=truth["policyholder_sigma"], size_sigma=truth["size_sigma"],
+                             premium=True)
+lr3 = float(c3["amount"].sum()) / float(e3["prem"].sum())
+sz = e3.groupby("policyholder_token")["ly"].sum()
+ok(e3[["policyholder_token", "age_band", "gender", "network_tier_pooled", "midx"]].equals(e[["policyholder_token", "age_band", "gender", "network_tier_pooled", "midx"]])
+   and abs(float(e3["ly"].sum()) - 50000) < 1e-6 and 0.6 < lr3 < 1.1 and float(sz.max() / sz.min()) > 20
+   and abs(truth["policyholder_spread"] - np.sqrt(np.exp(truth["policyholder_sigma"] ** 2) - 1)) < 1e-6,
+   "sample for M3: the same policyholders and attributes, sizes spread, a premium, and the planted spread is the plant file's")
 
 # ---- demonstration pool: both models through the gates
 P = tmpdir("meritai_mpool_") / "pool"
-SID, _ = modeldemo.build(P, life_years=2000000, policyholders=30)
+SID, _ = modeldemo.build(P, life_years=300000, policyholders=100)
 bman = json.loads((P / "base" / SID / "base_manifest.json").read_text(encoding="utf-8"))
 ok("demonstration" in bman and all(v == "full" for v in bman["data_use"].values()) and len(bman["data_use"]) == 6,
    "demonstration pool: six cedants in full use, marked as a demonstration in its manifest")
@@ -113,10 +136,11 @@ def refused(fn, word):
 
 # the spec as it stands: not signed
 ok(not models.signed("M1") and not models.signed("M2"), "the specs in the control file are not signed (0.2 waits for the owner)")
-ok(refused(lambda: models.build(P, "M3", fitted_by="A"), "unknown model") and refused(lambda: models.build(P, "M1"), "name")
+ok(refused(lambda: models.build(P, "M9", fitted_by="A"), "unknown model") and refused(lambda: models.build(P, "M1"), "name")
+   and refused(lambda: models.build(P, "M3", fitted_by="A"), "fit M1")
    and refused(lambda: models.build(P, "M1", fitted_by="A", risk_rating="Severe"), "risk rating")
    and refused(lambda: models.build(P, "M1", fitted_by="A", next_review="next April"), "YYYY-MM-DD"),
-   "a fit needs a model of this release, the fitter's name, a listed risk rating and a date")
+   "a fit needs a model of this release, the fitter's name, a listed risk rating and a date; M3 needs M1 and M2 fitted first")
 mm, out, runs = models.build_gated(P, "M1", fitted_by="Fitter One", **INV)
 card = (out / models.CARD).read_text(encoding="utf-8")
 ok(not mm["spec_signed"] and "spec not signed" in mm["spec"] and "has not signed" in card
@@ -133,7 +157,7 @@ ok(refused(lambda: models.release(P, "M1"), "not signed"), "release refuses a mo
 s4, s5 = statuses(runs[0]), statuses(runs[1])
 ok(s4["G4.1"] == "PASS" and s4["G4.2"] == "PASS" and s4["G4.3"] == "PASS" and s4["G4.4"] == "FLAG" and s4["G4.5"] == "PASS"
    and s5["G5.1"] == "PASS" and s5["G5.3"] == "PASS" and s5["G5.4"] == "PASS" and s5["G5.7"] == "STOP"
-   and s5["G5.5"] == "NOT_BUILT" and s5["G5.6"] == "NOT_BUILT" and (mm["g4"], mm["g5"]) == ("FLAG", "STOP"),
+   and s5["G5.5"] == "PASS" and s5["G5.6"] == "NOT_BUILT" and (mm["g4"], mm["g5"]) == ("FLAG", "STOP"),
    f"M1 gates on the pool: G4 waits for the owner's Flag, G5 for the review (got {s4} {s5})")
 
 # signed specs (in memory): the whole road to a release
@@ -167,7 +191,7 @@ for M in models.MODELS:
        and before == {f: (out / f).read_bytes() for f in models.reviewed(M)} and not (out.parent / f"{M}.rerun").exists(),
        f"{M}: the review fits the model again, finds every file identical and leaves the version as it was")
     ok((mm["g4"], mm["g5"]) == ("PASS", "PASS") and statuses(runs[1])["G5.7"] == "PASS",
-       f"{M}: after the review both gates pass (G5.5 and G5.6 are written for M3 and M4)")
+       f"{M}: after the review both gates pass (G5.6 is written for M4 and waits for its phase)")
     ok(refused(lambda: models.release(P, M, signoffs=gates.load_signoffs(wrong)), "not signed by"),
        f"{M}: Flags signed by the fitter in the owner's and the reviewer's role: not released")
     rvk = (out / models.REVIEW).read_bytes()
@@ -206,6 +230,32 @@ ok(statuses(r2[1])["G5.7"] == "STOP" and "changed" in [x for x in r2[1].results 
    "... and gate G5.7 says the review is of another fit")
 (out / "m2_relativities.csv").write_bytes(keep)
 
+# M3 is read from M1 and M2
+mm3, out3, so3 = res["M3"]
+with open(out3 / "m3_watch.csv", newline="", encoding="utf-8") as f:
+    watch = list(csv.DictReader(f))
+with open(out3 / "m3_fit.csv", newline="", encoding="utf-8") as f:
+    fit3 = list(csv.DictReader(f))
+lrs = [float(r["expected_lr"]) for r in watch]
+ok(sorted(mm3["reads"]) == ["M1", "M2"] and mm3["reads"]["M2"]["model_version"] == res["M2"][0]["model_version"]
+   and mm3["reads"]["M1"]["files"]["m1_trend.csv"] == export.sha256_file(res["M1"][1] / "m1_trend.csv") and mm3["premium"],
+   "M3: the manifest names the M1 and M2 versions it was read from, with the hash of each table read")
+ok(len(fit3) == 1 and fit3[0]["status"] == "fitted" and float(fit3[0]["k"]) > 0 and float(fit3[0]["k_lo"]) < float(fit3[0]["k"]) < float(fit3[0]["k_hi"])
+   and len(watch) == 600 and lrs == sorted(lrs, reverse=True) and all(0 <= float(r["z"]) <= 1 for r in watch)
+   and all(float(r["lr_lo"]) <= float(r["expected_lr"]) <= float(r["lr_hi"]) for r in watch)
+   and {r["badge"] for r in watch} == {"High", "Medium", "Low"},
+   "M3: one K with its interval; the watch list holds every policyholder, highest expected loss ratio first, each with Z, badge and range")
+w0 = watch[0]
+z0 = float(w0["ly"]) / (float(w0["ly"]) + float(fit3[0]["k"]))
+ok(abs(z0 - float(w0["z"])) < 1e-5 and abs(z0 * float(w0["own_ratio"]) + 1 - z0 - float(w0["blended_ratio"])) < 1e-5
+   and abs(float(w0["blended_ratio"]) * float(w0["pool_expectation"]) / float(w0["expected_cost"]) - 1) < 1e-5
+   and abs(float(w0["expected_cost"]) / float(w0["premium"]) - float(w0["expected_lr"])) < 1e-5,
+   "M3: a watch-list row by hand: Z = w / (w + K), blend = Z x own + 1 - Z, cost = blend x pool expectation, loss ratio = cost / premium")
+card3 = (out3 / models.CARD).read_text(encoding="utf-8")
+ok("Read from M1-" in card3 and "P00" not in card3.split("## Validation results")[1] and "-H0" not in card3,
+   "M3: the card names the models it was read from and no policyholder")
+ok(refused(lambda: models.release(P, "M3", signoffs=so3), "released only when"), "M3 is not released before M1 and M2 are")
+
 # release, freeze, withdraw
 for M in models.MODELS:
     mm, out, so = res[M]
@@ -224,12 +274,103 @@ for M in models.MODELS:
        and export.sha256_file(out / models.MANIFEST) == models.entry(P, M, SID)["manifest_sha256"]
        and (inv0 is None or inv0 == (P / "models" / models.INVENTORY).read_bytes()),
        f"{M}: the gates run again on the released version write nothing: manifest, reports and inventory stay as released")
+# ---- a client run (Stream 6) read from the released models. The prior here is the whole pool, which holds the client:
+#      every figure is checked by hand, and gate G6 stops on exactly that (the passing road is in test_gate_cases.py)
+def crefused(fn, word):
+    try:
+        fn()
+    except client.ClientError as x:
+        return word in str(x)
+    return False
+
+
+CA = dict(prepared_by="Actuary One", as_of="2026-12-31", when="2026-12-31T00:00:00Z")
+ok(crefused(lambda: client.predict(P, "P003", SID, prepared_by=" "), "names the person")
+   and crefused(lambda: client.predict(P, "P999", SID, **CA), "no submission")
+   and crefused(lambda: client.predict(P, "P003", "", **CA), "prior snapshot")
+   and crefused(lambda: client.predict(P, "P003", SID, scenario="rate up", **CA), "scenario name")
+   and crefused(lambda: client.predict(P, "P003", SID, trend=-1, **CA), "not a scenario")
+   and crefused(lambda: client.predict(P, "P003", SID, prepared_by="A", as_of="next week"), "YYYY-MM-DD")
+   and crefused(lambda: client.predict(P, "P003", SID, scenario="later", target_start="2027/01", **CA), "YYYY-MM")
+   and crefused(lambda: client.predict(P, "P003", SID, scenario="later", target_start="2027-13", **CA), "YYYY-MM"),
+   "a client run needs the preparer's name, a client of the snapshot, a prior snapshot, a plain scenario name and sensible figures")
+ok(crefused(lambda: client.predict(P, "P003", SID, trend=0.05, **CA), "give it a name")
+   and crefused(lambda: client.predict(P, "P003", SID, rate_change=0.1, **CA), "give it a name")
+   and crefused(lambda: client.predict(P, "P003", SID, target_start="2030-01", **CA), "give it a name"),
+   "a typed trend, rate change or target period is never run under the name base")
+LO = modeldemo.leave_out(P, SID, "P003")
+ok(pool.load_snapshot(P)["snapshot_id"] == SID and pool.load_snapshot(P, LO).get("without") == ["P003"]
+   and "P003" not in pool.load_snapshot(P, LO)["current"] and len(pool.load_snapshot(P, LO)["current"]) == 5,
+   "the pool without a client is a snapshot of its own, and is never taken for the pool's latest snapshot")
+ok(crefused(lambda: client.predict(P, "P003", LO, SID, **CA), "not fitted on the prior snapshot"),
+   "a client run on a prior snapshot with no models: refused (it reads released models, it fits nothing)")
+cm, cout, g6 = client.predict(P, "P003", SID, **CA)
+with open(cout / "prediction.csv", newline="", encoding="utf-8") as f:
+    pr = list(csv.DictReader(f))
+r0 = pr[0]
+fv = lambda k: float(r0[k])      # noqa: E731
+k3 = float(fit3[0]["k"])
+ok(len(pr) == 1 and r0["status"] == "predicted" and (r0["window_from"], r0["window_to"], r0["target_from"]) == ("2026-01", "2026-12", "2027-01")
+   and r0["client"] == "P003" and r0["prior_snapshot"] == SID and cout == P / "client" / SID / "P003" / "prediction" / "base",
+   "client run: the window is the latest 12 developed months, the target the 12 months after it")
+ok(fv("result") == fv("pool_expectation") * fv("client_adjustment") + fv("large_loss_load") and fv("large_loss_load") == 0.0
+   and abs(fv("z") - fv("ly") / (fv("ly") + k3)) < 1e-5 and abs(fv("own_ratio") - fv("actual") / fv("expected")) < 1e-5
+   and abs(fv("client_adjustment") - (fv("z") * fv("own_ratio") + 1 - fv("z"))) < 2e-6
+   and abs(fv("projected_lr") - fv("result") / fv("projected_premium")) < 1e-6 and fv("premium_window") == fv("projected_premium")
+   and fv("result_lo") < fv("result") < fv("result_hi") and fv("lr_lo") < fv("projected_lr") < fv("lr_hi"),
+   "client run by hand: result = pool expectation x client adjustment + 0; Z = w / (w + K); adjustment = Z x own + 1 - Z; loss ratio = result / premium")
+ok(abs(fv("trend_factor") - (1 + truth["frequency_pa"]) * (1 + truth["severity_pa"])) < 0.02 and fv("outside_domain_share") <= 1.0,
+   f"client run: from the window to the target the expectation moves by M1's trend (got {fv('trend_factor'):.4f})")
+with open(cout / "prediction_policyholders.csv", newline="", encoding="utf-8") as f:
+    cw = list(csv.DictReader(f))
+mine = {r["policyholder_token"]: r for r in watch if r["pool_id"] == "P003"}
+ok(len(cw) == 100 and all(r["pool_id"] == "P003" for r in cw)
+   and all(abs(float(r["z"]) - float(mine[r["policyholder_token"]]["z"])) < 1e-9 and abs(float(r["expected_cost"]) / float(mine[r["policyholder_token"]]["expected_cost"]) - 1) < 1e-6 for r in cw),
+   "client run: its policyholders are listed as in M3's watch list (here the prior is the same pool, so the same figures)")
+s6 = statuses(g6)
+ok(s6["G6.1"] == "PASS" and s6["G6.2"] == "PASS" and s6["G6.3"] == "STOP" and s6["G6.5"] == "PASS" and s6["G6.7"] == "PASS"
+   and s6["G6.8"] == "PASS" and s6["G6.6"] == "FLAG" and cm["g6"] == "STOP" and (cout / "G6.xlsx").exists()
+   and "not for use" in (cout / client.STOPPED).read_text(encoding="utf-8"),
+   f"client run on a prior that holds the client: gate G6 stops on G6.3 and on nothing else (got {s6})")
+md = (cout / "prediction.md").read_text(encoding="utf-8")
+ok(all(f"## {s}" in md for s in MD["client"]["texts"]["sections"]) and MD["client"]["large_loss"]["rule"] in md and SID in md
+   and res["M3"][0]["model_version"] in md and "P001" not in md,
+   "client run: the result is printed with its range, snapshots, model versions and what is not in it; no other cedant is named")
+first = {f: (cout / f).read_bytes() for f in client.FILES}
+client.predict(P, "P003", SID, **CA)
+ok(first == {f: (cout / f).read_bytes() for f in client.FILES}, "client run: the same run again writes the same files, byte for byte")
+cm2, cout2, _g = client.predict(P, "P003", SID, scenario="rate-up", rate_change=0.10, trend=0.0, **CA)
+with open(cout2 / "prediction.csv", newline="", encoding="utf-8") as f:
+    r2 = list(csv.DictReader(f))[0]
+with open(cout.parent / client.LOG, newline="", encoding="utf-8") as f:
+    log = list(csv.DictReader(f))
+ok(abs(float(r2["trend_factor"]) - 1.0) < 1e-6 and abs(float(r2["pool_expectation"]) / float(r0["window_expectation"]) - 1) < 1e-9
+   and abs(float(r2["projected_premium"]) / (fv("premium_window") * 1.1) - 1) < 1e-9 and "+10.0%" in (cout2 / "prediction.md").read_text(encoding="utf-8")
+   and [x["scenario"] for x in log] == ["base", "base", "rate-up"] and log[2]["trend"] == "0.0" and log[2]["rate_change"] == "0.1"
+   and first == {f: (cout / f).read_bytes() for f in client.FILES},
+   "a scenario (trend 0%, rate +10%) is its own folder and its own line in the scenario log; the base scenario and the models are untouched")
+second = {f: (cout2 / f).read_bytes() for f in client.FILES + [client.MANIFEST]}
+ok(crefused(lambda: client.predict(P, "P003", SID, scenario="rate-up", rate_change=0.20, trend=0.0, **CA), "other inputs")
+   and second == {f: (cout2 / f).read_bytes() for f in client.FILES + [client.MANIFEST]},
+   "a scenario name stands for one set of inputs: the same name with another rate is refused and nothing is overwritten")
+md0 = (cout / "prediction.md").read_text(encoding="utf-8")
+ok(MD["client"]["texts"]["unsigned"].format(spec=MD["client"]["spec_version"]) in md0 and cm["spec_signed"] is False
+   and client.left_out_line(r0) in md0 and r0["benefits_in_result"] and float(r0["cost_not_in_result"]) >= 0
+   and "review dates held against a typed date, 2026-12-31" in md0 and MD["client"]["overrides"]["cap"] in md0,
+   "client run: the printed result says the spec is not signed, what of the client's cost is not in it, the typed as-of date "
+   "and that there is no cap override")
 ok(refused(lambda: models.withdraw(P, "M1", "  "), "reason"), "a withdrawal needs its reason")
+ok(refused(lambda: models.withdraw(P, "M1", "spec changed"), "withdraw M3 first"),
+   "M1 is not withdrawn while a released M3 is read from it")
+models.withdraw(P, "M3", "M1 is to be fitted again")
 w = models.withdraw(P, "M1", "spec changed")
 ok(w["withdrawn"] and w["reason"] == "spec changed" and models.entry(P, "M1", SID) is None
    and (P / "models" / SID / "withdrawn" / "M1-1" / models.MANIFEST).exists() and not (P / "models" / SID / "M1").exists()
-   and len(models.read_inventory(P, live=False)) == 2 and models.entry(P, "M2", SID)["status"] == "released",
+   and len(models.read_inventory(P, live=False)) == 3 and models.entry(P, "M2", SID)["status"] == "released",
    "withdrawn: the row keeps its reason, the files are set aside, the other model is untouched")
+ok(refused(lambda: models.build(P, "M3", fitted_by="Fitter One"), "fit M1"), "with M1 withdrawn, M3 cannot be fitted on that snapshot")
+g62 = gates.REGISTRY["G6.2"]({"pool_dir": P, "pool_id": "P003", "prediction_dir": cout})
+ok(g62.status == "STOP" and "not released" in g62.message, "G6.2 on the earlier prediction, once a model it used is withdrawn: STOP")
 ok(refused(lambda: models.gate(P, "M1"), "not fitted"), "after the withdrawal the model is no longer fitted on that snapshot")
 
 # ---- under the D-3 minimum M2 is not fitted, and says so
@@ -259,7 +400,19 @@ try:
         ok(b"P004" not in raw, f"{M}: no row of a restricted cedant in any table")
 finally:
     TH["model_minimums"]["M2"].update(keep_min)
-with open(out / "m2_fit.csv", newline="", encoding="utf-8") as f:
+with open(models.folder(BPOOL, BSNAP["snapshot_id"], "M2") / "m2_fit.csv", newline="", encoding="utf-8") as f:
     ok(any(r["status"] == "fitted" for r in csv.DictReader(f)), "M2 fits on the chain-built pool once the minimum is lowered for the test")
+# launcher 20 on the chain-built pool: the pool without one client and its base tables; the models are then fitted on it
+rc = RUN.main(["client-prior", "P001", "--pool", str(BPOOL), "--signoffs", str(_so)])
+wo = [s for s in (json.loads(f.read_text(encoding="utf-8")) for f in sorted((BPOOL / "snapshots").glob("*.json"))) if s.get("without") == ["P001"]]
+wbase = BPOOL / "base" / wo[0]["snapshot_id"] if wo else BPOOL
+wman = json.loads((wbase / "base_manifest.json").read_text(encoding="utf-8")) if wo else {}
+ok(rc in (0, 3) and len(wo) == 1 and "P001" not in wman["data_use"] and len(wman["data_use"]) == len(BSNAP["current"]) - 1
+   and all("P001" not in set(pd.read_parquet(wbase / t, columns=["pool_id"])["pool_id"]) for t in ("exposure.parquet", "claims.parquet"))
+   and pool.load_snapshot(BPOOL)["snapshot_id"] == BSNAP["snapshot_id"],
+   "client-prior on a chain-built pool: a snapshot without the client, base tables with no row of it, and the pool's latest "
+   "snapshot is still the whole pool")
+ok(RUN.main(["client-predict", "P001", "--pool", str(BPOOL), "--prior-snapshot", wo[0]["snapshot_id"], "--prepared-by", "Actuary One"]) == 2,
+   "client-predict on that prior before a model is fitted there: refused")
 shutil.rmtree(P.parent, ignore_errors=True)
 done("test_models")
