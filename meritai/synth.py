@@ -1,8 +1,9 @@
 """Synthetic pool generator: fictitious cedants written as Merit run folders, with planted effects.
 
-Each cedant's folder is shaped like a Merit v7 run (04_Outputs/csv/<table>.csv) and conforms to the pinned
-contract. Claims are drawn from exactly the model in synth/plant.json; the realised draws go to truth.json so
-tests can check the generator (A/E on the draws) and later models can be checked against the plant (G4.1).
+Each cedant's folder is shaped like a Merit v13 run (04_Outputs/parquet/<table>.parquet, typed columns, a blank =
+null) and conforms to the pinned contract. Claims are drawn from exactly the model in synth/plant.json; the realised
+draws go to truth.json so tests can check the generator (A/E on the draws) and later models can be checked against the
+plant (G4.1).
 
 Determinism: one numpy SeedSequence per cedant from (seed, cedant index); same plant + seed + scale =
 byte-identical files.
@@ -14,6 +15,8 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 
 from . import ROOT, VERSION
 from . import contract as K
@@ -232,13 +235,34 @@ def _conv(a, b):
     return np.convolve(a, b)
 
 
-def _write(df, path, cols):
+# The Arrow types Merit's engine stores (ete-dashboard engine/native/tables.py): int32, int64 for the two wide keys
+ARROW = {"text": pa.string(), "double": pa.float64(), "date": pa.date32(), "int": pa.int32()}
+INT64 = ("LifeID", "SrcOrder")
+
+
+def _arrow(s, name, typ):
+    """A column as Arrow, typed as the contract says; '' and NaN are null."""
+    s = s.astype(object).where(s.notna() & (s.astype(str) != ""), None)
+    if typ == "text":
+        return pa.array([None if v is None else str(v) for v in s], type=pa.string())
+    if typ == "date":
+        return pa.array([None if v is None else str(v)[:10] for v in s], type=pa.string()).cast(pa.date32())
+    num = pd.to_numeric(s).to_numpy(dtype=float, na_value=np.nan)
+    if typ == "int" and (num[~np.isnan(num)] % 1 != 0).any():
+        raise ValueError(f"{name}: a fraction in an integer column")
+    want = pa.int64() if typ == "int" and name in INT64 else ARROW[typ]
+    return pa.array(num, type=pa.float64(), from_pandas=True).cast(want)
+
+
+def _write(df, path, cols, types):
+    """Write one table as Merit does: <name>.parquet, columns in the order of cols, types = {column: contract type}."""
     missing = [c for c in cols if c not in df.columns]
     if missing:
         raise ValueError(f"{path.name}: generator did not build columns {missing}")
     path.parent.mkdir(parents=True, exist_ok=True)
     df = df.reindex(columns=cols)
-    df.to_csv(path, index=False, lineterminator="\n", na_rep="")
+    t = pa.table([_arrow(df[c], c, types[c]) for c in cols], names=list(cols))
+    pq.write_table(t, path, compression="zstd")
 
 
 def _round(df, cols, nd):
@@ -557,12 +581,13 @@ def generate(out_dir, plant=None, seed=None, scale=0.1, stamp_contract=True, pro
         dim["TreatyCededPct"] = ""
         dim["CededPct"] = ""
 
-        run = out_dir / code / "04_Outputs" / "csv"
-        _write(dim, run / "dim_life.csv", cols["dim_life"])
-        _write(fmm, run / "fact_member_month.csv", cols["fact_member_month"])
-        _write(fc, run / "fact_claims.csv", cols["fact_claims"])
-        _write(cfsel, run / "cf_selected.csv", cols["cf_selected"])
-        _write(ult, run / "ultimates.csv", cols["ultimates"])
+        run = out_dir / code / "04_Outputs" / "parquet"
+        typ = {t: dict(K.columns(contract, t)) for t in K.MAIN_TABLES}
+        _write(dim, run / "dim_life.parquet", cols["dim_life"], typ["dim_life"])
+        _write(fmm, run / "fact_member_month.parquet", cols["fact_member_month"], typ["fact_member_month"])
+        _write(fc, run / "fact_claims.parquet", cols["fact_claims"], typ["fact_claims"])
+        _write(cfsel, run / "cf_selected.parquet", cols["cf_selected"], typ["cf_selected"])
+        _write(ult, run / "ultimates.parquet", cols["ultimates"], typ["ultimates"])
 
         # recon, exceptions, manifests
         rp = []
@@ -575,9 +600,10 @@ def generate(out_dir, plant=None, seed=None, scale=0.1, stamp_contract=True, pro
                 for mz in ("WrittenPrem", "EarnedPrem", "WrittenLY", "EarnedLY"):
                     vals[f"{mz}_{b}"] = round(float(d[f"{mz}_{b}"].sum()), 6)
                     vals[f"FanDiff_{mz}_{b}"] = round(float(f[f"{mz}_{b}"].sum() - d[f"{mz}_{b}"].sum()), 6)
-            for k2 in sorted(vals):
-                rp.append({"TPA": t, "Measure": k2, "Value": float(vals[k2])})
-        _write(pd.DataFrame(rp), run / "recon_premium.csv", ["TPA", "Measure", "Value"])
+            rp.append({"TPA": t, **vals})
+        prem_cols = list(rp[0])
+        _write(pd.DataFrame(rp), run / "recon_premium.parquet", prem_cols,       # one column per measure, as Merit
+               {c: "text" if c == "TPA" else "int" if c.startswith(("rows_", "life_")) else "double" for c in prem_cols})
         rc = []
         for t in sorted(np.unique(L["tpa"])):
             sel = (tpa_l == t) & reported
@@ -602,12 +628,15 @@ def generate(out_dir, plant=None, seed=None, scale=0.1, stamp_contract=True, pro
                       "out_of_cover_lines", "ambiguous_lines", "unmatched_lines", "matched_share",
                       "match_rate_amount", "visits_counted", "ultimate_experience", "excluded_pre_inception",
                       "excluded_unmatched", "excluded_paid", "excluded_paid_os"]
-        _write(pd.DataFrame(rc), run / "recon_claims.csv", recon_cols)
+        _write(pd.DataFrame(rc), run / "recon_claims.parquet", recon_cols,
+               {c: "text" if c == "TPA" else "double" for c in recon_cols})
         exc_cols = ["Code", "Severity", "TPA", "PolKey", "MemKey", "SrcOrder", "Message"]
+        exc_typ = {**{c: "text" for c in exc_cols}, "SrcOrder": "int", "Gross Premium": "double",
+                   "Net Premium": "double", "Payer Share": "double"}
         _write(pd.DataFrame([{"Code": "W-RI-TREATY", "Severity": "Flag", "TPA": sorted(c["tpas"])[0], "PolKey": "",
                               "MemKey": "", "SrcOrder": "", "Message": "synthetic: no treaty shares supplied",
                               "Gross Premium": "", "Net Premium": ""}]),
-               run / "exceptions.csv", exc_cols + ["Gross Premium", "Net Premium"])      # IP4-12: a TPA finding
+               run / "exceptions.parquet", exc_cols + ["Gross Premium", "Net Premium"], exc_typ)   # IP4-12
         # Merit writes E-CL-MATCHRATE (Severity Stop; the run continues) for a TPA with less than 95% of its lines or
         # of its payer share linked to a life (ete-dashboard side_tools/merit config/message_codes.csv)
         exc_cl = [{"Code": "E-CL-MATCHRATE", "Severity": "Stop", "TPA": r["TPA"], "PolKey": "", "MemKey": "",
@@ -616,24 +645,25 @@ def generate(out_dir, plant=None, seed=None, scale=0.1, stamp_contract=True, pro
                   for r in rc if r["claim_lines_in"] and (
                       r["matched_lines"] / r["claim_lines_in"] < P["merit_match_rate_stop_below"]
                       or r["match_rate_amount"] < P["merit_match_rate_stop_below"])]
-        _write(pd.DataFrame(exc_cl, columns=exc_cols + ["Payer Share"]), run / "exceptions_claims.csv",
-               exc_cols + ["Payer Share"])
+        _write(pd.DataFrame(exc_cl, columns=exc_cols + ["Payer Share"]), run / "exceptions_claims.parquet",
+               exc_cols + ["Payer Share"], exc_typ)
         # the basis this fictitious cedant declares with its run (SPEC Stream 2 step 2; plant.json 'basis')
         (out_dir / code / "basis.json").write_text(json.dumps(P["basis"], indent=1, sort_keys=True) + "\n",
                                                    encoding="utf-8")
+        man_typ = {"Key": "text", "Value": "text"}
         manp = [("valuation_date", D["valuation_date"]), ("premium_extract_date", D["premium_extract_date"]),
                 ("workflow", "Merit_02_Premium"), ("workflow_version", "SYNTH"), ("default_premium_basis", "Gross"),
                 ("currency", "AED"), ("has_member_dob", "1")]
         if stamp_contract:              # Merit v7.3.2+ stamps both manifests (ete-dashboard TPA_RULES 74)
             manp.append(("contract_version", pin["version"]))
-        _write(pd.DataFrame(manp, columns=["Key", "Value"]), run / "run_manifest_premium.csv", ["Key", "Value"])
+        _write(pd.DataFrame(manp, columns=["Key", "Value"]), run / "run_manifest_premium.parquet", ["Key", "Value"], man_typ)
         manc = [("valuation_date", D["valuation_date"]), ("claims_extract_date", D["claims_extract_date"]),
                 ("claims_workflow", "Merit_03_Claims"), ("claims_workflow_version", "SYNTH"),
                 ("large_claim_threshold", "100000"), ("has_claim_dob", "0"), ("has_paid_date", "1"),
                 ("has_reported_date", "1"), ("has_icd", "1"), ("has_provider", "1"), ("has_fob", "1")]
         if stamp_contract:
             manc.append(("contract_version", pin["version"]))
-        _write(pd.DataFrame(manc, columns=["Key", "Value"]), run / "run_manifest_claims.csv", ["Key", "Value"])
+        _write(pd.DataFrame(manc, columns=["Key", "Value"]), run / "run_manifest_claims.parquet", ["Key", "Value"], man_typ)
 
         truth["cedants"][code] = {
             "name": payer, "cedant_effect": round(ced_fx, 10), "loss_ratio_target": round(lr_target, 10),
@@ -648,7 +678,7 @@ def generate(out_dir, plant=None, seed=None, scale=0.1, stamp_contract=True, pro
                                                             sorted(set(zip(L["mc"].tolist(), L["polfx"].tolist())))}}}
 
     truth["ae"] = {k: {"expected": round(v[0], 6), "drawn": v[1]} for k, v in sorted(ae.items())}
-    for f in sorted(out_dir.rglob("*.csv")):
+    for f in sorted(out_dir.rglob("*.parquet")):
         truth["files"][f.relative_to(out_dir).as_posix()] = hashlib.sha256(f.read_bytes()).hexdigest()
     (out_dir / "truth.json").write_text(json.dumps(truth, indent=1, sort_keys=True), encoding="utf-8")
     return truth

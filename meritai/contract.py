@@ -1,10 +1,12 @@
 """Pinned Merit output contract (structure only) and the schema check of a Merit run folder.
 
-A Merit run folder is the run's 04_Outputs (v7: csv/ and parquet/ subfolders) or any folder holding the
-contract tables directly. Main tables are <name>.parquet or <name>.csv; recon_*, exceptions*, run_manifest*
-are always CSV.
+A Merit run folder is the run's 04_Outputs (parquet/ and, before Merit v13, csv/ subfolders) or any folder holding
+the contract tables directly. Since IP5-0 (Merit v13.0.0) every table is one typed Parquet file; an earlier run holds
+CSV files, and recon_*, exceptions*, run_manifest* only as CSV. Every table is therefore found by name, its Parquet
+file first, else its CSV file (the rule of Merit's own reader, ete-dashboard TPA_RULES 189.2). A missing value is
+null or '' and both mean blank.
 
-Reading is strict: a CSV whose header or rows do not parse exactly raises ReadError with a fixed message that
+Reading is strict: a file whose columns or rows do not parse exactly raises ReadError with a fixed message that
 never contains file content (DuckDB's own errors quote raw lines, which may hold identifiers).
 """
 import csv
@@ -13,15 +15,16 @@ import json
 from pathlib import Path
 
 import duckdb
+import pyarrow.parquet as pq
 
 from . import ROOT
 
 CONTRACT_DIR = ROOT / "contract"
 MAIN_TABLES = ["dim_life", "fact_member_month", "fact_claims", "cf_selected", "ultimates"]
-FAMILIES = {"recon": "recon_*.csv", "exceptions": "exceptions*.csv", "run_manifest": "run_manifest*.csv"}
+FAMILIES = {"recon": "recon_*", "exceptions": "exceptions*", "run_manifest": "run_manifest*"}      # table names
 # Contract columns that one file of a family carries and the others do not (Merit IP4-12, TPA_RULES 93.6: the
-# contract lists the three amounts under "exceptions"; Merit writes Gross Premium and Net Premium in exceptions.csv
-# and Payer Share in exceptions_claims.csv). column -> the file stems that carry it.
+# contract lists the three amounts under "exceptions"; Merit writes Gross Premium and Net Premium in exceptions
+# and Payer Share in exceptions_claims). column -> the file stems that carry it.
 FILE_COLUMNS = {"exceptions": {"Gross Premium": ("exceptions",), "Net Premium": ("exceptions",),
                                "Payer Share": ("exceptions_claims",)}}
 # strict text forms of the contract types (the contract: dates yyyy-mm-dd, '.' decimal, no thousands separator)
@@ -82,7 +85,7 @@ def columns(contract, table, label=None):
 
 
 def find_table(run_dir, name):
-    """Path of a main table in a run folder: parquet first, then csv, in v7 subfolders or flat."""
+    """Path of a table in a run folder: Parquet first, then CSV, in the subfolders or flat."""
     run_dir = Path(run_dir)
     for cand in (run_dir / "parquet" / f"{name}.parquet", run_dir / "csv" / f"{name}.csv",
                  run_dir / f"{name}.parquet", run_dir / f"{name}.csv"):
@@ -92,9 +95,14 @@ def find_table(run_dir, name):
 
 
 def find_family(run_dir, family):
+    """The files of a family (recon, exceptions, run_manifest), sorted by table name, each table once."""
     run_dir = Path(run_dir)
     pat = FAMILIES[family]
-    return sorted(run_dir.glob(f"csv/{pat}")) or sorted(run_dir.glob(pat))
+    for places in (("parquet/", "csv/"), ("",)):
+        names = {p.stem for d in places for ext in ("parquet", "csv") for p in run_dir.glob(f"{d}{pat}.{ext}")}
+        if names:
+            return [find_table(run_dir, n) for n in sorted(names)]
+    return []
 
 
 def _csv_header(path):
@@ -108,19 +116,22 @@ def _csv_header(path):
 
 
 def materialise(con, path, name="t"):
-    """Load a table once into an in-memory DuckDB table (CSV read strictly, every column as text).
+    """Load a table once into an in-memory DuckDB table (Parquet: its stored types; CSV: read strictly, every column
+    as text). A reader that needs text casts the column itself.
 
     Returns its column names. Raises ReadError (content-free message) if the file does not parse exactly.
     """
     path = Path(path)
     p = str(path).replace("'", "''")
     try:
-        if path.suffix == ".parquet":
-            con.execute(f'CREATE OR REPLACE TEMP TABLE "{name}" AS SELECT * FROM read_parquet(\'{p}\')')
-            return [r[0] for r in con.execute(f'DESCRIBE "{name}"').fetchall()]
-        head = _csv_header(path)
+        parquet = path.suffix == ".parquet"
+        head = pq.read_schema(path).names if parquet else _csv_header(path)
         if len(set(head)) != len(head) or any(h == "" for h in head):
             raise ReadError(f"{path.name}: header has blank or repeated column names")
+        if parquet:
+            con.execute(f'CREATE OR REPLACE TEMP TABLE "{name}" AS SELECT * FROM read_parquet(\'{p}\', '
+                        f"hive_partitioning=false)")
+            return head
         cols = "{" + ", ".join("'%s': 'VARCHAR'" % h.replace("'", "''") for h in head) + "}"
         con.execute(f'CREATE OR REPLACE TEMP TABLE "{name}" AS SELECT * FROM read_csv(\'{p}\', header=true, '
                     f"delim=',', quote='\"', escape='\"', skip=0, columns={cols}, strict_mode=true, "
@@ -128,6 +139,8 @@ def materialise(con, path, name="t"):
     except ReadError:
         raise
     except Exception:
+        if path.suffix == ".parquet":
+            raise ReadError(f"{path.name}: not a whole Parquet file; content not shown") from None
         raise ReadError(f"{path.name}: rows do not parse as the header describes (ragged row, stray quote or "
                         f"bad encoding); content not shown") from None
     got = [r[0] for r in con.execute(f'DESCRIBE "{name}"').fetchall()]
@@ -137,13 +150,14 @@ def materialise(con, path, name="t"):
 
 
 def manifest_values(run_dir):
-    """Every Key -> list of (file, Value) across run_manifest*.csv (conflicts stay visible)."""
+    """Every Key -> list of (file, Value) across the run manifests (conflicts stay visible); a missing value is ''."""
     out = {}
     con = connect()
     try:
         for p in find_family(run_dir, "run_manifest"):
             materialise(con, p)
-            for k, v in con.execute('SELECT "Key", "Value" FROM "t"').fetchall():
+            for k, v in con.execute('SELECT CAST("Key" AS VARCHAR), coalesce(CAST("Value" AS VARCHAR), \'\') '
+                                    'FROM "t"').fetchall():
                 out.setdefault(k, []).append((p.name, v))
     finally:
         con.close()
@@ -151,8 +165,21 @@ def manifest_values(run_dir):
 
 
 def manifest(run_dir):
-    """run_manifest*.csv merged into one dict (Key -> Value); use manifest_values() to see conflicts."""
+    """The run manifests merged into one dict (Key -> Value); use manifest_values() to see conflicts."""
     return {k: v[-1][1] for k, v in manifest_values(run_dir).items()}
+
+
+def codes(run_dir):
+    """The finding codes in the run's exceptions tables."""
+    out = set()
+    con = connect()
+    try:
+        for p in find_family(run_dir, "exceptions"):
+            materialise(con, p)
+            out |= {r[0] for r in con.execute('SELECT DISTINCT CAST("Code" AS VARCHAR) FROM "t"').fetchall()}
+    finally:
+        con.close()
+    return out
 
 
 def _type_issues(con, table, typed):
