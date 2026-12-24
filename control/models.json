@@ -1,6 +1,6 @@
 {
  "_note": "Model specs (SPEC Stream 4, step 1: one page per model, signed by the owner before the model is fitted on the pool). The owner's copy is the Claude Doc named under 'doc'; this file is what the code reads. Where SPEC decides a value its decision is named; where SPEC is silent the value is a reading of Claude's, marked proposed, written to every model manifest and listed for the owner in HANDOVER (P4). An unsigned spec lets a model be built and tested on synthetic data only: every output says so, and no version is released.",
- "version": "MD-1.5",
+ "version": "MD-1.6",
  "doc": "https://claude.ai/artifact/8FsjG9w7qXYG2YUizFHEYn",
  "unsigned": {
   "status": "proposed",
@@ -194,7 +194,7 @@
   }
  },
  "M2": {
-  "spec_version": "MS-M2 0.3",
+  "spec_version": "MS-M2 0.4",
   "signed_by": "",
   "signed_on": "",
   "name": "Multivariate relativities",
@@ -282,12 +282,21 @@
   },
   "thin_levels": {
    "status": "SPEC G4.2; the way of merging is proposed",
-   "rule": "A level under thresholds G4.2 of exposure is merged before the fit. Ordered factors: with the adjacent level that has less exposure. Network tiers: a thin tier falls back to its D-1 roll-up (Top / Mid / Basic), that is, all tiers of that roll-up become one level; a roll-up that is still thin is left as it is and G4.2 stops. Other unordered factors, and a network level with no roll-up: into 'Other', which joins the base level if it is still thin."
+   "rule": "A level under thresholds G4.2 of exposure is merged before the fit. Ordered factors: with the adjacent level that has less exposure. Network tiers: a thin tier falls back to its D-1 roll-up (Top / Mid / Basic), that is, all tiers of that roll-up become one level; a roll-up that is still thin is left as it is and G4.2 stops. Other unordered factors, and a network level with no roll-up: into 'Other', which joins the base level if it is still thin.",
+   "kept_apart": {
+    "status": "decided (owner 2026-12-24, 23:41 Dubai: \"Keep newborns separate\")",
+    "levels": {
+     "age_band": [
+      "00-01"
+     ]
+    },
+    "rule": "Newborns (age band 00-01) are their own age band in every benefit group: never merged with a neighbour, not by the thin-level rule and not by the test of the grouping step, and no thin neighbour is merged into them. G4.2 does not hold the band to its share of exposure; a thin newborn band shows a wide interval instead (G4.6 flags it). The 1% rule stands for every other level. Before, on the demonstration pool, newborns (0.9% of life-years) were merged with ages 02-18 and cost 2.5 times the merged band's expectation."
+   }
   },
   "grouping": {
    "status": "proposed",
    "significance": 0.05,
-   "rule": "Ordered factors (age band, group size band): in each of the two models, adjacent levels are merged, least different first, while the Wald test of their difference in that model is above the significance level. Unordered factors and network tiers are not merged on a test: the owner decides at G4.4."
+   "rule": "Ordered factors (age band, group size band): in each of the two models, adjacent levels are merged, least different first, while the Wald test of their difference in that model is above the significance level. Unordered factors and network tiers are not merged on a test: the owner decides at G4.4. A level kept apart (thin_levels kept_apart) is never merged."
   },
   "selection": {
    "status": "proposed",
@@ -327,7 +336,7 @@
    },
    "G4.2": {
     "status": "SPEC",
-    "rule": "Converged; every level at or above thresholds G4.2 of exposure after grouping."
+    "rule": "Converged; every level at or above thresholds G4.2 of exposure after grouping, except a level the owner keeps apart (thin_levels kept_apart)."
    },
    "G4.3": {
     "status": "SPEC (0.1%); the factor is proposed",

@@ -173,6 +173,31 @@ ok(mc_.no_visit_cedants == 1 and abs(mc_.cedant_mean["frequency"]) < 0.05 and ab
 rd_ = M2_.fit_benefit(_m2rows(lambda r: r["pool_id"] == "P1"), "OP")
 ok(rd_["model"].fits["frequency"].design.levels["pool_id"][0] == "P2" and abs(rd_["model"].cedant_mean["frequency"]) < 0.05,
    "... the same where it is the largest cedant: the base cedant is the largest with visits")
+# newborns that cost what ages 02-18 cost: the grouping test would merge the two bands; the owner's decision keeps them apart
+def _nbrows(seed=5):
+    r_ = np.random.default_rng(seed)
+    tiers = control.load("crosswalk")["network"]["tiers"]
+    out = []
+    for p, pw in zip(["P1", "P2", "P3", "P4", "P5"], [0.3, 0.25, 0.2, 0.15, 0.1]):
+        for ph in range(40):
+            for uwy in (2023, 2024, 2025):
+                for a, aw, ar in (("00-01", 0.05, 1.2), ("02-18", 0.2, 1.2), ("19-35", 0.45, 1.0), ("36-50", 0.3, 1.2)):
+                    ly = 800 * pw * aw * r_.uniform(0.5, 1.5)
+                    row = dict(pool_id=p, policyholder_token=f"{p}-{ph}", uwy=uwy, year=str(uwy), age_band=a, gender="Male",
+                               network_tier_pooled=tiers[0], regulator="R", policy_type="T", group_size_band="1-50",
+                               nationality_group="N", relation="E", ly=ly)
+                    row["cnt"] = float(r_.poisson(ly * 0.8 * ar))
+                    row["capped"] = row["cnt"] * 250 * r_.gamma(30, 1 / 30)
+                    row["sv_n"] = row["sv_1"] = row["sv_2"] = row["cnt"]
+                    out.append(row)
+    return pd.DataFrame(out)
+
+
+rn = M2_.fit_benefit(_nbrows(), "OP", with_bootstrap=False)
+ok(rn["fit"]["status"] == "fitted" and not any("'00-01'" in x or "00-01 +" in x for x in rn["notes"])
+   and all(v == "00-01" for p in M2_.PARTS for k, v in rn["model"].struct[p]["maps"].get("age_band", {}).items() if k == "00-01")
+   and any("age_band levels" in x and "merged" in x for x in rn["notes"]),
+   "M2 grouping: age bands that do not differ are merged on the test, the newborns never, although they cost what ages 02-18 cost")
 bs = M2_.Model(ra["model"].struct).fit(M2_.aggregate(_m2rows(lambda r: r["age_band"] in ("51-60", "19-35")).assign(), ra["kept"]),
                                          designs={p: ra["model"].fits[p].design for p in M2_.PARTS})
 ok(bs.ok and M2_._beta(bs, "frequency", "age_band", "36-50")[2] == "not estimable" and M2_._beta(bs, "frequency", "age_band", "51-60")[2] in (NV, "not estimable"),
@@ -190,8 +215,16 @@ ok(dl == [(1, 2.0, 4.0, 3.0, 4.0), (2, 2.0, 6.0, 7.0, 4.0)],
 tm = pd.DataFrame({"age_band": ["00-01", "02-17", "18-40", "41-60"], "ly": [0.5, 30.0, 60.0, 9.5],
                    "network_tier_pooled": ["CN", "GN", "RN3", "VN"], "relation": ["Principal", "Spouse", "Child", "Parent"]})
 a_ = M2_.thin_merge(tm, "age_band")
-ok(a_ == {"00-01": "00-01 + 02-17", "02-17": "00-01 + 02-17", "18-40": "18-40", "41-60": "41-60"},
-   "thin level of an ordered factor: joins the neighbour (0.5% of exposure joins the next age band)")
+ok(a_ == {"00-01": "00-01", "02-17": "02-17", "18-40": "18-40", "41-60": "41-60"} and M2_.kept_apart("age_band") == {"00-01"}
+   and "decided (owner 2026-12-24" in MD["M2"]["thin_levels"]["kept_apart"]["status"],
+   "newborns at 0.5% of exposure stay their own age band (the owner's decision of 24 Dec): the thin-level rule does not merge them")
+tm3 = pd.DataFrame({"age_band": ["00-01", "02-17", "18-40", "41-60", "61+"], "ly": [0.5, 0.6, 60.0, 38.5, 0.4]})
+ok(M2_.thin_merge(tm3, "age_band") == {"00-01": "00-01", "02-17": "02-17 + 18-40", "18-40": "02-17 + 18-40", "41-60": "41-60 + 61+", "61+": "41-60 + 61+"},
+   "thin level of an ordered factor: joins the neighbour (0.4% joins the band before it); a thin band beside the newborns "
+   "joins its other neighbour, never the newborns")
+tm4 = pd.DataFrame({"age_band": ["00-01", "02-17"], "ly": [99.5, 0.5]})
+ok(M2_.thin_merge(tm4, "age_band") == {"00-01": "00-01", "02-17": "02-17"},
+   "... and where the newborns are its only neighbour it stays as it is (G4.2 then stops on it)")
 n_ = M2_.thin_merge(tm, "network_tier_pooled")
 ok(n_ == {"CN": "CN + GN", "GN": "CN + GN", "RN3": "RN3", "VN": "VN"} and M2_.order("network_tier_pooled", ["CN"]) is None,
    "thin network tier: falls back to its D-1 roll-up (CN with GN = Top), never to the next tier by order; tiers are not an ordered factor")

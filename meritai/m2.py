@@ -95,9 +95,17 @@ def _first(label):
     return label.split(JOIN)[0]
 
 
+def kept_apart(factor):
+    """The levels of a factor that are never merged with another (spec M2 thin_levels kept_apart: the owner's decision
+    of 2026-12-24 on newborns)."""
+    return set(_S()["thin_levels"]["kept_apart"]["levels"].get(factor, []))
+
+
 def thin_merge(d, factor):
-    """{level: label} after merging every level under the G4.2 share of life-years (spec M2 thin_levels)."""
+    """{level: label} after merging every level under the G4.2 share of life-years (spec M2 thin_levels). A level
+    kept apart is neither merged away nor merged into."""
     mn = control.threshold("G4.2")["level_exposure_min_share"]
+    keep = kept_apart(factor)
     w = d.groupby(factor, sort=True)["ly"].sum()
     tot = float(w.sum())
     lv = list(w.index)
@@ -125,12 +133,16 @@ def thin_merge(d, factor):
         groups = [[v] for v in od]
         while len(groups) > 1:
             sh = [math.fsum(float(w[v]) for v in g) / tot for g in groups]
-            i = min(range(len(groups)), key=lambda k: (sh[k], k))
-            if sh[i] >= mn:
+            free = [k for k in range(len(groups)) if not set(groups[k]) & keep]
+            pair = None
+            for i in sorted((k for k in free if sh[k] < mn), key=lambda k: (sh[k], k)):      # thinnest first
+                nb = [k for k in (i - 1, i + 1) if k in free]
+                if nb:
+                    pair = (i, min(nb, key=lambda k: (sh[k], k)))
+                    break
+            if pair is None:           # nothing thin, or a thin level whose only neighbours are kept apart (G4.2 then stops)
                 break
-            nb = [k for k in (i - 1, i + 1) if 0 <= k < len(groups)]
-            j = min(nb, key=lambda k: (sh[k], k))
-            a, b = min(i, j), max(i, j)
+            a, b = min(pair), max(pair)
             groups[a:b + 1] = [groups[a] + groups[b]]
     else:
         thin = sorted(v for v in lv if float(w[v]) / tot < mn)
@@ -268,7 +280,10 @@ def group_levels(cells, struct, notes):
                 if order(f, [f]) is None:
                     continue
                 g = _groups(struct, part, f)
+                keep = kept_apart(f)
                 for a, b in zip(g, g[1:]):
+                    if a in keep or b in keep:          # the owner's decision: this level stays on its own
+                        continue
                     p = _wald(m, part, f, a, b)
                     if p is not None and p > alpha and (best is None or p > best[0]):
                         best = (p, part, f, a, b)

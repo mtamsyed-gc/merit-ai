@@ -98,7 +98,7 @@ under `dropped`. A text value is kept only when it is on a closed list (`vocabul
   relativities, M1's trend), blended by its size: Z = life-years / (life-years + K). It gives the watch list of expected
   loss ratios. It is read from the M1 and M2 of the same snapshot, so it is fitted after them and released after them.
 - All three are specified in `control/models.json`. Version 0.1 of the specs is recorded as accepted on the owner's reply of
-  24 December; the versions in force (0.3 for M1 and M2) carry what the build, its reviews and the laptop runs changed
+  24 December; the versions in force (0.3 for M1, 0.4 for M2) carry what the build, its reviews and the laptop runs changed
   and are **not signed**, so every output is
   stamped "spec not signed" and no model is released.
 

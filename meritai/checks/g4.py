@@ -225,13 +225,16 @@ def g4_2(ctx):
             if r["part"] in models.m2.PARTS and r["group"]:
                 k = (_seg(r), r["benefit"], r["part"], r["factor"], r["group"])
                 share[k] = share.get(k, 0.0) + (num(r["exposure_share"]) or 0.0)
+        # a level the owner keeps apart (spec M2 thin_levels kept_apart: newborns) is not held to the share
         fails += [f"{k[0]} / {k[1]}: {k[2]} level '{k[4]}' of {k[3]} holds {v:.2%} of exposure" for k, v in sorted(share.items())
-                  if v < mn - 1e-9]
+                  if v < mn - 1e-9 and k[4] not in models.m2.kept_apart(k[3])]
+        apart = sorted({f"{k[3]} {k[4]}" for k, v in share.items() if v < mn - 1e-9 and k[4] in models.m2.kept_apart(k[3])})
     note = f"; left out under the spec's minimum: {'; '.join(_name(ctx, r) + ' (' + r['status'][12:] + ')' for r in no[:SHOW])}" if no else ""
     if fails:
         return Result(cid, fail_level(cid), f"{len(fails)} finding(s): {'; '.join(fails[:SHOW])}{note}", value=len(fails), details=fails)
     return Result(cid, "PASS", f"{len(ok)} model(s) converged, " + ("every month of the year present" if ctx["model"] == "M1"
-                               else f"every level at {control.threshold('G4.2')['level_exposure_min_share']:.0%} of exposure or more") + note,
+                               else f"every level at {control.threshold('G4.2')['level_exposure_min_share']:.0%} of exposure or more"
+                               + (f" (kept apart by the owner's decision and under it: {', '.join(apart)})" if apart else "")) + note,
                   value=len(ok))
 
 

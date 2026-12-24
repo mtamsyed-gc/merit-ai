@@ -1179,6 +1179,8 @@ CASES6 = {
          _mt("m2_relativities", _put(lambda x: (x["benefit"] == "OP") & (x["part"] == "frequency") & (x["factor"] == "age_band")
                                      & (x["group"] == x[(x["benefit"] == "OP") & (x["part"] == "frequency") & (x["factor"] == "age_band")
                                                         & (x["group"] != "")]["group"].iloc[-1]), exposure_share="0.002")), "STOP", None),
+        ("M2: newborns at 0.2% of exposure, kept apart by the owner's decision of 24 Dec -> PASS", "M2",
+         _mt("m2_relativities", _put(lambda x: (x["factor"] == "age_band") & (x["group"] == "00-01"), exposure_share="0.002")), "PASS", None),
         ("M2: under the D-3 minimum nothing is fitted -> STOP", "M2",
          _mt("m2_fit", lambda x: x.iloc[[0]].assign(benefit="All", status="not fitted: 1,000 life-years from 6 full-use cedant(s)", converged="")),
          "STOP", None),
