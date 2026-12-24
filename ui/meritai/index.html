@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Merit AI</title>
+<link rel="stylesheet" href="/kit/gc_tokens.css">
+<link rel="stylesheet" href="/page/theme.css">
+<link rel="stylesheet" href="/kit/gc_ui.css">
+<link rel="stylesheet" href="/page/function_map.css">
+<script src="/kit/gc_ui.js"></script>
+<script src="/page/function_map.js"></script>
+<style>
+/* the grid of a gate: checks down, cedants across (tokens only) */
+table.gate { border-collapse: collapse; font-size: var(--fs-1); width: 100%; }
+table.gate th, table.gate td { padding: 5px 8px; border-bottom: 1px solid var(--line-2); text-align: left; vertical-align: middle; }
+table.gate thead th { background: var(--navy-2); color: var(--on-navy); font-weight: 600; font-size: var(--fs-0); position: sticky; top: 0; }
+table.gate tbody th { font-weight: 400; } table.gate tbody th .mono { color: var(--ink-3); margin-right: 8px; }
+table.gate tr.sum > * { font-weight: 600; background: var(--card-2); }
+.gc-card > .head .q-tip.card-help { width: 18px; height: 18px; flex: none; margin-left: var(--sp-2); }
+.finding { padding: 8px 0; border-bottom: 1px solid var(--line-2); font-size: var(--fs-1); } .finding:last-child { border-bottom: 0; }
+.finding p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.rule { padding: 8px 0; border-bottom: 1px solid var(--line-2); font-size: var(--fs-1); } .rule:last-child { border-bottom: 0; } .rule p { margin: 3px 0 0; color: var(--ink-2); max-width: 110ch; }
+</style>
+</head>
+<body>
+<noscript>This page needs JavaScript.</noscript>
+<script>
+/* The Merit AI page: Merit's page kit (ui/kit) with Merit AI's own content and colours (theme.css). Everything shown comes
+   from manifest.json, /api/state and the plugin's routes (meritai_plugin.py); the page computes no figure itself. */
+(async function () {
+  "use strict";
+  const { $, $$, el, api, pill, card, part, note, banner, table, tableHead, cmdCard, runButton, stopButton, openBtn, logView, showDoc } = GC;
+  const POLL_MS = 3000;
+  let M, C, S = null;
+  try { M = await api("/api/manifest"); C = await api("/api/plugin/control"); }
+  catch (e) { document.body.textContent = "The page could not start: " + e.message; return; }
+  const themeQ = (location.search.match(/[?&]theme=(dark|light)/) || [])[1];
+
+  // what must be there before a function can run (function_map.json, "after"): "" = it can run now
+  const phase = (p) => () => "Not built yet: phase " + p + " of the plan";
+  Object.assign(MeritMap.READY, {
+    real: (P) => (P.pool.demo ? "For a real pool: close this window and start the page again with the pool's folder" : ""),
+    tried: (P) => (P.attempts ? "" : P.pool.demo ? "Run the self-test first" : "Load a run first"),
+    loaded: (P) => (P.live ? "" : P.pool.demo ? "Run the self-test first" : "Load a run first"),
+    snapped: (P) => MeritMap.READY.loaded(P) || (P.snapshot && P.snapshot.current ? "" : "Take the snapshot first"),
+    built: (P) => (P.base ? "" : MeritMap.READY.snapped(P) || "Build the base tables first"),
+    P3: phase("P3"), P4: phase("P4"), P5: phase("P5"), P6: phase("P6"), P7: phase("P7"),
+  });
+  const map = await MeritMap.load("/page/function_map.json");
+  const why = (aid) => () => (S && S.plugin && map ? MeritMap.needs(aid, S.plugin) : "");
+
+  const sh = GC.shell({ title: "Merit AI", version: M.version, helpDoc: M.help_doc, sections: [
+    { id: "overview", num: "0", title: "Overview", group: "Merit AI" },
+    { id: "load", num: "1", title: "Submissions", sub: "register · check · load", group: "Run" },
+    { id: "build", num: "2", title: "Base tables", sub: "snapshot → base tables", group: "Run" },
+    { id: "checks", num: "3", title: "Checks", sub: "gates and comparability", group: "Run" },
+    { id: "predict", num: "4", title: "Benchmarks and models", sub: "planned, phases P3 to P7", group: "Next" },
+    { id: "rules", num: "5", title: "Rules and versions", group: "Assist" },
+    { id: "test", num: "6", title: "Self-test", sub: "made-up data only", group: "Assist" },
+    { id: "help", num: "7", title: "Help", sub: "guides · glossary · index", group: "Assist" },
+  ] });
+  sh.setServer("server: connecting …");
+  await GC.loadGlossary();
+  const cards = {};
+  const add = (sec, c) => { sh.sections[sec].append(c); cards[c.id] = c; return c; };
+  const waiting = () => el("p", { class: "muted" }, "Loading …");
+  const goCard = (id) => { const c = cards[id]; if (c) { c.open(); GC.goTo(c); } };
+  const box = (id, ...x) => el("div", { id }, x);
+
+  // =============================================================== 0. Overview
+  add("overview", card({ id: "card-pool", title: "Pool and release", always: true, body: waiting() }));
+  add("overview", card({ id: "card-checklist", title: "Where the pool stands", always: true, body: waiting() }));
+  add("overview", card({ id: "card-timeline", title: "The chain", sub: "Merit run → pool → benchmarks → models → client", always: true }));
+  const runCard = add("overview", card({ id: "card-run", title: "Current / last run", always: true }));
+  const runLog = logView();
+  runCard.setBody(el("div", { class: "gc-row" }, stopButton(), el("span", { id: "run-line", class: "muted small" })), runLog);
+
+  // =============================================================== 1. Submissions
+  function launcherCard(id, num, title, purpose, launcher, needs, next) {
+    add("load", card({ id: "card-" + id, num, title, body: [box("need-" + id), note(purpose),
+      part("Needs", el("ul", { class: "steps" }, needs.map((n) => el("li", {}, n)))),
+      part("Run", note("Double-click this launcher in the Merit AI folder. It runs in its own window because it asks for the key file, which this page never sees."), cmdCard("launchers\\" + launcher)),
+      part("Next step", note(next))] }));
+  }
+  const keyNeed = "The path of the key file, kept outside this folder and outside the pool folder";
+  launcherCard("add_cedant", "02", "Register a cedant", "Gives a cedant its pool ID, once. Its name stays in the key file and never enters the pool.", "02_Add_cedant.cmd",
+    [keyNeed, "The cedant's name exactly as Merit's master cedant name"], "Note the pool ID it prints, then check the cedant's Merit run.");
+  launcherCard("check", "03", "Check a run", "Tries a Merit run against gate G1. Nothing is loaded.", "03_Check_run.cmd",
+    ["The run's 04_Outputs folder", "The pool ID", keyNeed, "The pool folder", "The run's basis file"], "Read the gate report. When it passes, load the run.");
+  launcherCard("ingest", "04", "Load a run", "Removes every identifier, checks the run at gate G1 and loads it if it passes. Every attempt is written to the ingest register.", "04_Ingest_run.cmd",
+    ["The same as for the check", "Your name, as approver"], "Take the snapshot, then build the base tables.");
+  add("load", card({ id: "card-register", title: "Ingest register", sub: "every attempt, accepted or rejected", open: true, body: waiting() }));
+
+  // =============================================================== 2. Base tables
+  function runCardOf(sec, aid, num, title, purpose, label, more) {
+    const a = M.actions[aid];
+    return add(sec, card({ id: "card-" + aid, num, title, open: true, body: [note(purpose),
+      part("Run", el("div", { class: "gc-row" }, runButton(aid, { label, primary: true, blocked: why(aid), args: () => (aid === "base" ? { snapshot: S.plugin.snapshot.id } : {}), onStarted: () => GC.goTo(runCard) }), el("span", { id: "need-" + aid, class: "small muted", role: "status" })), el("div", { style: "margin-top:6px" }, cmdCard(a.shown))),
+      part("Status", box("st-" + aid, "Loading …")), more || null].filter(Boolean) }));
+  }
+  runCardOf("build", "snapshot", "05", "Take the snapshot", "Fixes the list of submissions now in the pool, with the fingerprint of every file. Each later figure names its snapshot.", "Take the snapshot");
+  runCardOf("build", "base", "05", "Build the base tables", "Writes exposure by member-month and claims by line in the pool's own vocabulary, then runs gate G2 for every cedant. A cedant that G2 stops is left out.", "Build the base tables",
+    note("To count recorded sign-offs, run the command yourself and add --signoffs with the path of the sign-off file. This button does not read one, so signed Flags show as open again."));
+
+  // =============================================================== 3. Checks
+  add("checks", card({ id: "card-g1", num: "G1", title: "Ingest", sub: "each cedant's latest run", open: true, body: waiting() }));
+  add("checks", card({ id: "card-g2", num: "G2", title: "Comparability", sub: "the cedants in the base tables", open: true, body: waiting() }));
+  const tablesCard = add("checks", card({ id: "card-tables", title: "Comparability tables", body: waiting() }));
+  const nBuilt = C.checks.filter((c) => c.built).length;
+  add("checks", card({ id: "card-gates", title: "Gate register", sub: nBuilt + " of " + C.checks.length + " checks built", body: [
+    Object.entries(C.gates).map(([g, x]) => part(g + " " + x.name + " · " + x.between + " · signed by: " + x.signer,
+      el("div", { class: "tbl-wrap" }, el("table", { class: "gate" }, el("tbody", {}, C.checks.filter((c) => c.gate === g).map((c) => el("tr", {},
+        el("th", { scope: "row", style: "width:34%" }, el("span", { class: "mono" }, c.id), c.title), el("td", {}, c.plain), el("td", {}, c.on_fail), el("td", {}, c.built ? pill("ok", "built") : pill("none", "phase " + c.phase)))))))))] }));
+
+  // =============================================================== 4. Benchmarks and models (planned)
+  for (const f of ((map || {}).functions || []).filter((x) => x.group === "predict")) {
+    const c = add("predict", card({ id: f.card, num: f.after, title: f.title }));
+    const own = C.checks.filter((x) => x.phase === f.after);
+    c.setBody(note(f.why), part("What you will get", note(f.gives)), own.length ? part("Checks this phase builds", el("ul", { class: "steps" }, own.map((x) => el("li", {}, x.id + " " + x.title)))) : null);
+    c.setStatus("none", "planned");
+  }
+
+  // =============================================================== 5. Rules and versions
+  const ruleList = (l) => l.map((r) => el("div", { class: "rule" }, el("code", {}, r.name), r.in_use ? el("span", { class: "muted small" }, "  in use: " + r.in_use) : null, r.text ? el("p", {}, r.text) : null));
+  const rulesCard = add("rules", card({ id: "card-rules", title: "Rules to decide", sub: "in the words of the control files", body: [
+    part("Open: not applied, or a cautious default in use", ruleList(C.rules.open)), part("Proposed: in use until decided", ruleList(C.rules.proposed))] }));
+  rulesCard.setStatus("info", C.rules.open.length + " open · " + C.rules.proposed.length + " proposed");
+  add("rules", card({ id: "card-versions", title: "Control files and contract", body: el("dl", { class: "kv" },
+    Object.entries(C.versions).map(([k, v]) => [el("dt", {}, "control/" + k + ".json"), el("dd", { class: "mono" }, v)]),
+    el("dt", {}, "Merit contract accepted"), el("dd", {}, C.contract.version + ", pinned " + C.contract.pinned_on)) }));
+
+  // =============================================================== 6. Self-test
+  runCardOf("test", "selftest", "00", "Self-test", "Writes six fictitious insurers, loads them into the demonstration pool and runs the whole chain on them. Four are accepted and two are held back on purpose. A real pool is not touched.", "Run the self-test");
+  runCardOf("test", "tests", "01", "All tests", "Runs every test suite on made-up data. It takes several minutes.", "Run every test");
+
+  // =============================================================== 7. Help
+  add("help", card({ id: "card-guide", title: "Guides", always: true, body: el("div", { class: "gc-row" }, M.help_docs.map((d) => el("button", { class: "btn", type: "button", onclick: () => showDoc(d.doc, d.label) }, d.label))) }));
+  add("help", card({ id: "card-glossary", title: "Glossary", sub: "common reinsurance terms and Merit AI's own", body: GC.glossarySection() }));
+  const indexCard = add("help", card({ id: "card-index", title: "A–Z index" }));
+
+  // the ? of a card, as on Merit's page: what it is for, what you get, how and when (function_map.json)
+  for (const f of (map || {}).functions || []) {
+    const c = cards[f.card], row = (k, v) => [el("dt", {}, k), el("dd", {}, v)];
+    if (c) c.head.append(el("button", { class: "q-tip card-help", type: "button", "aria-label": "Help: " + f.title, title: "What this card is for", onclick: () => GC.panel.open(f.title, el("p", {}, f.why), el("dl", {}, row("What you get", f.gives), row("How", f.how), row("When", f.when + "."))) }, "?"));
+  }
+
+  // ---- all functions (Merit's window, function_map.js)
+  const fmap = map ? MeritMap.create({ M, admin: false, goCard, junior: () => false, fullView: () => {}, state: () => S }) : null;
+  if (fmap) sh.header.insertBefore(el("button", { class: "btn sm primary", type: "button", id: "map-open", title: "Everything Merit AI can do: what it is for, how to run it and when", onclick: () => fmap.open() }, "All functions"), $(".theme-btn", sh.header));
+  if (themeQ) { document.documentElement.setAttribute("data-theme", themeQ); $$(".theme-btn").forEach((b) => { b.textContent = themeQ === "dark" ? "Light theme" : "Dark theme"; b.setAttribute("aria-pressed", String(themeQ === "dark")); }); }
+  GC.buildIndex([...C.checks.map((c) => ({ type: "check", label: c.id + " " + c.title, anchor: "card-gates", keywords: c.plain })), ...M.help_docs.map((d) => ({ type: "guide", label: d.label, doc: d.doc })), ...(fmap ? fmap.index() : [])]);
+  indexCard.setBody(GC.indexSection());
+
+  // =============================================================== state → page
+  const CHAIN = [["ingest", "Load · G1", "card-ingest"], ["snapshot", "Snapshot", "card-snapshot"], ["base", "Base tables · G2", "card-base"], ["", "Benchmarks · G3", "card-benchmarks"], ["", "Models · G4 G5", "card-models"], ["", "Prediction · G6 G7", "card-prediction"]];
+  const seen = {};
+  const changed = (k, v) => { const s = JSON.stringify(v); if (seen[k] === s) return false; seen[k] = s; return true; };      // a card is redrawn only when what it shows changed
+  const ST = { PASS: "ok", STOP: "stop", FLAG: "flag", INFO: "info", AUTO: "info", NOT_BUILT: "none" };
+
+  async function drawGate(g, sig) {
+    const c = cards["card-" + g.toLowerCase()];
+    let subs;
+    try { subs = (await api("/api/plugin/gate?gate=" + g)).subjects; } catch (e) { delete seen[g]; c.setBody(banner("flag", "The gate reports could not be read: " + e.message)); return; }
+    if (seen[g] !== JSON.stringify(sig)) return;          // a newer state is being drawn
+    if (!subs.length) { c.setBody(el("p", { class: "muted" }, g === "G1" ? "No run has been tried yet." : "The base tables are not built yet.")); c.setStatus("none", "not run"); return; }
+    const ids = C.checks.filter((x) => x.gate === g), of = (s, id) => s.checks.find((x) => x.Check === id);
+    const grid = el("div", { class: "tbl-wrap", style: "max-height:none" }, el("table", { class: "gate" },
+      el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Check"), subs.map((s) => el("th", { scope: "col" }, s.id)))),
+      el("tbody", {}, el("tr", { class: "sum" }, el("th", { scope: "row" }, "Outcome of the gate"), subs.map((s) => el("td", {}, pill(s.status, s.outcome)))),
+        ids.map((x) => el("tr", {}, el("th", { scope: "row", title: x.plain }, el("span", { class: "mono" }, x.id), x.title), subs.map((s) => { const r = of(s, x.id), w = r ? r.Status.split(" ")[0] : ""; return el("td", { title: r ? r.Finding : "" }, r ? pill(r.Status.includes("signed") ? "ok" : ST[w], r.Status.replace("_", " ").toLowerCase()) : "–"); }))))));
+    const bad = subs.flatMap((s) => s.checks.filter((r) => /^(STOP|FLAG)$/.test(r.Status)).map((r) => [s, r]));
+    const refused = subs.filter((s) => !s.checks.length);
+    const reports = [...new Map(subs.filter((s) => s.report).map((s) => [s.report, s])).values()];
+    c.setBody(grid,
+      bad.length || refused.length ? part("What to look at", refused.map((s) => el("div", { class: "finding" }, pill("stop", s.id), el("p", {}, s.reason || "The report is not in the pool folder."))),
+        bad.map(([s, r]) => el("div", { class: "finding" }, el("div", { class: "gc-row" }, pill(ST[r.Status], s.id), el("b", {}, r.Check + " " + r.Title)), el("p", {}, r.Finding), el("p", { class: "muted" }, r["What to do"] + (r.Signer ? " Signer: " + r.Signer + "." : ""))))) : null,
+      part("Reports", el("div", { class: "gc-row" }, reports.map((s) => openBtn(s.report, g === "G1" ? "Open the report of " + s.id : "Open G2.xlsx")))));
+    const n = (k) => subs.filter((s) => s.status === k).length;
+    c.setStatus(n("stop") || refused.length ? "stop" : n("flag") ? "flag" : "ok", n("stop") ? n("stop") + " stopped" : refused.length ? refused.length + " refused" : n("flag") ? n("flag") + " to review" : "passed");
+  }
+
+  const TABLES = [["comparability.csv", "Each cedant against the pool"], ["basis_register.csv", "Declared basis"], ["factor_status.csv", "Unmapped values"]];
+  let tab = GC.store.get("tables.tab", TABLES[0][0]);
+  async function drawTables(folder) {
+    if (!folder) { tablesCard.setBody(el("p", { class: "muted" }, "The base tables are not built yet.")); return; }
+    const rel = folder + "/" + tab;
+    const tabs = el("div", { class: "editor" }, el("div", { class: "tabs", role: "group", "aria-label": "Table" }, TABLES.map(([f, t]) => el("button", { type: "button", class: f === tab ? "on" : "", "aria-pressed": String(f === tab), onclick: () => { tab = f; GC.store.set("tables.tab", f); drawTables(folder); } }, t))));
+    try {
+      const t = await api("/api/table?path=" + encodeURIComponent(rel));
+      if (rel === folder + "/" + tab) tablesCard.setBody(tabs, tableHead(tab, t.n_rows, openBtn(rel, "Open in Excel")), table(t.columns, t.rows), t.truncated ? note("The first " + t.rows.length + " rows. Open the file for all of them.") : null);
+    } catch (e) { tablesCard.setBody(tabs, banner("flag", "The table could not be read: " + e.message)); }
+  }
+
+  function status(id, word, text, ...lines) {
+    cards["card-" + id].setStatus(word, text);
+    $("#st-" + id).replaceChildren(...lines.filter(Boolean));
+  }
+  function render(st) {
+    S = st;
+    const P = st.plugin || {}, run = st.run;
+    sh.setServer("server: running · kit " + st.tool.kit);
+    sh.setRun(run ? run.title + (run.running ? " · running " + GC.fmtDur(run.started) : " · finished " + GC.fmtWhen(run.finished) + " · exit " + run.rc) : "no run yet");
+    if (P.error) { sh.setOverall("stop", "cannot read"); if (changed("err", P.error)) cards["card-pool"].setBody(banner("stop", "The pool folder could not be read: " + P.error)); return; }
+    delete seen.err;
+    $("#run-line").textContent = run ? "" : "No step has been run from this page yet.";
+    if (run && (run.running || changed("log", [run.id, run.finished]))) runLog.load();
+    runCard.setStatus(run ? (run.running ? "running" : P.last_stop[run.action] ? "stop" : "ok") : "none", run ? (run.running ? "running" : P.last_stop[run.action] ? "stopped" : "finished") : "no run");
+
+    sh.setMeta(el("span", {}, "pool ", el("b", {}, P.pool.demo ? "demonstration, made-up data" : st.tool.client_name)), P.snapshot ? el("span", {}, "snapshot ", el("b", {}, P.snapshot.id)) : null, P.live ? el("span", {}, el("b", {}, P.live), " submissions") : null);
+    if (changed("pool", [P.pool, P.version])) cards["card-pool"].setBody(
+      P.pool.demo ? banner("info", "This is the demonstration pool: made-up insurers written by the self-test. To see a real pool, start the launcher again and give the pool's folder.") : null,
+      el("dl", { class: "kv", style: "margin-top:8px" }, el("dt", {}, "Pool folder"), el("dd", { class: "mono" }, P.pool.folder), el("dt", {}, "Merit AI"), el("dd", {}, P.version), el("dt", {}, "Merit contract"), el("dd", {}, C.contract.version), el("dt", {}, "Page"), el("dd", {}, M.page_version + " · Merit's kit " + st.tool.kit)),
+      P.pool.exists ? el("div", { class: "gc-row", style: "margin-top:10px" }, openBtn(".", "Open the pool folder")) : null);
+
+    if (changed("checklist", P.checklist)) cards["card-checklist"].setBody(el("ul", { class: "checklist" }, P.checklist.map((i) => el("li", { class: i.state }, el("span", { class: "ic", "aria-label": i.state }, { ok: "✓", bad: "✕", todo: "○" }[i.state]), i.text))));
+    const bad = P.checklist.some((i) => i.state === "bad"), all = P.checklist.every((i) => i.state === "ok");
+    cards["card-checklist"].setStatus(bad ? "stop" : all ? "ok" : "info", bad ? "action needed" : all ? "ready" : "to do");
+    sh.setOverall(bad ? "stop" : all ? "ok" : "info", bad ? "action needed" : all ? "ready" : "to do");
+    if (changed("chain", P.stages)) cards["card-timeline"].setBody(el("div", { class: "timeline" }, CHAIN.map(([k, t, to]) => { const s = P.stages[k] || "none"; return el("a", { class: "step " + s, href: "#" + to, onclick: (e) => { e.preventDefault(); goCard(to); } }, el("span", { class: "ic", "aria-hidden": "true" }, GC.STATUS[s].ic), t, el("span", { class: "sr-only" }, k ? GC.STATUS[s].label : "planned")); })));
+
+    for (const id of ["add_cedant", "check", "ingest"]) { if (changed("need-" + id, P.pool.demo)) $("#need-" + id).replaceChildren(P.pool.demo ? banner("info", MeritMap.READY.real(P) + ".") : ""); }
+    if (changed("register", P.register)) {
+      cards["card-register"].setBody(P.register.length ? table(["No.", "Tried", "Pool ID", "Valuation", "Decision", "Gate G1", "Reason", "Approved by"],
+        P.register.slice().reverse().map((r) => [r.attempt, GC.fmtWhen(r.ingest_time), r.pool_id, r.valuation_date, r.decision, r.gate_outcome, r.decision === "accepted" ? r.reason : r.reason_codes, r.approved_by])) : el("p", { class: "muted" }, "No run has been tried yet."));
+    }
+    cards["card-register"].setStatus(P.attempts ? (P.held.length ? "flag" : "ok") : "none", P.attempts ? P.live + " in the pool" + (P.held.length ? " · " + P.held.length + " held back" : "") : "empty");
+
+    for (const a of ["snapshot", "base", "selftest", "tests"]) $("#need-" + a).textContent = why(a)();
+    const said = (a) => (P.last_stop[a] ? banner("stop", "The last run stopped. The reason is in the run log on the Overview.") : null);
+    if (changed("snap", [P.snapshot, P.stages.snapshot])) status("snapshot", P.stages.snapshot, { ok: "current", stale: "take it again", none: "not taken" }[P.stages.snapshot], said("snapshot"),
+      P.snapshot ? el("span", {}, P.snapshot.id + ": " + P.snapshot.submissions + " submissions, " + P.snapshot.cedants + " cedants, taken " + GC.fmtWhen(P.snapshot.created) + (P.snapshot.current ? "." : ". The pool has changed since.")) : el("span", {}, "No snapshot yet."));
+    const B = P.base;
+    if (changed("base", [B, P.stages.base])) status("base", P.stages.base, { ok: "gate G2 passed", flag: "flags to review", stale: "build again", none: "not built", stop: "stopped" }[P.stages.base], said("base"),
+      B ? el("div", {}, B.rows && B.rows.exposure ? GC.fmtNum(B.rows.exposure) + " member-months and " + GC.fmtNum(B.rows.claims) + " claim lines." : "No cedant is left in the tables.", B.left_out.length ? " Left out by gate G2: " + B.left_out.join(", ") + "." : "", el("div", { class: "gc-row", style: "margin-top:8px" }, openBtn(B.folder, "Open the folder"), openBtn(B.folder + "/G2.xlsx", "Open the G2 report"))) : el("span", {}, "No base tables for this snapshot yet."));
+    for (const a of ["selftest", "tests"]) { const L = P.last[a], w = P.stages[a] || "none"; if (changed(a, [L, w])) status(a, w, { ok: "passed", stop: "failed", running: "running" }[w] || "not run", said(a), el("span", {}, L && L.when ? "Last run " + GC.fmtWhen(L.when) + "." : "Not run from this page yet.")); }
+
+    const g1 = P.register.length ? [P.attempts, P.register[P.register.length - 1].folder] : [], g2 = [P.snapshot && P.snapshot.id, B, (P.last.base || {}).when, (P.last.selftest || {}).when];
+    if (changed("G1", g1)) drawGate("G1", g1);
+    if (changed("G2", g2)) { drawGate("G2", g2); drawTables(B && B.folder); }
+    const word = (s) => (s === "none" ? null : s);
+    sh.setNavStatus("load", word(P.stages.ingest)); sh.setNavStatus("build", word(P.stages.snapshot === "ok" ? P.stages.base : P.stages.snapshot));
+    if (fmap) fmap.draw();
+  }
+
+  sh.navCards({ go: goCard });
+  const fromHash = () => { const m = /^#(card-[\w-]+)$/.exec(location.hash); if (m) goCard(m[1]); };
+  window.addEventListener("hashchange", fromHash);
+  setTimeout(fromHash, 0);
+  if (fmap) fmap.start();
+  GC.poll(async () => { try { const st = await api("/api/state"); render(st); return st; } catch (e) { sh.setServer("server: not answering. Start " + M.launcher + " again."); sh.setOverall("stop", "no server"); throw e; } }, POLL_MS).start();
+})();
+</script>
+</body>
+</html>

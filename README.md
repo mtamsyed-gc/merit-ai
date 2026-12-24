@@ -14,6 +14,9 @@ client run. Merit AI only reads Merit's outputs; it never changes Merit.
    `SELF-TEST PASSED`.
 3. Double-click `launchers\01_Run_tests.cmd` to run every test. It should end with `ALL PASS`.
 
+4. Double-click `launchers\06_Merit_AI_page.cmd` for the page: the pool, its checks and the steps in one browser window,
+   laid out as Merit's page. Press Enter at the question to see the demonstration pool (guide: `docs/MERIT_AI_PAGE.md`).
+
 ## What the self-test does, in plain terms
 
 | Step | What happens | Why it matters |
@@ -81,6 +84,7 @@ under `dropped`. A text value is kept only when it is on a closed list (`vocabul
 | `contract/` | Pinned copy of Merit's output contract and its fingerprint |
 | `meritai/` | The code: contract reader, control loader, synthetic generator, gate engine, checks, submission export, pool store, base tables |
 | `synth/` | The planted effects of the synthetic pool (`plant.json`) |
+| `ui/` | The page: Merit's page kit (`kit/`, copied unchanged) and Merit AI's own content and colours (`meritai/`) |
 | `launchers/` | Numbered double-click launchers |
 | `tests/` | The test suite |
 | `out/` | Created when you run anything; never committed |
