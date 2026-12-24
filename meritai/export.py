@@ -396,14 +396,16 @@ def export(run_dir, out_dir, pool_id, keys_path, basis=None):
             if "TPA" not in head:
                 raise ExportError(f"{p.name} has no TPA column")
             if head == RECON_COLS:
-                long = 'SELECT rowid AS r, 0 AS c, "TPA" AS tpa, "Measure" AS m, "Value" AS v FROM src_fam'
+                long = ('SELECT rowid AS r, 0 AS c, CAST("TPA" AS VARCHAR) AS tpa, CAST("Measure" AS VARCHAR) AS m, '
+                        'CAST("Value" AS VARCHAR) AS v FROM src_fam')
             else:
                 long = " UNION ALL ".join(
-                    f'SELECT rowid AS r, {i} AS c, "TPA" AS tpa, {_lit(c)} AS m, {_q(c)} AS v FROM src_fam'
+                    f'SELECT rowid AS r, {i} AS c, CAST("TPA" AS VARCHAR) AS tpa, {_lit(c)} AS m, '
+                    f'CAST({_q(c)} AS VARCHAR) AS v FROM src_fam'
                     for i, c in enumerate(head) if c != "TPA")
             got = con.execute(f"SELECT tpa, m, TRY_CAST(NULLIF(trim(v), '') AS DOUBLE) AS x, v FROM ({long}) "
                               f"ORDER BY r, c").fetchall()
-            with open(out_dir / p.name, "w", newline="", encoding="utf-8") as f:
+            with open(out_dir / f"{p.stem}.csv", "w", newline="", encoding="utf-8") as f:
                 w = csv.writer(f, lineterminator="\n")
                 w.writerow(RECON_COLS)
                 for tpa, m, x, raw in got:
@@ -421,9 +423,9 @@ def export(run_dir, out_dir, pool_id, keys_path, basis=None):
         for p in K.find_family(run_dir, "exceptions"):
             K.materialise(con, p, name="src_fam")
             exc += [(EXC_STEP.get(p.stem, "other"), r[0], r[1], _py_listed(r[2], "tpa", tok), r[3]) for r in con.execute(
-                f"SELECT CASE WHEN regexp_full_match(coalesce(\"Code\", ''), '{code_rx}') THEN \"Code\" ELSE 'OTHER' END, "
+                f"SELECT CASE WHEN regexp_full_match(coalesce(CAST(\"Code\" AS VARCHAR), ''), '{code_rx}') THEN \"Code\" ELSE 'OTHER' END, "
                 f"CASE WHEN \"Severity\" IN ('Stop', 'Flag', 'Info') THEN \"Severity\" ELSE 'Other' END, "
-                f'coalesce("TPA", \'\'), count(*) FROM src_fam GROUP BY 1, 2, 3 ORDER BY 1, 2, 3').fetchall()]
+                f'coalesce(CAST("TPA" AS VARCHAR), \'\'), count(*) FROM src_fam GROUP BY 1, 2, 3 ORDER BY 1, 2, 3').fetchall()]
         with open(out_dir / EXC_SUMMARY, "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f, lineterminator="\n")
             w.writerow(EXC_COLS)

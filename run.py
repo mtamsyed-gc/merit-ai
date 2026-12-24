@@ -87,8 +87,7 @@ def cmd_selftest(a):
         basis = json.loads((pack / code / "basis.json").read_text(encoding="utf-8"))
         r = pool.ingest(pack / code / "04_Outputs", pl, pid, keys, basis=basis, approved_by="self-test",
                         allow_incomplete=True, ingest_time="2026-01-01T00:00:00Z")
-        merit_stop = "E-CL-MATCHRATE" in (pack / code / "04_Outputs" / "csv" / "exceptions_claims.csv").read_text(
-            encoding="utf-8")
+        merit_stop = "E-CL-MATCHRATE" in contract.codes(pack / code / "04_Outputs")
         note = ""
         if r["decision"] != "accepted":
             if merit_stop and r["reason_codes"] == ["G1.2"]:

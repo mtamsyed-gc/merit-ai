@@ -6,7 +6,7 @@ import duckdb
 import pandas as pd
 import shutil
 
-from helpers import BASIS, ROOT, copy_run, done, edit_csv, ok, pack, staged, test_keys, tmpdir
+from helpers import BASIS, ROOT, as_csv, copy_run, done, edit_table, ok, pack, read_table, staged, test_keys, tmpdir
 
 from meritai import control, export
 
@@ -23,7 +23,7 @@ def pq(t, where=""):
     return con.execute(f"SELECT * FROM read_parquet('{sub}/{t}.parquet') {where}").fetchdf()
 
 
-src = {t: pd.read_csv(run / "csv" / f"{t}.csv", dtype=str, keep_default_na=False) for t in export.MAIN}
+src = {t: read_table(run, t) for t in export.MAIN}
 out = {t: pq(t) for t in export.MAIN}
 
 # ---- shape: exactly the allow-list, every row
@@ -79,7 +79,7 @@ ok(fc["provider_id"].nunique() == src["fact_claims"]["Provider Name"].nunique(),
 ok(dl["plan_token"].isna().all(), "a blank plan stays blank")
 
 # ---- age at each exposure month, from the date of birth
-mm = pd.read_csv(run / "csv" / "fact_member_month.csv", dtype=str, keep_default_na=False)
+mm = src["fact_member_month"]
 birth = dict(zip(src["dim_life"]["LifeID"], src["dim_life"]["Member DOB"]))
 
 
@@ -98,7 +98,7 @@ life_reg = dict(zip(src["dim_life"]["LifeID"], [reg[g] for g in src["dim_life"][
 ok(list(fm["regulator"]) == [life_reg[i] for i in mm["LifeID"]] and list(fc["regulator"]) == [life_reg[i] for i in src["fact_claims"]["LifeID"]],
    "member months and claim lines carry the regulator of their life")
 loose = copy_run(d)
-edit_csv(loose, "fact_claims", lambda x: x.assign(LifeID=x["LifeID"].where(x.index != 0, ""), LifeKey=x["LifeKey"].where(x.index != 0, "")))
+edit_table(loose, "fact_claims", lambda x: x.assign(LifeID=x["LifeID"].where(x.index != 0, ""), LifeKey=x["LifeKey"].where(x.index != 0, "")))
 lo = con.execute(f"SELECT regulator, life_token, claim_line_token FROM read_parquet('{staged(loose, keys)['submission_dir']}/fact_claims.parquet') LIMIT 1").fetchall()[0]
 ok(lo[0] == "Not Available" and lo[1] is None and lo[2] is not None, "a claim line linked to no life: regulator Not Available, no life token, still in the submission")
 rc = pd.read_csv(sub / "recon_claims.csv")
@@ -108,30 +108,31 @@ ok(list(ex.columns) == export.EXC_COLS and ex["Rows"].sum() == 1 and ex["Code"].
    "exceptions: counts by code, severity and TPA only")
 man = export.read_manifest(sub)
 ok(all(man[f"basis_{k}"] == v for k, v in BASIS.items()), "the declared basis is in the submission manifest")
-ok(man["contract_version"] == "IP4-15" and man["premium_workflow_version"] == "SYNTH" and man["market"] == "UAE",
+ok(man["contract_version"] == "IP5-0" and man["premium_workflow_version"] == "SYNTH" and man["market"] == "UAE",
    "tags: contract version, workflow versions (proposed reading of 'Merit version'), market")
 ok("data_tier" not in man and "ingest_time" not in man, "no data tier (not defined) and no clock time in the files")
 
 # ---- raw text in a 'standard value' column never leaves the run (independent review, B1)
 COMPANY, PERSON = "Zenith Assurance Holdings", "Jordan Q Example"
-dirty = copy_run(d)
-edit_csv(dirty, "dim_life", lambda x: x.assign(
+dirty = as_csv(copy_run(d))
+edit_table(dirty, "dim_life", lambda x: x.assign(
     Network=x["Network"].where(x.index != 0, COMPANY + " Gold"), Relation=x["Relation"].where(x.index != 1, PERSON),
     **{"Nationality Group": x["Nationality Group"].where(x.index != 2, PERSON), "Gender": x["Gender"].where(x.index != 3, COMPANY),
        "NewRenewal": x["NewRenewal"].where(x.index != 4, PERSON), "AgeBand": x["AgeBand"].where(x.index != 5, COMPANY),
        "PolicyTypeUsed": x["PolicyTypeUsed"].where(x.index != 6, COMPANY), "TPA": x["TPA"].where(x.index != 7, COMPANY)}))
-edit_csv(dirty, "fact_claims", lambda x: x.assign(
+edit_table(dirty, "fact_claims", lambda x: x.assign(
     FOC=x["FOC"].where(x.index != 0, PERSON), FOB=x["FOB"].where(x.index != 1, COMPANY),
     **{"Claim Type": x["Claim Type"].where(x.index != 2, COMPANY.upper()), "ICD Code": x["ICD Code"].where(x.index != 3, PERSON),
        "Provider Type": x["Provider Type"].where(x.index != 4, COMPANY), "MatchTier": x["MatchTier"].where(x.index != 5, PERSON),
        "ICD Chapter": x["ICD Chapter"].where(x.index != 6, PERSON), "Provider Region Group": x["Provider Region Group"].where(x.index != 7, COMPANY),
        "ReportedMonth": x["ReportedMonth"].where(x.index != 8, x["ReportedMonth"].str[:8] + "17")}))
-edit_csv(dirty, "cf_selected", lambda x: x.assign(Source=x["Source"].where(x.index != 0, COMPANY)))
-edit_csv(dirty, "recon_premium", lambda x: pd.concat([x, pd.DataFrame([{"TPA": COMPANY, "Measure": "rows_in", "Value": "1"},
+edit_table(dirty, "cf_selected", lambda x: x.assign(Source=x["Source"].where(x.index != 0, COMPANY)))
+edit_table(dirty, "recon_premium", lambda x: pd.concat([x.melt("TPA", var_name="Measure", value_name="Value"),
+                                                         pd.DataFrame([{"TPA": COMPANY, "Measure": "rows_in", "Value": "1"},
                                                                        {"TPA": "NAS", "Measure": PERSON, "Value": "1"},
                                                                        {"TPA": "NAS", "Measure": "FanDiff_EarnedLY_Net_x", "Value": ""}])]))
-edit_csv(dirty, "exceptions", lambda x: x.assign(TPA=COMPANY))
-edit_csv(dirty, "run_manifest_premium", lambda x: x.assign(Value=x["Value"].where(x["Key"] != "workflow", PERSON + " <p@example.com>")))
+edit_table(dirty, "exceptions", lambda x: x.assign(TPA=COMPANY))
+edit_table(dirty, "run_manifest_premium", lambda x: x.assign(Value=x["Value"].where(x["Key"] != "workflow", PERSON + " <p@example.com>")))
 shutil.copy(dirty / "csv" / "recon_premium.csv", dirty / "csv" / f"recon_{COMPANY}.csv")
 shutil.copy(dirty / "csv" / "exceptions.csv", dirty / "csv" / f"exceptions_{PERSON}.csv")
 cd = staged(dirty, keys)
@@ -154,35 +155,33 @@ from meritai import gates as G
 G.built()
 ok(G.REGISTRY["G1.2"](cd).status == "STOP", "the blank FanDiff stops G1.2")
 two = copy_run(d)
-edit_csv(two, "dim_life", lambda x: x.assign(MasterCedantName=x["MasterCedantName"].where(x.index != 0, "Another Cedant (synthetic)")))
+edit_table(two, "dim_life", lambda x: x.assign(MasterCedantName=x["MasterCedantName"].where(x.index != 0, "Another Cedant (synthetic)")))
 try:
     staged(two, keys)
     ok(False, "a run that holds a second master cedant is refused")
 except export.ExportError:
     ok(True, "a run that holds a second master cedant is refused")
 
-# ---- a run written as Parquet (typed columns) gives the same submission tables
-pqrun = copy_run(d)
-(pqrun / "parquet").mkdir()
-for t in export.MAIN:
-    con.execute(f"COPY (SELECT * FROM read_csv('{pqrun}/csv/{t}.csv', header = true)) TO '{pqrun}/parquet/{t}.parquet' (FORMAT PARQUET)")
-    (pqrun / "csv" / f"{t}.csv").unlink()
-cp = staged(pqrun, keys)["submission_dir"]
-same = all(con.execute(f"SELECT count(*) FROM (SELECT * EXCLUDE (submission_id) FROM read_parquet('{cp}/{t}.parquet') EXCEPT ALL "
-                       f"SELECT * EXCLUDE (submission_id) FROM read_parquet('{sub}/{t}.parquet'))").fetchall()[0][0] == 0 for t in export.MAIN)
-ok(same, "a run stored as Parquet with typed columns exports to the same rows as its CSV form")
+# ---- a run written as CSV (Merit before v13) gives the same submission as its Parquet form
+cv = staged(as_csv(copy_run(d)), keys)["submission_dir"]
+same = all(con.execute(f"SELECT count(*) FROM (SELECT * EXCLUDE (submission_id) FROM read_parquet('{x}/{t}.parquet') EXCEPT ALL "
+                       f"SELECT * EXCLUDE (submission_id) FROM read_parquet('{y}/{t}.parquet'))").fetchall()[0][0] == 0
+           for t in export.MAIN for x, y in ((cv, sub), (sub, cv)))
+ok(same, "a run stored as CSV exports to the same rows as its Parquet form")
+ok(all((cv / f).read_bytes() == (sub / f).read_bytes() for f in ("recon_premium.csv", "recon_claims.csv", export.EXC_SUMMARY)),
+   "its recon figures and exception counts are the same too")
 
 # ---- runs of accepted earlier contract versions
-r13 = copy_run(d)
+r13 = as_csv(copy_run(d))
 for f in ("run_manifest_premium", "run_manifest_claims"):
-    edit_csv(r13, f, lambda x: x.assign(Value=x["Value"].where(x["Key"] != "contract_version", "IP4-13")))
-edit_csv(r13, "fact_claims", lambda x: x.drop(columns=["VisitPayerShare", "Claim_Report_Status", "Treatment Country",
+    edit_table(r13, f, lambda x: x.assign(Value=x["Value"].where(x["Key"] != "contract_version", "IP4-13")))
+edit_table(r13, "fact_claims", lambda x: x.drop(columns=["VisitPayerShare", "Claim_Report_Status", "Treatment Country",
                                                        "Activity Type", "COpt_1", "COpt_2", "COpt_3"]))
 c13 = staged(r13, keys)
 v = con.execute(f"SELECT count(*), count(VisitPayerShare) FROM read_parquet('{c13['submission_dir']}/fact_claims.parquet')").fetchall()[0]
 ok(v[0] == len(src["fact_claims"]) and v[1] == 0, "an IP4-13 run exports; the visit payer share is left empty")
 r12 = copy_run(d)
-edit_csv(r12, "dim_life", lambda x: x.drop(columns=["ReinsuredPct"]))
+edit_table(r12, "dim_life", lambda x: x.drop(columns=["ReinsuredPct"]))
 try:
     staged(r12, keys)
     ok(False, "a run that does not match the contract is not exported")

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from helpers import done, ok, pack, tmpdir
+from helpers import done, ok, pack, tmpdir, typed_table
 
 from meritai import control, synth
 
@@ -37,15 +37,15 @@ ok(not (a / "C99").exists(), "overwrite clears stale cedant folders")
 d, truth = pack(scale=0.25)
 ok(set(truth["cedants"]) == {x["code"] for x in P["cedants"]}, "every planted cedant written")
 for code, t in sorted(truth["cedants"].items()):
-    run = d / code / "04_Outputs" / "csv"
-    n_fc = len(pd.read_csv(run / "fact_claims.csv", usecols=["ClaimKey"]))
+    run = d / code / "04_Outputs"
+    n_fc = len(typed_table(run, "fact_claims", ["ClaimKey"]))
     ok(t["lines_drawn"] == t["lines_reported"] + t["lines_unreported"], f"{code} drawn = reported + unreported")
     ok(t["lines_reported"] == t["lines_matched"] + t["lines_unmatched"], f"{code} reported = matched + unmatched")
     ok(n_fc == t["lines_matched"], f"{code} fact_claims rows = matched lines")
-    rc = pd.read_csv(run / "recon_claims.csv")
+    rc = typed_table(run, "recon_claims")
     ok(int(rc["unmatched_lines"].sum()) == t["lines_unmatched"], f"{code} recon unmatched = truth")
-    rp = pd.read_csv(run / "recon_premium.csv")
-    ok(rp[rp.Measure.str.startswith("FanDiff")]["Value"].abs().max() < 0.01, f"{code} member-month fan ties")
+    rp = typed_table(run, "recon_premium")
+    ok(rp.filter(regex="^FanDiff").shape[1] == 8 and rp.filter(regex="^FanDiff").abs().max().max() < 0.01, f"{code} member-month fan ties")
 
 # ---------------------------------------------------------------- independent expected counts
 cw = control.load("crosswalk")
@@ -71,13 +71,13 @@ def group_of(fc):
 exp_rows, obs_rows, sev_rows = [], [], []
 for cp in P["cedants"]:
     code = cp["code"]
-    run = d / code / "04_Outputs" / "csv"
-    dim = pd.read_csv(run / "dim_life.csv", usecols=["LifeID", "TPA", "Network", "Region Group", "AgeBand", "Gender",
+    run = d / code / "04_Outputs"
+    dim = typed_table(run, "dim_life", ["LifeID", "TPA", "Network", "Region Group", "AgeBand", "Gender",
                                                       "Gender Group", "PolicyTypeUsed", "UWY", "Master Contract ID"])
     dim["polfx"] = dim["Master Contract ID"].map(truth["cedants"][code]["policyholder_effects"]["by_master_contract"])
     dim["tier"] = [control.network_tier(t, n) for t, n in zip(dim["TPA"], dim["Network"])]
     dim["reg"] = dim["Region Group"].map(reg_map)
-    fmm = pd.read_csv(run / "fact_member_month.csv", usecols=["LifeID", "MonthStart", "EarnedLY_Gross"])
+    fmm = typed_table(run, "fact_member_month", ["LifeID", "MonthStart", "EarnedLY_Gross"])
     m = fmm.merge(dim, on="LifeID", how="left", validate="many_to_one")
     ms = pd.to_datetime(m["MonthStart"])
     t = ((ms + pd.Timedelta(days=14)) - base).dt.days / 365.25
@@ -99,7 +99,7 @@ for cp in P["cedants"]:
     for g, v in lam.items():
         exp_rows.append(pd.DataFrame({"group": g, "tier": m["tier"], "reg": m["reg"], "age": m["AgeBand"],
                                       "year": ms.dt.year, "e": v * keep}))
-    fc = pd.read_csv(run / "fact_claims.csv", usecols=["LifeID", "FOB", "Provider Type", "IncurredMonth", "PayerShare"])
+    fc = typed_table(run, "fact_claims", ["LifeID", "FOB", "Provider Type", "IncurredMonth", "PayerShare"])
     fc = fc.merge(dim[["LifeID", "tier", "reg", "AgeBand"]], on="LifeID", how="left", validate="many_to_one")
     fc["group"] = group_of(fc)
     im = pd.to_datetime(fc["IncurredMonth"])
@@ -146,7 +146,7 @@ ok(worst[0] < 1, f"outpatient severity matches the plant by tier and year, incl.
 e = E[E.group == "OPall"].groupby("tier")["e"].sum()
 o = O[O.group == "OPall"].groupby("tier").size()
 ok(o.get("CN", 0) > 0 and o.get("VN", 0) > 0, "top and bottom tiers both present in the pool")
-mix = pd.concat([pd.read_csv(d / x["code"] / "04_Outputs" / "csv" / "dim_life.csv", usecols=["TPA", "Network"])
+mix = pd.concat([typed_table(d / x["code"] / "04_Outputs", "dim_life", ["TPA", "Network"])
                  .assign(code=x["code"]) for x in P["cedants"]])
 mix["tier"] = [control.network_tier(t, n) for t, n in zip(mix["TPA"], mix["Network"])]
 vn = mix.groupby("code")["tier"].apply(lambda s: round((s == "VN").mean(), 2))
@@ -165,7 +165,7 @@ tail["large_loss"] = dict(P["large_loss"], rate_per_1000_ly=40.0)
 tail["cedants"] = P["cedants"][:3]
 dt_ = tmpdir('t_')
 synth.generate(dt_, plant=tail, scale=0.1, progress=lambda m: None)
-xs = pd.concat([pd.read_csv(dt_ / x["code"] / "04_Outputs" / "csv" / "fact_claims.csv", usecols=["PayerShare", "FOB"])
+xs = pd.concat([typed_table(dt_ / x["code"] / "04_Outputs", "fact_claims", ["PayerShare", "FOB"])
                 for x in tail["cedants"]])
 u, cap = P["large_loss"]["threshold"], P["large_loss"]["cap"]
 x = xs[(xs.FOB == "In-Patient") & (xs.PayerShare >= u) & (xs.PayerShare < cap)]["PayerShare"].values
@@ -175,10 +175,10 @@ ok(len(x) > 100 and abs(alpha - P["large_loss"]["pareto_alpha"]) < 3 * se,
    f"Pareto tail recovered: alpha {alpha:.2f} vs planted {P['large_loss']['pareto_alpha']} (n={len(x)}, se {se:.2f})")
 
 # ---------------------------------------------------------------- members
-dim = pd.read_csv(d / "C01" / "04_Outputs" / "csv" / "dim_life.csv", usecols=["MemKey", "Member DOB", "AgeAtInception"])
+dim = typed_table(d / "C01" / "04_Outputs", "dim_life", ["MemKey", "Member DOB", "AgeAtInception"])
 ok(dim.groupby("MemKey")["Member DOB"].nunique().max() == 1, "a member keeps one date of birth across years")
 ok(dim["AgeAtInception"].min() >= 0, "no negative ages")
-fc = pd.read_csv(d / "C01" / "04_Outputs" / "csv" / "fact_claims.csv", usecols=["FOB", "Claimed", "BeneficiaryShare"])
+fc = typed_table(d / "C01" / "04_Outputs", "fact_claims", ["FOB", "Claimed", "BeneficiaryShare"])
 opd = fc[fc.FOB == "Dental"]
 ok(abs((opd.BeneficiaryShare / opd.Claimed).median() - P["benefits"]["Dental"]["copay"]) < 0.001,
    "co-pay is the planted share of the claimed amount")

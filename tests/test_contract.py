@@ -3,14 +3,14 @@ import shutil
 import tempfile
 from pathlib import Path
 
-import pandas as pd
-from helpers import copy_run, done, ok, pack, tmpdir
+from helpers import as_csv, copy_run, done, edit_table, ok, pack, tmpdir
 
 from meritai import contract as K
 
 pin, c = K.load_pin()
-ok(pin["version"] == "IP4-15" and c["version"] == "IP4-15", "pinned contract IP4-15 (Merit v11.6.0 onwards) loads, hash verified")
-ok(pin["source_commit"].startswith("134e4d4"), "pinned from ete-dashboard 134e4d4 (Merit v12.8.0; contract unchanged since v11.6.0)")
+ok(pin["version"] == "IP5-0" and c["version"] == "IP5-0", "pinned contract IP5-0 (Merit v13.0.0 onwards) loads, hash verified")
+ok(pin["source_commit"].startswith("4e1109f"), "pinned from ete-dashboard 4e1109f (Merit v13.11.0; contract unchanged since v13.0.0)")
+ok(all(c["tables"][f]["files"] == f"{K.FAMILIES[f]}.parquet" for f in K.FAMILIES), "IP5-0: the recon, exceptions and manifest tables are Parquet files")
 ok(["VisitPayerShare", "double"] in c["tables"]["fact_claims"]["columns"], "IP4-14: fact_claims carries VisitPayerShare (double)")
 SIX = ["Claim_Report_Status", "Treatment Country", "Activity Type", "COpt_1", "COpt_2", "COpt_3"]
 for t in ("fact_claims", "fact_claims_excluded"):
@@ -37,11 +37,9 @@ for code in sorted(truth["cedants"]):
     ok(iss == [], f"synthetic {code} conforms to the contract")
 
 run = copy_run(d)
-p = run / "csv" / "dim_life.csv"
-df = pd.read_csv(p, dtype=str, keep_default_na=False)
-df.drop(columns=["Gender"]).assign(UWY=lambda x: x["UWY"].where(x.index > 2, "20X5")).to_csv(p, index=False)
-(run / "csv" / "ultimates.csv").unlink()
-(run / "csv" / "fact_claims.csv").rename(run / "csv" / "fact_claims.csv.bak")
+edit_table(run, "dim_life", lambda x: x.drop(columns=["Gender"]).assign(UWY=x["UWY"].where(x.index > 2, "20X5")))
+(run / "parquet" / "ultimates.parquet").unlink()
+(run / "parquet" / "fact_claims.parquet").rename(run / "parquet" / "fact_claims.parquet.bak")
 kinds = {(i["kind"], i["table"], i["column"]) for i in K.check_schema(run)}
 ok(("missing_column", "dim_life", "Gender") in kinds, "missing column found")
 ok(any(k == ("type_error", "dim_life", "UWY") for k in kinds), "type error found (UWY not an integer)")
@@ -53,21 +51,37 @@ ok(all("20X5" not in i["example"] for i in ex), "values are never copied into is
 # exceptions family: each file carries its own amount columns (Merit IP4-12, TPA_RULES 93.6)
 names = lambda stem: [c for c, _ in K.columns(c, "exceptions", stem)]  # noqa: E731
 ok("Gross Premium" in names("exceptions") and "Payer Share" not in names("exceptions"),
-   "exceptions.csv: premium amounts, no payer share")
+   "exceptions: premium amounts, no payer share")
 ok("Payer Share" in names("exceptions_claims") and "Net Premium" not in names("exceptions_claims"),
-   "exceptions_claims.csv: payer share, no premium amounts")
+   "exceptions_claims: payer share, no premium amounts")
 run3 = copy_run(d)
-p3 = run3 / "csv" / "exceptions_claims.csv"
-pd.read_csv(p3, dtype=str, keep_default_na=False).assign(**{"Gross Premium": ""}).to_csv(p3, index=False)
+edit_table(run3, "exceptions_claims", lambda x: x.assign(**{"Gross Premium": ""}))
 k3 = {(i["kind"], i["table"]) for i in K.check_schema(run3)}
-ok(k3 == {("extra_column", "exceptions_claims")}, "a premium amount in exceptions_claims.csv is outside the contract")
+ok(k3 == {("extra_column", "exceptions_claims")}, "a premium amount in exceptions_claims is outside the contract")
 
-# parquet is read first when both exist
-run2 = copy_run(d)
-(run2 / "parquet").mkdir()
-pd.read_csv(run2 / "csv" / "cf_selected.csv").to_parquet(run2 / "parquet" / "cf_selected.parquet", index=False)
-ok(K.find_table(run2, "cf_selected").suffix == ".parquet", "parquet preferred over csv")
-ok(K.check_schema(run2) == [], "parquet table passes the schema check")
+# every table is found by name: its Parquet file first, else its CSV file (Merit before v13), each once
+run2 = as_csv(copy_run(d))
+ok(K.check_schema(run2) == [] and K.find_table(run2, "dim_life").suffix == ".csv"
+   and {p.name for p in K.find_family(run2, "exceptions")} == {"exceptions.csv", "exceptions_claims.csv"},
+   "a run stored as CSV (Merit before v13) passes the schema check")
+ok(K.manifest_values(run2).keys() == K.manifest_values(d / "C01" / "04_Outputs").keys()
+   and K.manifest(run2) == K.manifest(d / "C01" / "04_Outputs"), "the manifests read the same from CSV and Parquet")
+both = copy_run(d)
+(both / "csv").mkdir()
+shutil.copy(run2 / "csv" / "recon_claims.csv", both / "csv" / "recon_claims.csv")
+shutil.copy(run2 / "csv" / "cf_selected.csv", both / "csv" / "cf_selected.csv")
+ok(K.find_table(both, "cf_selected").suffix == ".parquet"
+   and [p.name for p in K.find_family(both, "recon")] == ["recon_claims.parquet", "recon_premium.parquet"],
+   "a CSV file left beside a table's Parquet file is not read")
+flat = copy_run(d) / "parquet"
+ok(K.check_schema(flat) == [], "the folder that holds the tables directly can be given too")
+gap = copy_run(d)
+edit_table(gap, "run_manifest_premium", lambda x: x.assign(Value=x["Value"].where(x["Key"] != "currency", "")))
+ok(K.manifest(gap)["currency"] == "", "a null in a manifest reads as blank")
+import pyarrow.parquet as pq
+types = {f.name: str(f.type) for f in pq.read_schema(d / "C01" / "04_Outputs" / "parquet" / "dim_life.parquet")}
+ok((types["LifeID"], types["UWY"], types["CovStart"], types["EarnedLY_Gross"], types["MemKey"])
+   == ("int64", "int32", "date32[day]", "double", "string"), "synthetic runs store the column types Merit stores")
 # one thread on every connection (byte-identical totals on a many-core laptop; contract.connect)
 import duckdb
 import meritai

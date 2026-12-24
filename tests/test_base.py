@@ -5,7 +5,7 @@ import shutil
 
 import duckdb
 import pandas as pd
-from helpers import done, ok, pack, tmpdir, variety_pool
+from helpers import done, ok, pack, read_table, tmpdir, variety_pool
 
 from meritai import base, control, pool
 
@@ -94,7 +94,7 @@ ok(len(n5) >= 1 and not n5["mature"].any() and n5["reason"].eq("no development f
    "P005: a month with no development factor from Merit is not counted as mature (default in use, Q21)")
 u5 = M[(M.pool_id == "P005") & M["unrecognised"]]
 ok(len(u5) >= 1 and not u5["mature"].any(), "P005: a method wording that is not recognised is left out and marked")
-src5 = pd.read_csv(d / "C05" / "04_Outputs" / "csv" / "ultimates.csv", dtype=str).iloc[4]
+src5 = read_table(d / "C05" / "04_Outputs", "ultimates").iloc[4]
 r5 = M[(M.pool_id == "P005") & (M["TPA"] == src5["TPA"]) & (M["month"] == pd.Timestamp(src5["IncurredMonth"]))].iloc[0]
 ok(not r5["assumed"] or len(m5) > 2, "P005: BF on the paid basis only ('IBNR on factors') is not an assumed month for the pool's developed amount")
 m6 = M[M.pool_id == "P006"]
