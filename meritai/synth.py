@@ -649,7 +649,7 @@ def generate(out_dir, plant=None, seed=None, scale=0.1, stamp_contract=True, pro
                exc_cols + ["Payer Share"], exc_typ)
         # the basis this fictitious cedant declares with its run (SPEC Stream 2 step 2; plant.json 'basis')
         (out_dir / code / "basis.json").write_text(json.dumps(P["basis"], indent=1, sort_keys=True) + "\n",
-                                                   encoding="utf-8")
+                                                   encoding="utf-8", newline="\n")
         man_typ = {"Key": "text", "Value": "text"}
         manp = [("valuation_date", D["valuation_date"]), ("premium_extract_date", D["premium_extract_date"]),
                 ("workflow", "Merit_02_Premium"), ("workflow_version", "SYNTH"), ("default_premium_basis", "Gross"),
@@ -670,7 +670,8 @@ def generate(out_dir, plant=None, seed=None, scale=0.1, stamp_contract=True, pro
             "match_rate_planted": mr, "life_periods": int(n), "earned_ly": round(float(dim["EarnedLY_Gross"].sum()), 6),
             "lines_drawn": int(nL), "lines_reported": int(reported.sum()), "lines_unreported": int((~reported).sum()),
             "lines_matched": int(matched.sum()), "lines_unmatched": int((reported & ~matched).sum()),
-            "amount_drawn": round(float(amt.sum()), 2), "amount_matched": round(float(amt[matched].sum()), 2),
+            "amount_drawn": round(float(amt.sum()), 2), "amount_reported": round(float(amt[reported].sum()), 2),
+            "amount_matched": round(float(amt[matched].sum()), 2),
             "large_losses": int(len(kL)),
             "policyholder_effects": {"n": int(len(np.unique(L["mc"]))),
                                      "log_sd": round(float(np.std(np.log(np.unique(L["polfx"])))), 10),
@@ -680,5 +681,5 @@ def generate(out_dir, plant=None, seed=None, scale=0.1, stamp_contract=True, pro
     truth["ae"] = {k: {"expected": round(v[0], 6), "drawn": v[1]} for k, v in sorted(ae.items())}
     for f in sorted(out_dir.rglob("*.parquet")):
         truth["files"][f.relative_to(out_dir).as_posix()] = hashlib.sha256(f.read_bytes()).hexdigest()
-    (out_dir / "truth.json").write_text(json.dumps(truth, indent=1, sort_keys=True), encoding="utf-8")
+    (out_dir / "truth.json").write_text(json.dumps(truth, indent=1, sort_keys=True), encoding="utf-8", newline="\n")
     return truth

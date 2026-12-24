@@ -63,7 +63,7 @@ def _write_keys(path, keys):
     """Write the key file through a temporary file, so a failed write never leaves it half written."""
     path = Path(path)
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(keys, indent=1) + "\n", encoding="utf-8")
+    tmp.write_text(json.dumps(keys, indent=1) + "\n", encoding="utf-8", newline="\n")
     tmp.replace(path)
 
 

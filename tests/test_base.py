@@ -155,10 +155,13 @@ ok(br.loc["P002", "premium_fees"] == "" and br.loc["P003", "claims_amount"] == "
    and br.loc["P001", "all_lives_aed_uae"] == "yes", "basis register: not declared, invalid, another currency")
 man = json.loads((out / "base_manifest.json").read_text(encoding="utf-8"))
 st = base.rules_by_status()
-ok(man["snapshot_id"] == snap["snapshot_id"] and man["incomplete_gate"] and man["proposed_rules_in_use"] == st["proposed"]
-   and man["open_rules"] == st["open"] and st["proposed"] == ["pool.g1_2.claims_tie_abs_max", "pool.vocabulary"]
-   and "pool.g1_3" in st["open"] and "pool.basis.conversion" in st["open"],
+ok(man["snapshot_id"] == snap["snapshot_id"] and not man["incomplete_gate"] and man["proposed_rules_in_use"] == st["proposed"]
+   and man["open_rules"] == st["open"] and st["proposed"] == ["pool.g1_2.claims_tie_abs_max", "pool.g1_3.merit_stop_unexplained", "pool.vocabulary"]
+   and "pool.g1_3" not in st["open"] and "pool.segments.government_schemes" not in st["open"]
+   and "pool.basis.conversion" in st["open"],
    "the base manifest lists the proposed and open rules as the control files mark them")
+ok(man["data_use"] == {**{f"P{i:03d}": "full" for i in (1, 2, 3, 5, 6)}, "P004": "restricted"},
+   "the base manifest says which cedant is restricted to level benchmarks (D-2), for the streams that read it")
 S = pq(out / "dominance_shares.parquet")
 ok(abs(S["ly"].sum() - E["EarnedLY_Gross"].sum()) < 1e-6 and (abs(S.groupby(dims)["share"].sum() - 1) < 1e-9).all()
    and len(S) == len(cells), "every cedant's share of every cell is recorded; shares of a cell add to 1")

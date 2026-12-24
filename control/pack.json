@@ -1,0 +1,94 @@
+{
+ "_note": "Client pack v1 (SPEC Stream 7 step 6): the fixed template of the workbook a client receives. All wording here is a draft of Claude's for the owner to correct; while status is 'proposed' the cover says so. Numbers never sit in this file: every figure comes from an output table (G7.1).",
+ "version": "PK-1.0",
+ "status": "proposed",
+ "title": "Medical portfolio benchmark position",
+ "draft_mark": "DRAFT WORDING - not approved for a client",
+ "sheets": ["Cover", "Basis", "Position", "Benchmarks", "Limitations", "Disclaimer"],
+ "formats": {
+  "ly": {"excel": "#,##0.0", "decimals": 1},
+  "amount": {"excel": "#,##0", "decimals": 0},
+  "ratio": {"excel": "0.00", "decimals": 2},
+  "percent": {"excel": "0.0%", "decimals": 1, "percent": true},
+  "rate": {"excel": "#,##0.0", "decimals": 1}
+ },
+ "measure_format": {
+  "frequency_per_1000_ly": "amount",
+  "severity": "amount",
+  "burning_cost_per_ly": "amount",
+  "pmpm": "rate",
+  "earned_loss_ratio": "percent",
+  "ultimate_loss_ratio": "percent",
+  "premium_per_ly": "amount",
+  "utilisation": "ratio",
+  "cost_per_visit": "amount"
+ },
+ "names": {
+  "age_band": "Age band", "gender": "Gender", "relation": "Relation", "regulator": "Regulator", "network_tier": "Network tier",
+  "network_tier_pooled": "Network tier", "network_rollup": "Network group", "policy_type": "Policy type",
+  "group_size_band": "Group size", "nationality_group": "Nationality group", "benefit": "Benefit",
+  "provider_type": "Provider type", "icd_chapter": "Diagnosis chapter", "total": "All members"
+ },
+ "position_rows": [
+  ["ly", "Life-years in the comparison", "ly", "client", "the client's earned life-years, mature months"],
+  ["actual", "Actual claims (AED)", "amount", "client", "the client's developed claims in experience, mature months"],
+  ["expected", "Expected claims on the client's own mix (AED)", "amount", "client", "the client's life-years in each rating cell x the market's burning cost per life-year in that cell"],
+  ["a_e", "Actual / expected (mix-adjusted)", "ratio", "client", "actual claims / expected claims on the client's own mix"],
+  ["a_e_lo", "Actual / expected, lower end of the interval", "ratio", "client", "actual claims less the sampling spread of the client's own claims, / expected"],
+  ["a_e_hi", "Actual / expected, upper end of the interval", "ratio", "client", "actual claims plus the sampling spread of the client's own claims, / expected"],
+  ["client_burning_cost", "Client burning cost per life-year (AED)", "amount", "client", "the client's developed claims / its earned life-years"],
+  ["pool_burning_cost", "Market burning cost per life-year (AED)", "amount", "market", "the market's developed claims / earned life-years, all members"],
+  ["raw_ratio", "Client / market, not adjusted for mix", "ratio", "client", "client burning cost / market burning cost"],
+  ["pool_a_e", "The pool's full-use runs on the same market rates (actual / expected)", "ratio", "market", "the developed claims of the pool's runs that are used in full / the same market rates applied to their own membership; where this is not 1.00 the client's ratio is read against it"]
+ ],
+ "labels": {
+  "cover": [["Client", "{client}"], ["Benchmark version", "{label}"], ["Pool snapshot", "{snapshot}"], ["Published", "{published}"], ["Prepared by", "{prepared_by}"], ["Prepared with", "Merit AI {version}"]],
+  "no_label": "(no label)",
+  "basis_head": "Basis of preparation",
+  "by_dimension_note": "Comparison by member attribute: {text}",
+  "position_head": ["Measure", "Value", "Confidence", "Basis"],
+  "market_note": "Market figure: {text}",
+  "by_dimension_title": "Actual / expected by member attribute",
+  "by_dimension_head": ["Attribute and value", "Actual / expected", "Confidence", "Basis"],
+  "by_dimension_row": "{segment}: {dimension} = {value}",
+  "by_dimension_basis": "the client's developed claims in this group / its life-years in each rating cell of the group x the market's burning cost per life-year in that cell",
+  "benchmarks_head": ["Dimension", "Value", "Measure", "Market value", "Confidence", "Level shown", "Basis"],
+  "benchmark_figure": "{dimension} = {value}: {label}",
+  "level_with_note": "{level} ({note})",
+  "limitations_head": "Limitations",
+  "disclaimer_head": "Disclaimer"
+ },
+ "basis": [
+  "This pack compares the client's medical experience with a pooled market benchmark built from Merit outputs.",
+  "Benchmark version: {label} (snapshot {snapshot}), published {published}.",
+  "Claims are developed (ultimate) claims of incurred months that are mature; later months are left out.",
+  "Exposure is earned life-years; premium, where shown, is gross earned premium.",
+  "The mix-adjusted comparison asks what the market would have paid for the client's own membership.",
+  "A market figure is shown only when enough cedants and life-years stand behind it and no single cedant dominates it; otherwise the wider level named beside it is shown.",
+  "A figure by benefit, provider type or diagnosis is a part of the total: it is shown as it is or, where too few claims or cedants stand behind it, not at all.",
+  "Each figure carries a confidence badge: High, Medium or Low, from the volume of claims behind it.",
+  "The spread of claim costs behind the badge is measured after a cap of AED {cap} per claimant and policy year; the cap level is provisional.",
+  "Prepared with Merit AI {version} by {prepared_by}."
+ ],
+ "limitations": [
+  "The benchmark reflects the cedants in the pool at this version; it is not the whole market.",
+  "Benefit design (annual limit, co-pay, plan) is not in the data; network tier stands in for benefit richness.",
+  "A Low badge means the figure rests on few claims and should not be read on its own.",
+  "The comparison describes past experience; it is not a forecast and not a price.",
+  "Rules still marked proposed in the build are listed in the pack's manifest and await the owner's confirmation."
+ ],
+ "disclaimer": [
+  "This document is prepared for the named client only and must not be passed on without consent.",
+  "It contains pooled, anonymised market information; no other insurer's data is shown below the pool's disclosure rule.",
+  "It is not advice on rates, reserves or capital and carries no warranty as to completeness or fitness for a purpose."
+ ],
+ "narrative": {
+  "_rule": "fixed template (SPEC Stream 7 step 7); every number is taken from the figures of the pack and checked against them (G7.3); no other numeral may appear",
+  "position": "In the {segment} segment the client's claims were {a_e} times what the market would have paid for the same membership (interval {a_e_lo} to {a_e_hi}; confidence {badge}).",
+  "no_position": "In the {segment} segment the mix-adjusted comparison cannot be given: a market rate may not be shown for part of the client's membership.",
+  "raw": "Before adjusting for mix the ratio of the client's burning cost to the market's was {raw_ratio}.",
+  "balance": "Measured against the same market rates the pool's own runs read {pool_a_e}; the client's ratio is read against that figure.",
+  "position_no_interval": "In the {segment} segment the client's claims were {a_e} times what the market would have paid for the same membership (confidence {badge}; no interval can be given).",
+  "close": "The basis of preparation and the limitations are set out in the pack."
+ }
+}

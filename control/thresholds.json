@@ -1,6 +1,6 @@
 {
  "_note": "Gate thresholds (SPEC gate tables; DECIDED values from SPEC 'Decisions needed' override proposed ones). Keyed by check id. Changing a value is a recorded decision: bump 'version' and log it in HANDOVER.md.",
- "version": "TH-1.4",
+ "version": "TH-1.6",
  "checks": {
   "G1.1": {
    "contract_version_missing_level": "Flag",
@@ -27,7 +27,7 @@
     "amount"
    ],
    "basis": "in_scope",
-   "_decision": "D-2"
+   "_decision": "D-2 bands (owner 2026-10-25). The rate they apply to is in pool.json g1_3 (decided 2026-12-24); 'measures' names the rates G1.3 computes; 'basis' is a description: Merit's recon counts the claim lines it read in scope"
   },
   "G1.4": {
    "patterns": {
@@ -56,6 +56,10 @@
   "G2.7": {
    "cf_maturity_min": 0.8
   },
+  "G3.1": {
+   "rel_tolerance": 1e-09,
+   "_note": "SPEC: exact. The cube adds the same rows up in another order, so its totals can differ from the base tables' in the last binary digits; one part in a thousand million is below a fil on any pool"
+  },
   "G3.3": {
    "z_rollup_below": 0.3
   },
@@ -66,7 +70,16 @@
    "movement_max": 0.2
   },
   "G3.6": {
-   "trend_interval_width_max_pts": 10.0
+   "trend_interval_width_max_pts": 10.0,
+   "width_tolerance_pts": 0.001
+  },
+  "G3.7": {
+   "ranges": {},
+   "_note": "SPEC: plausibility ranges set by the owner (frequency, severity, loss ratio). None is set yet, so the check raises a Flag that says nothing was checked. Form: measure name of bench.json -> [lowest, highest]"
+  },
+  "G7.1": {
+   "rel_tolerance": 1e-09,
+   "_note": "SPEC: 100%. A figure equals its output table when the two agree to one part in a thousand million (the workbook stores the same binary number; the table is text)"
   },
   "G4.1": {
    "relativity_tolerance": 0.03

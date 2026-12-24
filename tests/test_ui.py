@@ -79,7 +79,7 @@ pl = tmpdir("meritai_uipool_") / "pool"
 codes = sorted(truth["cedants"])
 want = {}
 for i in (1, 2, 4):
-    r = pool.ingest(d / codes[i - 1] / "04_Outputs", pl, f"P{i:03d}", keys, basis=BASIS, approved_by="test", allow_incomplete=True,
+    r = pool.ingest(d / codes[i - 1] / "04_Outputs", pl, f"P{i:03d}", keys, basis=BASIS, approved_by="test",
                     ingest_time="2026-01-01T00:00:00Z")
     want[f"P{i:03d}"] = (r["decision"], r["gate"].outcome)
 serve.STATE = tmpdir("meritai_uistate_")
@@ -122,7 +122,10 @@ ok(P["live"] == 2 and P["held"] == ["P004"] and P["attempts"] == 3, "submissions
 ok(P["stages"]["snapshot"] == "none" and P["base"] is None and P["junior"]["steps"][0]["card"] == "card-snapshot", "next step: the snapshot")
 g1 = {s["id"]: s for s in call("/api/plugin/gate?gate=G1")[1]["subjects"]}
 ok({k: (s["decision"], s["outcome"]) for k, s in g1.items()} == want, "gate G1 as ingest decided it")
-ok(all(len(s["checks"]) == 8 for s in g1.values()) and g1["P004"]["checks"][1]["Status"] == "STOP", "every G1 check shown, the Stop at G1.2")
+ok(all(len(s["checks"]) == 8 for s in g1.values()) and g1["P004"]["checks"][2]["Status"] == "STOP"
+   and g1["P004"]["checks"][1]["Status"] == "PASS", "every G1 check shown, the Stop at G1.3 (match rate), Merit's own match-rate Stop left to it")
+ok([r["use"] for r in P["register"]] == ["full", "full", ""] and "restricted" not in json.dumps(P["checklist"]),
+   "the register shows the use of each accepted run")
 
 st = run("snapshot")
 P = st["plugin"]
@@ -139,7 +142,7 @@ ok({s["id"]: s["outcome"] for s in g2} == m["g2"] and all(len(s["checks"]) == 7 
 ok(call(f"/api/table?path=base/{sid}/comparability.csv")[1]["n_rows"] > 0, "the comparability table is served")
 ok(call("/api/table?path=../x.csv")[0] == 404, "nothing outside the pool is served")
 
-r = pool.ingest(d / codes[2] / "04_Outputs", pl, "P003", keys, basis=BASIS, approved_by="test", allow_incomplete=True)
+r = pool.ingest(d / codes[2] / "04_Outputs", pl, "P003", keys, basis=BASIS, approved_by="test")
 P = call("/api/state")[1]["plugin"]
 ok(r["decision"] == "accepted" and P["stages"]["snapshot"] == "stale" and P["stages"]["base"] == "stale", "a new submission makes both stale")
 

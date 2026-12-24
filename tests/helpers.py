@@ -177,16 +177,25 @@ def variety_pool():
     network on 1 life in 20, P004 also an unknown relation on 1 life in 3; P005 an unknown network on 1 life in 5 and, on its first six ultimates
     rows, two Bornhuetter-Ferguson months, two with no development factor, one with BF on the paid basis only and one
     with a wording Merit does not write; P006 also as a paid-basis TPA (no reported-basis factors); P006 claims
-    x 30 and no pharmacy provider type. Merit's match-rate Stop (E-CL-MATCHRATE, which G1.2 holds until G1.3 is built)
-    is removed from the runs that carry it, so that all six enter. Returns (pool_dir, snapshot, base_dir, key file)."""
+    x 30 and no pharmacy provider type. So that all six enter, the two runs planted with a low match rate report
+    another one in their claims recon: P004 exactly 90% linked (restricted, D-2), P006 all linked (and so without
+    Merit's match-rate Stop).
+    Returns (pool_dir, snapshot, base_dir, key file)."""
     from meritai import base, pool
     d, truth = pack()
     keys = test_keys(truth)
     pl = tmpdir("meritai_vpool_")
     runs = {c: copy_run(d, c) for c in sorted(truth["cedants"])}
     old = copy_run(d, "C01")
-    for r in runs.values():      # the G2 cases need all six cedants in the pool: Merit's match-rate Stop is taken off
-        edit_table(r, "exceptions_claims", lambda x: x[x["Code"] != "E-CL-MATCHRATE"])
+    def linked(rate):            # the G2 cases need all six cedants in the pool
+        def fn(x):
+            n, s = x["claim_lines_in"].astype(float), x["payer_share_in"].astype(float)
+            return x.assign(matched_lines=(n * rate).round().map(repr), out_of_cover_lines="0.0",
+                            unmatched_lines=(n - (n * rate).round()).map(repr), matched_share=(s * rate).round(2).map(repr))
+        return fn
+    edit_table(runs["C04"], "recon_claims", linked(0.90))
+    edit_table(runs["C06"], "recon_claims", linked(1.0))
+    edit_table(runs["C06"], "exceptions_claims", lambda x: x[x["Code"] != "E-CL-MATCHRATE"])   # all linked: Merit writes none
     for f in ("run_manifest_premium", "run_manifest_claims"):
         edit_table(old, f, lambda x: x.assign(Value=x["Value"].where(x["Key"] != "valuation_date", "2025-12-31")))
     every = lambda x, n: (x.index % n == 0)  # noqa: E731
@@ -214,9 +223,61 @@ def variety_pool():
     jobs = [("P001", old)] + [(f"P{i:03d}", runs[c]) for i, c in enumerate(sorted(runs), 1)]
     for pid, run in jobs:
         code = sorted(runs)[int(pid[1:]) - 1]
-        r = pool.ingest(run, pl, pid, keys, basis=bases.get(code, BASIS), approved_by="test", allow_incomplete=True,
+        r = pool.ingest(run, pl, pid, keys, basis=bases.get(code, BASIS), approved_by="test",
                         ingest_time="2026-01-01T00:00:00Z")
         assert r["decision"] == "accepted", (pid, r["reason_codes"], r["reason"])
     snap = pool.snapshot(pl, created="2026-01-01T00:00:00Z")
     man, out = base.build(pl, snap["snapshot_id"])
     return pl, snap, out, keys
+
+
+# ---------------------------------------------------------------------------------------------- P3 helpers
+def sign_flags(runs, path, role):
+    """Record a sign-off for every Flag of these gate runs (tests only: a person signs each one on a real pool)."""
+    from meritai import gates
+    for r in runs:
+        for x in r.results:
+            if x.status == "FLAG" and not x.signed:
+                gates.add_signoff(path, x.check_id, r.subject, x.fingerprint(), "tester", role, "synthetic test",
+                                  date="2026-01-01")
+    return gates.load_signoffs(path)
+
+
+@lru_cache(maxsize=None)
+def bench_pool():
+    """A clean synthetic pool for Stream 3: six cedants, C04 loaded as restricted (90% linked), the others in full,
+    every G2 Flag signed, base tables built. Returns (pool_dir, snapshot, base_dir, sign-off file)."""
+    from meritai import base, pool
+    d, truth = pack()
+    keys = test_keys(truth)
+    pl = tmpdir("meritai_bpool_")
+
+    def linked(rate):
+        def fn(x):
+            n, s = x["claim_lines_in"].astype(float), x["payer_share_in"].astype(float)
+            return x.assign(matched_lines=(n * rate).round().map(repr), out_of_cover_lines="0.0",
+                            unmatched_lines=(n - (n * rate).round()).map(repr), matched_share=(s * rate).round(2).map(repr))
+        return fn
+    for i, c in enumerate(sorted(truth["cedants"]), 1):
+        run = copy_run(d, c)
+        if c in ("C04", "C06"):
+            edit_table(run, "recon_claims", linked(0.90 if c == "C04" else 1.0))
+            edit_table(run, "exceptions_claims", lambda x: x[x["Code"] != "E-CL-MATCHRATE"])
+        r = pool.ingest(run, pl, f"P{i:03d}", keys, basis=BASIS, approved_by="tester", ingest_time="2026-01-01T00:00:00Z")
+        assert r["decision"] == "accepted", (c, r["reason_codes"])
+    snap = pool.snapshot(pl, created="2026-01-01T00:00:00Z")
+    so = pl / "signoffs.json"
+    _, _, runs = base.build_gated(pl, snap["snapshot_id"])
+    man, out, runs = base.build_gated(pl, snap["snapshot_id"], signoffs=sign_flags(runs, so, "Pool owner"))
+    assert all(v == "PASS" for v in man["g2"].values()), man["g2"]
+    return pl, snap, out, so
+
+
+def rehash_base(base_dir):
+    """After a test changed a base table on purpose: bring the base manifest's file hashes up to date."""
+    import json
+    from meritai import export
+    mf = Path(base_dir) / "base_manifest.json"
+    man = json.loads(mf.read_text(encoding="utf-8"))
+    man["files"] = {f: export.sha256_file(Path(base_dir) / f) for f in man["files"]}
+    mf.write_text(json.dumps(man, indent=1, sort_keys=True) + "\n", encoding="utf-8")

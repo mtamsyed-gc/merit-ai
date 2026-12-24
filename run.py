@@ -1,14 +1,15 @@
 """Merit AI command line. Launchers in launchers/ call this as `py run.py <command>`.
 
 Commands
-  selftest [--scale S]            control files, contract pin, synthetic pack, then the whole P2 chain on it: ingest
-                                  (gate G1), snapshot, base tables, gate G2, gate reports
+  selftest [--scale S]            control files, contract pin, synthetic pack, then the whole chain on it: ingest
+                                  (gate G1), snapshot, base tables (G2), benchmarks (G3), a client pack (G7)
   synth --out DIR [--scale S] [--seed N] [--stamp-contract]
                                   write a synthetic pool pack (fictitious cedants as Merit run folders)
   contract RUN_DIR                schema check of one Merit run folder against the pinned contract
   keys-init --keys FILE           create the pool's key file (pool ID <-> cedant name, hashing secrets)
   keys-add --keys FILE --name NAME [--alias NAME ...]
                                   register a cedant: prints its pool ID
+  runs ROOT [--depth N]           list the Merit runs found under a folder (read-only; nothing is written)
   check RUN_DIR --pool-id P --keys FILE --pool DIR [--basis FILE] [--signoffs FILE] [--allow-incomplete]
                                   export a Merit run to the pool's staging folder and run gate G1; nothing is loaded
   ingest RUN_DIR --pool-id P --keys FILE --pool DIR --approved-by NAME [--basis FILE] [--signoffs FILE]
@@ -18,13 +19,25 @@ Commands
                                   build the analysis base tables of a snapshot and run gate G2 for every cedant
   signoff CHECK SUBJECT FINGERPRINT SIGNER ROLE REASON --signoffs FILE
                                   record a sign-off for one Flag finding (fingerprint from the gate report)
+  bench --pool DIR [--snapshot ID] [--signoffs FILE]
+                                  build the benchmark tables of a snapshot from its base tables and run gate G3
+  publish --pool DIR [--snapshot ID] [--label TEXT]
+                                  enter a benchmark version that passed G3 in the register (for example 2026Q2)
+  pack --pool DIR --pool-id P --prepared-by NAME [--client-name NAME] [--snapshot ID]
+                                  position one cedant against the published benchmarks, write its client pack
+                                  (a workbook) and run gate G7
+  review --pool DIR --pool-id P --reviewer NAME [--snapshot ID]
+                                  record the second actuary's review of that pack and run gate G7 again
   page [--pool DIR] [--port N] [--no-browser]
                                   open the Merit AI page in the browser on a pool folder (default: the self-test's
                                   demonstration pool); this computer only, stops when the window is closed
 
-G1 cannot pass while G1.3 (match rate) is not built (HANDOVER R2): --allow-incomplete lets a run through as
-"PASS (incomplete)", and the register, the snapshot and the base manifest carry that label.
+Every check of gates G1, G2, G3 and G7 is built. --allow-incomplete is for a gate that still has a check to build: it lets a
+run through as "PASS (incomplete)", and the register, the snapshot and the base manifest carry that label.
+A run whose claims match rate falls in the middle band of D-2 (thresholds.json G1.3) is loaded as "restricted"
+(check G1.3): the register, the snapshot and the base manifest carry it, and it feeds level benchmarks only.
 """
+import csv
 import argparse
 import json
 import shutil
@@ -45,7 +58,9 @@ if _missing:
     print("Install once in a normal PowerShell window:  py -m pip install --user -r requirements.txt")
     sys.exit(5)
 
-from meritai import VERSION, base, contract, control, export, gates, pool, synth  # noqa: E402
+from meritai import VERSION, base, bench, contract, control, discover, export, gates, pool, synth  # noqa: E402
+from meritai import pack as client_pack  # noqa: E402
+from meritai.checks.g1 import match_band  # noqa: E402
 
 OUT = HERE / "out"
 
@@ -57,11 +72,23 @@ def say(msg=""):
 def _show(g):
     for x in g.results:
         say(f"      {x.check_id:6s} {x.status + (' (signed)' if x.signed else ''):10s} {x.message}")
+        if x.status == "FLAG" and not x.signed:
+            say(f"             to sign: check {x.check_id}, subject {g.subject}, fingerprint {x.fingerprint()}")
+
+
+def _sign_all(runs, path, role):
+    """Self-test only: sign every Flag of these gate runs as a made-up person, so the chain can be shown to its end."""
+    for r in runs:
+        for x in r.results:
+            if x.status == "FLAG" and not x.signed:
+                gates.add_signoff(path, x.check_id, r.subject, x.fingerprint(), "Self Test", role,
+                                  "self-test on made-up data", date="2026-01-01")
+    return gates.load_signoffs(path)
 
 
 def cmd_selftest(a):
     say(f"Merit AI {VERSION} self-test (Python {sys.version.split()[0]}); synthetic data only")
-    say("1/7 Control files ...")
+    say("1/9 Control files ...")
     errs = control.validate()
     if errs:
         for e in errs:
@@ -69,54 +96,62 @@ def cmd_selftest(a):
         return 2
     say(f"    OK: {len(control.checks())} gate checks registered, {len(gates.built())} built "
         f"({', '.join(gates.built())})")
-    say("2/7 Pinned Merit contract ...")
+    say("2/9 Pinned Merit contract ...")
     pin, _ = contract.load_pin()
     say(f"    OK: contract {pin['version']} (hash verified)")
-    say("3/7 Synthetic pool pack ...")
+    say("3/9 Synthetic pool pack ...")
     pack = OUT / "selftest_pack"
     if pack.exists():
         shutil.rmtree(pack)
     truth = synth.generate(pack, scale=a.scale, progress=lambda m: say("   " + m), overwrite=True)
     say(f"    OK: {len(truth['cedants'])} fictitious cedants in {pack}")
-    say("4/7 Ingest: export, anonymise and gate G1 for each cedant's Merit run ...")
+    say("4/9 Ingest: export, anonymise and gate G1 for each cedant's Merit run ...")
     pl, keys = OUT / "selftest_pool", OUT / "selftest_keys.json"
     if pl.exists():
         shutil.rmtree(pl)
     keys.unlink(missing_ok=True)
     export.init_keys(keys, provider_secret="5e1f" * 16)                 # fixed test secrets: the self-test repeats exactly
-    g1, bad, held = [], [], []
+    g1, bad, held, restricted = [], [], [], []
     for i, code in enumerate(sorted(truth["cedants"]), 1):
         pid = export.add_cedant(keys, truth["cedants"][code]["name"], secret=f"{i:02x}" * 32)
         basis = json.loads((pack / code / "basis.json").read_text(encoding="utf-8"))
         r = pool.ingest(pack / code / "04_Outputs", pl, pid, keys, basis=basis, approved_by="self-test",
-                        allow_incomplete=True, ingest_time="2026-01-01T00:00:00Z")
-        merit_stop = "E-CL-MATCHRATE" in contract.codes(pack / code / "04_Outputs")
+                        ingest_time="2026-01-01T00:00:00Z")
+        # the band each made-up cedant must land in, from the generator's own record of what it drew (truth.json),
+        # not from the recon the check reads
+        tc = truth["cedants"][code]
+        drawn = match_band(tc["lines_matched"] / tc["lines_reported"], tc["amount_matched"] / tc["amount_reported"])
+        th = control.threshold("G1.3")
         note = ""
-        if r["decision"] != "accepted":
-            if merit_stop and r["reason_codes"] == ["G1.2"]:
+        if drawn == "reject":
+            if r["decision"] == "rejected" and r["reason_codes"] == ["G1.3"]:
                 held.append(code)
-                note = "  <- as planted: Merit's match-rate Stop stands until G1.3 is built"
+                note = f"  <- as planted: under {th['restricted_min']:.0%} of its claims are linked to a member (check G1.3)"
             else:
                 bad.append(code)
-        elif merit_stop:
+        elif r["decision"] != "accepted" or r.get("use") != drawn:
             bad.append(code)
+        elif drawn == "restricted":
+            restricted.append(code)
+            note = (f"  <- as planted: {th['restricted_min']:.0%} to {th['full_min']:.0%} linked, loaded as restricted "
+                    f"({control.load('pool')['g1_3']['uses']['restricted']})")
         say(f"    {code} -> {pid}: {r['decision']}  ({r['gate'].outcome if r['gate'] else r['reason']}){note}")
         if r["gate"]:
             g1.append(r["gate"])
-    say("5/7 Pool snapshot ...")
+    say("5/9 Pool snapshot ...")
     if bad:
         say(f"SELF-TEST FAILED: {len(bad)} cedant(s) with an unexpected G1 decision ({', '.join(bad)})")
         gates.write_report(g1, OUT / "selftest_reports", "G1_selftest")
         return 1
     snap = pool.snapshot(pl, created="2026-01-01T00:00:00Z")
     say(f"    {snap['snapshot_id']}: {len(snap['submissions'])} submissions, {len(snap['current'])} cedants")
-    say("6/7 Base tables and gate G2 for each cedant ...")
+    say("6/9 Base tables and gate G2 for each cedant ...")
     man, out, g2 = base.build_gated(pl, snap["snapshot_id"])
     say(f"    exposure {man['rows']['exposure']:,} member-months, claims {man['rows']['claims']:,} lines")
     for r in g2:
         say(f"    {r.subject}: {r.outcome}  " + ", ".join(f"{x.check_id} {x.status}" for x in r.results
                                                            if x.status not in ("PASS", "INFO")))
-    say("7/7 Gate reports ...")
+    say("7/9 Gate reports ...")
     xl, _ = gates.write_report(g1, OUT / "selftest_reports", "G1_selftest")
     xl2, _ = gates.write_report(g2, OUT / "selftest_reports", "G2_selftest")
     say(f"    {xl}")
@@ -125,8 +160,38 @@ def cmd_selftest(a):
     if stops:
         say(f"SELF-TEST FAILED: {len(stops)} cedant(s) stopped at G2 ({', '.join(stops)})")
         return 1
-    say(f"SELF-TEST PASSED ({len(snap['current'])} cedants in the pool, {len(held)} held back at G1 as planted; G1 is "
-        f"'incomplete' until G1.3 is built; Flags at G2 are for a person to review)")
+    say("8/9 Benchmarks and gate G3 (every Flag signed by a made-up person, as a pool owner and a lead actuary would) ...")
+    so = OUT / "selftest_signoffs.json"
+    so.unlink(missing_ok=True)
+    man, out, g2 = base.build_gated(pl, snap["snapshot_id"], signoffs=_sign_all(g2, so, "Pool owner"))
+    bm, bout, g3 = bench.build_gated(pl, snap["snapshot_id"])
+    bm, bout, g3 = bench.build_gated(pl, snap["snapshot_id"], signoffs=_sign_all([g3], so, "Lead actuary"))
+    _show(g3)
+    if g3.outcome != "PASS":
+        say(f"SELF-TEST FAILED: gate G3 is {g3.outcome}")
+        return 1
+    row = bench.publish(pl, snap["snapshot_id"], label="self-test", published="2026-01-01T00:00:00Z")
+    say(f"    published as '{row['label']}': {bm['rows']['cube']:,} cells, {bm['rows']['trend']} trend rates, in {bout}")
+    say("9/9 Client pack and gate G7 for the first cedant ...")
+    client = sorted(snap["current"])[0]
+    pk, pout, g7 = client_pack.build(pl, client, prepared_by="Self Test")
+    waiting = [x.check_id for x in g7.results if x.status == "STOP"]
+    pk, pout, g7 = client_pack.review(pl, client, "Self Test Reviewer", date="2026-01-01")
+    _show(g7)
+    gates.write_report([g3, g7], OUT / "selftest_reports", "G3_G7_selftest")
+    if waiting != ["G7.5"] or g7.outcome != "PASS":
+        say(f"SELF-TEST FAILED: gate G7 before the review stopped at {waiting}, after it is {g7.outcome}")
+        return 1
+    say(f"    {pout / pk['workbook']}")
+    with open(pout.parent / "position.csv", newline="", encoding="utf-8") as f:
+        for p in csv.DictReader(f):
+            say(f"    {p['segment']}: actual / expected on the client's own mix "
+                + (f"{float(p['a_e']):.2f}" if p["a_e"] else "not given: on this small made-up pool one cedant holds more "
+                   "than half of the claims, so no market rate by member attribute may be shown to a client")
+                + (f"; client / market before mix {float(p['raw_ratio']):.2f}" if p["raw_ratio"] else ""))
+    say(f"SELF-TEST PASSED ({len(snap['current'])} cedants in the pool, {len(restricted)} of them restricted, {len(held)} "
+        f"held back at G1 as planted; benchmarks published and one client pack released, every Flag signed by a "
+        f"made-up person: on a real pool a person reviews each one)")
     return 0
 
 
@@ -174,13 +239,45 @@ def cmd_check(a):
 
 
 def cmd_ingest(a):
-    r = pool.ingest(a.run_dir, a.pool, a.pool_id, a.keys, _basis(a.basis), a.approved_by,
-                    gates.load_signoffs(a.signoffs), a.allow_incomplete)
+    try:
+        r = pool.ingest(a.run_dir, a.pool, a.pool_id, a.keys, _basis(a.basis), a.approved_by,
+                        gates.load_signoffs(a.signoffs), a.allow_incomplete)
+    except pool.PoolError as e:
+        say(f"{a.pool_id}: NOT LOADED  {e}")
+        return 1
     if r["gate"]:
         _show(r["gate"])
     say(f"{a.pool_id}: {r['decision'].upper()}" + (f"  ({'; '.join(r['reason_codes'])})" if r["reason_codes"] else "")
-        + (f"  {r['reason']}" if r["reason"] else ""))
+        + (f"  {r['reason']}" if r["reason"] else "")
+        + (f"  RESTRICTED (check G1.3): {control.load('pool')['g1_3']['uses']['restricted']}"
+           if r.get("use") == "restricted" else ""))
     return 0 if r["decision"] == "accepted" else 1
+
+
+def cmd_runs(a):
+    given = a.root.strip().strip('"').strip()     # a path pasted with its quotes, or cut by a closing backslash
+    if len(given) == 2 and given[1] == ":":       # a drive letter alone means its top folder
+        given += "\\"
+    root = Path(given)
+    if not given or not root.is_dir():
+        say(f"There is no folder {given or '(nothing was typed)'}. Give the full path of a folder that holds Merit runs.")
+        return 2
+    enc = getattr(sys.stdout, "encoding", None) or "utf-8"
+
+    def show(msg):                                # a folder name the console cannot show must not end the list
+        print(msg.encode(enc, "replace").decode(enc), flush=True)
+    show(f"Looking for Merit runs under {root} (at most {a.depth} folders deep; nothing is changed or written) ...")
+    found, st = discover.find_runs(root, a.depth, progress=lambda m: show("  " + m))
+    for i, r in enumerate(found, 1):
+        show(f"{i:3d}. {r['path']}")
+        show(f"     valuation {r['valuation_date'] or 'not stated'}; contract {r['contract_version'] or 'not read'}"
+            + (f" ({r['note']})" if r["note"] else ""))
+    show(f"{len(found)} Merit run(s) found in {st['folders']:,} folder(s)"
+        + (f"; {st['unreadable']} folder(s) could not be opened" if st["unreadable"] else "")
+        + (f"; stopped after {discover.MAX_FOLDERS:,} folders: search a smaller folder" if st["cut_short"] else ""))
+    if found:
+        show("To try one: launchers\\03_Check_run.cmd, and paste its path when asked for the run outputs folder.")
+    return 0
 
 
 def cmd_snapshot(a):
@@ -204,8 +301,78 @@ def cmd_base(a):
     return max([worst.get(r.outcome.split(" ")[0], 0) for r in runs] or [0])
 
 
+def _outcome(run):
+    return {"PASS": 0, "FLAG": 3}.get(run.outcome, 1)          # anything that is not a plain PASS or a Flag to sign: 1
+
+
+def cmd_bench(a):
+    try:
+        bm, out, run = bench.build_gated(a.pool, a.snapshot, gates.load_signoffs(a.signoffs), progress=lambda m: say("   " + m))
+    except (bench.BenchError, pool.PoolError) as e:
+        say(f"Not built: {e}")
+        return 2
+    say(f"  rules in use that are only proposed: {len(bm['proposed_rules_in_use'])}; see bench_manifest.json")
+    say(f"  {run.subject}: {run.outcome}")
+    _show(run)
+    say(f"benchmarks of snapshot {bm['snapshot_id']}: {out}   G3 report: {out / 'G3.xlsx'}")
+    if run.outcome == "PASS":
+        say("Next: publish this version (launcher 09), then build a client pack (launcher 10).")
+    return _outcome(run)
+
+
+def cmd_publish(a):
+    try:
+        row = bench.publish(a.pool, a.snapshot, label=a.label or "")
+    except (bench.BenchError, pool.PoolError) as e:
+        say(f"Not published: {e}")
+        return 2
+    say(f"published: benchmarks of snapshot {row['snapshot_id']}" + (f" as {row['label']}" if row["label"] else ""))
+    return 0
+
+
+def cmd_withdraw(a):
+    try:
+        row, kept = bench.withdraw(a.pool, a.snapshot, a.reason)
+    except (bench.BenchError, pool.PoolError) as e:
+        say(f"Not withdrawn: {e}")
+        return 2
+    say(f"withdrawn: benchmarks of snapshot {row['snapshot_id']}" + (f" ({row['label']})" if row["label"] else "")
+        + f". Kept in {kept}. Packs built on it no longer pass gate G7; the snapshot can be built and published again.")
+    return 0
+
+
+def cmd_pack(a):
+    try:
+        man, out, run = client_pack.build(a.pool, a.pool_id, a.snapshot, prepared_by=a.prepared_by, client_name=a.client_name or "")
+    except (bench.BenchError, pool.PoolError) as e:
+        say(f"Not built: {e}")
+        return 2
+    say(f"  {run.subject}: {run.outcome}")
+    _show(run)
+    say(f"client pack: {out / man['workbook']}   G7 report: {out / 'G7.xlsx'}")
+    if man["wording"] != "decided":
+        say("  The pack's wording is a draft that the owner has not approved; its cover says so.")
+    return _outcome(run)
+
+
+def cmd_review(a):
+    try:
+        man, out, run = client_pack.review(a.pool, a.pool_id, a.reviewer, a.snapshot)
+    except (bench.BenchError, pool.PoolError) as e:
+        say(f"Not recorded: {e}")
+        return 2
+    say(f"  {run.subject}: {run.outcome}")
+    _show(run)
+    say(f"client pack: {out / man['workbook']}")
+    return _outcome(run)
+
+
 def cmd_signoff(a):
-    gates.add_signoff(a.signoffs, a.check, a.subject, a.fingerprint, a.signer, a.role, a.reason)
+    try:
+        gates.add_signoff(a.signoffs, a.check, a.subject, a.fingerprint, a.signer, a.role, a.reason)
+    except ValueError as e:
+        say(f"Not recorded: {e}")
+        return 2
     say(f"signed {a.check} for {a.subject} by {a.signer}")
     return 0
 
@@ -240,6 +407,9 @@ def main(argv=None):
     s.add_argument("--keys", required=True)
     s.add_argument("--name", required=True)
     s.add_argument("--alias", action="append")
+    s = sub.add_parser("runs")
+    s.add_argument("root")
+    s.add_argument("--depth", type=int, default=6)
     for name in ("check", "ingest"):
         s = sub.add_parser(name)
         s.add_argument("run_dir")
@@ -261,14 +431,38 @@ def main(argv=None):
     for x in ("check", "subject", "fingerprint", "signer", "role", "reason"):
         s.add_argument(x)
     s.add_argument("--signoffs", required=True)
+    s = sub.add_parser("bench")
+    s.add_argument("--pool", required=True)
+    s.add_argument("--snapshot")
+    s.add_argument("--signoffs")
+    s = sub.add_parser("publish")
+    s.add_argument("--pool", required=True)
+    s.add_argument("--snapshot")
+    s.add_argument("--label")
+    s = sub.add_parser("withdraw")
+    s.add_argument("--pool", required=True)
+    s.add_argument("--snapshot", required=True)
+    s.add_argument("--reason", required=True)
+    s = sub.add_parser("pack")
+    s.add_argument("--pool", required=True)
+    s.add_argument("--pool-id", required=True)
+    s.add_argument("--prepared-by", required=True)
+    s.add_argument("--client-name")
+    s.add_argument("--snapshot")
+    s = sub.add_parser("review")
+    s.add_argument("--pool", required=True)
+    s.add_argument("--pool-id", required=True)
+    s.add_argument("--reviewer", required=True)
+    s.add_argument("--snapshot")
     s = sub.add_parser("page")
     s.add_argument("--pool")
     s.add_argument("--port", type=int, default=None)
     s.add_argument("--no-browser", action="store_true")
     a = p.parse_args(argv)
     return {"selftest": cmd_selftest, "synth": cmd_synth, "contract": cmd_contract, "keys-init": cmd_keys_init,
-            "keys-add": cmd_keys_add, "check": cmd_check, "ingest": cmd_ingest, "snapshot": cmd_snapshot,
-            "base": cmd_base, "signoff": cmd_signoff, "page": cmd_page}[a.cmd](a)
+            "keys-add": cmd_keys_add, "runs": cmd_runs, "check": cmd_check, "ingest": cmd_ingest, "snapshot": cmd_snapshot,
+            "base": cmd_base, "signoff": cmd_signoff, "page": cmd_page, "bench": cmd_bench, "publish": cmd_publish, "withdraw": cmd_withdraw,
+            "pack": cmd_pack, "review": cmd_review}[a.cmd](a)
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 The registry test at the end fails if a built check has no cases here (CLAUDE.md rule).
 """
 import hashlib
+import json
 import hmac
 import shutil
 
@@ -11,7 +12,7 @@ from helpers import (BASIS, as_csv, copy_run, done, edit_table, edit_parquet, ok
 
 from meritai import contract as K
 from meritai import gates, pool
-from meritai.checks.g1 import match_band
+from meritai.checks.g1 import match_band, submission_use
 
 EID = "784-1990-1234567-1"
 SIX = ["Claim_Report_Status", "Treatment Country", "Activity Type", "COpt_1", "COpt_2", "COpt_3"]   # IP4-15
@@ -245,6 +246,30 @@ def _in_pool(valuation=None):
     return fn
 
 
+def _match(lines=None, share=None, out_of_cover=0, only=None, drop=None, received=1000):
+    """Rewrite the claims recon so that each TPA (or only the n-th) reports `received` claim lines and a payer share of
+    `received`, of which `lines` lines and `share` payer share are linked to a member, `out_of_cover` of the lines as
+    out-of-cover. The claims tie of G1.2 is kept (all paid, nothing outstanding)."""
+    def fn(x):
+        for i in range(len(x)):
+            if only is not None and i != only:
+                continue
+            x.loc[i, ["claim_lines_in", "payer_share_in", "paid_in", "os_in"]] = [str(float(received))] * 3 + ["0.0"]
+            if lines is not None:
+                x.loc[i, ["matched_lines", "out_of_cover_lines", "unmatched_lines"]] = [
+                    str(float(lines - out_of_cover)), str(float(out_of_cover)), str(float(received - lines))]
+            if share is not None:
+                x.loc[i, "matched_share"] = str(float(share))
+        return x.drop(columns=drop or [])
+    return lambda r: edit_table(r, "recon_claims", fn)
+
+
+def _twice_tpa(r):
+    """A second claims-recon row for the first TPA, written in lower case: the pool reads both as the same TPA."""
+    edit_table(r, "recon_claims", lambda x: pd.concat([x.iloc[:1].assign(TPA=x["TPA"].iloc[0].lower(), matched_lines="0.0",
+                                                                         matched_share="0.0"), x]).reset_index(drop=True))
+
+
 def _sub(table, sql):
     return lambda c: edit_parquet(c["submission_dir"] / f"{table}.parquet", sql)
 
@@ -264,9 +289,51 @@ CASES2 = {
         ("Merit Stop finding E-FANOUT (its message holds identifiers) -> STOP", None, _exception("E-FANOUT"), None, "STOP"),
         ("Merit Stop finding in the claims file -> STOP", None, _exception("E-CF-RANGE", table="exceptions_claims"), None, "STOP"),
         ("a code that is not a Merit code, Severity Stop -> STOP", None, _exception("see 050 123 4567"), None, "STOP"),
-        ("Merit's match-rate Stop E-CL-MATCHRATE while G1.3 is not built -> STOP", None,
-         _exception("E-CL-MATCHRATE", table="exceptions_claims"), None, "STOP"),
+        ("Merit's match-rate Stop E-CL-MATCHRATE: left to G1.3, which bands the rate (R1) -> PASS", None,
+         _exception("E-CL-MATCHRATE", table="exceptions_claims"), None, "PASS"),
+        ("Merit's Stop below 50% linked, E-CL-MATCHLOW: not left to G1.3 -> STOP", None,
+         _exception("E-CL-MATCHLOW", table="exceptions_claims"), None, "STOP"),
         ("a Flag finding -> PASS", None, _exception("W-RI-NOTLISTED", "Flag"), None, "PASS"),
+        ("two recon rows that read as the same TPA -> STOP (the tie cannot be checked)", None, _twice_tpa, None, "STOP"),
+    ],
+    "G1.3": [
+        ("clean run, 98% planted -> PASS (full use)", None, None, None, "PASS"),
+        ("exactly 95% of lines and of payer share linked -> PASS (full use)", None, _match(950, 950), None, "PASS"),
+        ("94.9% of lines, all payer share -> INFO (restricted)", None, _match(949, 1000), None, "INFO"),
+        ("all lines, 94.9% of payer share: count and amount must both pass -> INFO (restricted)", None,
+         _match(1000, 949), None, "INFO"),
+        ("exactly 85% of both -> INFO (restricted)", None, _match(850, 850), None, "INFO"),
+        ("84.9% of lines -> STOP (rejected)", None, _match(849, 1000), None, "STOP"),
+        ("84.9% of payer share -> STOP (rejected)", None, _match(1000, 849), None, "STOP"),
+        ("out-of-cover lines count as linked (95% with 200 of them out of cover) -> PASS", None,
+         _match(950, 950, out_of_cover=200), None, "PASS"),
+        ("one TPA at 80%, the run as a whole at 96%: banded on the whole run -> PASS, the TPA is named", None,
+         lambda r: (_match(4000, 4000, received=4000, only=0)(r), _match(800, 800, only=1)(r)), None, "PASS"),
+        ("one TPA drags the whole run to 90% -> INFO (restricted)", None,
+         lambda r: (_match(1000, 1000, only=0)(r), _match(800, 800, only=1)(r)), None, "INFO"),
+        ("the recon lacks the out-of-cover lines measure -> STOP", None, _match(1000, 1000, drop=["out_of_cover_lines"]), None,
+         "STOP"),
+        ("the recon lacks the linked payer share -> STOP", None, _match(1000, 1000, drop=["matched_share"]), None, "STOP"),
+        ("a linked-lines value that is not a number -> STOP", None, _wide("matched_lines", lambda v: "n/a"), None, "STOP"),
+        ("no claim line received -> STOP (cannot be measured)", None, _match(0, 0, received=0), None, "STOP"),
+        ("payer share received is negative (reversals outweigh) -> STOP (cannot be measured)", None,
+         lambda r: (_match(1000, 1000)(r), _wide("payer_share_in", lambda v: "-5.0")(r)), None, "STOP"),
+        ("no claims recon in the run -> STOP", None,
+         lambda r: K.find_table(r, "recon_claims").unlink(), None, "STOP"),
+        ("more lines linked than received (a recon that does not add up) -> STOP", None,
+         lambda r: (_match(1000, 1000)(r), _wide("out_of_cover_lines", lambda v: "1000.0")(r)), None, "STOP"),
+        ("one TPA with more lines linked than received, hidden in a run that adds up to 99% -> STOP", None,
+         lambda r: (_match(3900, 4000, received=4000, only=0)(r), _match(1050, 1000, only=1)(r)), None, "STOP"),
+        ("more payer share linked than received (the lines not linked are net reversals) -> PASS, said in the result", None,
+         _match(1000, 1200), None, "PASS"),
+        ("two recon rows that read as the same TPA -> STOP (neither is dropped unseen)", None, _twice_tpa, None, "STOP"),
+        ("one TPA with no claims of its own, the other fully linked -> PASS, the TPA is named as not measured", None,
+         lambda r: (_match(1000, 1000, only=0)(r), _match(0, 0, received=0, only=1)(r)), None, "PASS"),
+        ("Merit's match-rate Stop on a TPA whose two rates are in the full band (Merit's absolute-share test) -> STOP", None,
+         lambda r: (_match(960, 1000)(r), _exception("E-CL-MATCHRATE", table="exceptions_claims")(r)), None, "STOP"),
+        ("Merit's match-rate Stop on a TPA that is under 95% on its own, the run at 96% -> PASS (explained)", None,
+         lambda r: (_match(4000, 4000, received=4000, only=1)(r), _match(800, 800, only=0)(r),
+                    _exception("E-CL-MATCHRATE", table="exceptions_claims")(r)), None, "PASS"),
     ],
     "G1.4": [
         ("clean submission, allow-list applied -> PASS", None, None, None, "PASS"),
@@ -344,22 +411,91 @@ for cid, cases in CASES2.items():
 r8 = gates.REGISTRY["G1.8"](staged(copy_run(d), KEYS))
 last = int(read_table(d / "C01" / "04_Outputs", "dim_life")["UWY"].astype(int).max())
 ok(r8.value == (2026 - last) * 12 + 6, f"G1.8: months from 1 January {last} to the valuation month 2026-06 = {r8.value}")
-for cid in ("G1.2", "G1.5", "G1.6", "G1.7", "G1.8"):
+for cid in ("G1.2", "G1.3", "G1.5", "G1.6", "G1.7", "G1.8"):
     res = gates.REGISTRY[cid]({"run_dir": copy_run(d)})
     ok(res.status == "STOP" and "not given" in res.message, f"{cid}: run without its anonymised submission -> STOP, said plainly")
 ok(match_band(0.97, 0.96) == "full" and match_band(0.97, 0.90) == "restricted"
    and match_band(0.85, 0.99) == "restricted" and match_band(0.849, 0.99) == "reject"
-   and match_band(0.95, 0.95) == "full", "G1.3 banding (D-2), ready for the owner's formula: count and amount must both pass")
-ok("G1.3" not in gates.built(), "G1.3 is not registered: its rate is not defined on Merit's recon columns (pool.json g1_3)")
-# R1 as proposed: once G1.3 governs the match rate, G1.2 leaves Merit's match-rate Stop to it
+   and match_band(0.95, 0.95) == "full", "G1.3 banding (D-2): count and amount must both pass")
+ok("G1.3" in gates.built(), "G1.3 is built: the rate of pool.json g1_3 on Merit's recon columns")
+# what G1.3 says, and the tag later streams read
+run = copy_run(d)
+(_match(1000, 1000, only=0)(run), _match(800, 800, only=1)(run))
+r13 = gates.REGISTRY["G1.3"](staged(run, KEYS))
+ok(r13.value == 0.9 and r13.threshold == 0.95 and "90.00% of claim lines and 90.00% of payer share" in r13.message
+   and "level benchmarks only" in r13.message, f"G1.3: the restricted result names both rates and the use ({r13.message[:90]})")
+tp = [x for x in r13.details if x["kind"] == "TPA"]
+ok([x["band"] for x in tp] == ["full", "reject"] and tp[1]["count_rate"] == 0.8 and tp[1]["tpa"] in r13.message
+   and tp[0]["tpa"] not in r13.message.split("on its own:")[1], "G1.3: each TPA's own rate is in the details; the weak one is named")
+ok(submission_use([r13]) == "restricted", "G1.3: the submission is tagged restricted")
+run = copy_run(d)
+(_match(4000, 4000, received=4000, only=0)(run), _match(800, 800, only=1)(run))
+r13 = gates.REGISTRY["G1.3"](staged(run, KEYS))
+tp = [x for x in r13.details if x["kind"] == "TPA"]
+ok(r13.status == "PASS" and "used fully; below 95% on its own: " + tp[1]["tpa"] in r13.message and tp[1]["band"] == "reject",
+   f"G1.3: a run in the full band names the TPA that is not ({r13.message[-60:]})")
+run = copy_run(d)
+(_match(1000, 1000, only=0)(run), _match(0, 0, received=0, only=1)(run))
+r13 = gates.REGISTRY["G1.3"](staged(run, KEYS))
+tp = [x for x in r13.details if x["kind"] == "TPA"]
+ok(tp[1]["band"] == "not measurable" and "no rate of its own" in r13.message and "below 95%" not in r13.message,
+   "G1.3: a TPA with nothing received is named as not measured, not as weak")
+run = copy_run(d)
+_match(1000, 1200)(run)
+r13 = gates.REGISTRY["G1.3"](staged(run, KEYS))
+ok("net reversals" in r13.message and "120.00% of payer share" in r13.message, "G1.3: a payer share above 100% is said, with its cause")
+run = copy_run(d)
+(_match(960, 1000)(run), _exception("E-CL-MATCHRATE", table="exceptions_claims")(run))
+c13 = staged(run, KEYS)
+r13 = gates.REGISTRY["G1.3"](c13)
+ok(r13.status == "STOP" and "do not" in r13.message and "without regard to sign" in r13.message and submission_use([r13]) == ""
+   and gates.REGISTRY["G1.2"](c13).status == "PASS",
+   "G1.3: Merit's match-rate Stop that the two rates do not explain stops the run here, since G1.2 left it to this check")
+run = copy_run(d)
+_match(9499996, 10000000, received=10000000)(run)
+r13 = gates.REGISTRY["G1.3"](staged(run, KEYS))
+ok(r13.status == "INFO" and r13.value < r13.threshold == 0.95, f"G1.3: the value shown beside the threshold is never rounded up to it ({r13.value})")
+run = copy_run(d)
+_match(94999, 100000, received=100000)(run)
+r13 = gates.REGISTRY["G1.3"](staged(run, KEYS))
+ok(r13.status == "INFO" and "94.99% of claim lines" in r13.message and "95.00% of claim" not in r13.message,
+   "G1.3: a rate just under a band is never shown rounded up to it")
+r13 = gates.REGISTRY["G1.3"](staged(copy_run(d), KEYS))
+ok(submission_use([r13]) == "full" and submission_use([]) == "", "G1.3: a full-use submission is tagged full; no G1.3 result, no tag")
+run = copy_run(d)
+_match(849, 1000)(run)
+r13 = gates.REGISTRY["G1.3"](staged(run, KEYS))
+ok(r13.status == "STOP" and submission_use([r13]) == "" and "rejected" in r13.message, "G1.3: a rejected run carries no use tag")
+want = truth["cedants"]["C01"]
+r13 = gates.REGISTRY["G1.3"](staged(copy_run(d), KEYS))
+sub13 = [x for x in r13.details if x["kind"] == "submission"][0]
+ok(abs(sub13["count_rate"] - want["lines_matched"] / want["lines_reported"]) < 1e-6
+   and abs(sub13["amount_rate"] - want["amount_matched"] / want["amount_reported"]) < 1e-6,
+   "G1.3: the measured rates are the rates the generator drew (truth.json), by lines and by payer share")
+# R1: G1.3 governs the match rate, so G1.2 leaves Merit's match-rate Stop to it; without G1.3 the code is a Stop again
 run = copy_run(d)
 _exception("E-CL-MATCHRATE", table="exceptions_claims")(run)
 c13 = staged(run, KEYS)
-ok(gates.REGISTRY["G1.2"](c13).status == "STOP", "G1.2: E-CL-MATCHRATE is a Stop while nothing else guards the match rate")
-gates.REGISTRY["G1.3"] = lambda ctx: gates.Result("G1.3", "PASS", "stand-in for the test")
 r12 = gates.REGISTRY["G1.2"](c13)
-del gates.REGISTRY["G1.3"]
-ok(r12.status == "PASS" and "left to G1.3" in r12.message, "G1.2: with G1.3 built, E-CL-MATCHRATE is left to it (proposed, HANDOVER R1)")
+ok(r12.status == "PASS" and "left to G1.3" in r12.message, "G1.2: with G1.3 built, E-CL-MATCHRATE is left to it (HANDOVER R1)")
+impl13 = gates.REGISTRY.pop("G1.3")
+r12 = gates.REGISTRY["G1.2"](c13)
+gates.REGISTRY["G1.3"] = impl13
+ok(r12.status == "STOP", "G1.2: were G1.3 out of the build, E-CL-MATCHRATE would be a Stop: nothing else guards the match rate")
+# the whole gate on a run in each band: the planted runs of the pack
+for label, change, outcome, decision, use in (
+        ("full", None, "PASS", "accepted", "full"),
+        ("restricted (with Merit's match-rate Stop on it, as Merit writes below 95%)",
+         lambda r: (_match(900, 900)(r), _exception("E-CL-MATCHRATE", table="exceptions_claims")(r)), "PASS", "accepted", "restricted"),
+        ("rejected", lambda r: (_match(800, 800)(r), _exception("E-CL-MATCHRATE", table="exceptions_claims")(r)), "STOP", "rejected", None)):
+    run, pl = copy_run(d), tmpdir("meritai_pool_")
+    if change:
+        change(run)
+    r = pool.ingest(run, pl, "P001", KEYS, basis=BASIS, approved_by="test", ingest_time="2026-01-01T00:00:00Z")
+    ok(r["gate"].outcome == outcome and r["decision"] == decision and r.get("use") == use
+       and (decision == "accepted" or r["reason_codes"] == ["G1.3"]),
+       f"gate G1 on a {label} run -> {outcome}, {decision} (got {r['gate'].outcome}, {r['reason_codes']})")
+    ok(pool.read_register(pl)[-1]["use"] == (use or ""), f"the ingest register carries the use of a {label} run")
 
 # =====================================================================================================================
 # P2: gate G2 on a pool whose cedants each carry one planted condition (helpers.variety_pool).
@@ -475,7 +611,400 @@ for cid in CASES3:
 res = gates.REGISTRY["G2.1"]({**ctx, "pool_id": "P099"})
 ok(res.status == "STOP", "G2.1: a cedant with no current submission -> STOP")
 
+# =====================================================================================================================
+# P3: gate G3 on the benchmark tables of a clean pool (helpers.bench_pool).
+# A case = (label, change a copy of the benchmark folder or None, expect, extra context or None).
+# =====================================================================================================================
+from helpers import bench_pool  # noqa: E402
+from meritai import bench, control  # noqa: E402
+
+BPOOL, BSNAP, BBASE, _ = bench_pool()
+_, BENCH = bench.build(BPOOL)
+
+
+def _bq(table, sql):
+    return lambda b: edit_parquet(b / f"{table}.parquet", sql)
+
+
+def _trend_rows(fn):
+    def change(b):
+        x = pd.read_csv(b / "trend.csv", dtype=str, keep_default_na=False)
+        fn(x).to_csv(b / "trend.csv", index=False)
+    return change
+
+
+def _narrow(x):
+    e = x["status"] == "estimated"
+    x.loc[e, "hi"] = (x.loc[e, "lo"].astype(float) + 0.01).map(repr)
+    x.loc[e, "width_pts"] = "1.0"
+    x.loc[e, "label"] = ""
+    return x
+
+
+def _unlabel(x):
+    x.loc[x["label"] == "indicative", "label"] = ""
+    return x
+
+
+def _previous(factor=None, drop=False):
+    """A stand-in for the last published version: a copy whose client values are multiplied by factor."""
+    d = tmpdir("meritai_prev_") / "prev"
+    shutil.copytree(BENCH, d)
+    if factor:
+        edit_parquet(d / "benchmarks.parquet", f"SELECT * REPLACE (value_client * {factor} AS value_client) FROM t")
+    if drop:
+        (d / "benchmarks.parquet").unlink()
+    return {"previous_dir": d}
+
+
+def _ranges(r):
+    return {"ranges": r}
+
+
+TOTAL = "(SELECT min(cell_id) FROM t WHERE view = 'total')"
+CASES4 = {
+    "G3.1": [
+        ("benchmark tables as built -> PASS", None, "PASS", None),
+        ("the claims of one cell changed in the cube -> STOP",
+         _bq("cube", f"SELECT * REPLACE (CASE WHEN cell_id = {TOTAL} THEN amount + 1000 ELSE amount END AS amount) FROM t"), "STOP", None),
+        ("a cell missing from a member cut -> STOP",
+         _bq("cube", "SELECT * FROM t WHERE NOT (view = 'gender' AND level = 0 AND gender = 'Male')"), "STOP", None),
+        ("a whole view missing from every table -> STOP",
+         lambda b: [edit_parquet(b / f"{tb}.parquet", "SELECT * FROM t WHERE cell_id NOT LIKE 'rating|%'")
+                    for tb in ("cube", "benchmarks", "cell_cedants")], "STOP", None),
+        ("the finest level of a cut missing from every table -> STOP",
+         lambda b: [edit_parquet(b / f"{tb}.parquet", "SELECT * FROM t WHERE cell_id NOT LIKE 'age_band|0|%'")
+                    for tb in ("cube", "benchmarks", "cell_cedants")], "STOP", None),
+        ("the per-cedant table no longer adds up to the cube -> STOP",
+         _bq("cell_cedants", "SELECT * REPLACE (amount * 3 AS amount) FROM t"), "STOP", None),
+        ("one cedant's claims moved to another inside every cell (totals unchanged) -> STOP",
+         _bq("cell_cedants", """SELECT * REPLACE (CASE WHEN pool_id = 'P001' THEN 0.0 WHEN pool_id = 'P002'
+                                THEN sum(CASE WHEN pool_id IN ('P001', 'P002') THEN amount ELSE 0 END) OVER (PARTITION BY cell_id)
+                                ELSE amount END AS amount) FROM t"""), "STOP", None),
+        ("a benchmark row for a cell the cube does not hold -> STOP",
+         _bq("benchmarks", f"SELECT * REPLACE (CASE WHEN cell_id = {TOTAL} THEN 'total|0|UAE|Nowhere' ELSE cell_id END AS cell_id) FROM t"),
+         "STOP", None),
+        ("one cedant's visits tripled in the cube and the per-cedant table alike -> STOP",
+         lambda b: (edit_parquet(b / "cell_cedants.parquet", "SELECT * REPLACE (CASE WHEN pool_id = 'P001' THEN visits * 3 ELSE visits END AS visits) FROM t"),
+                    edit_parquet(b / "cube.parquet", "SELECT * REPLACE (visits * 1.5 AS visits) FROM t")), "STOP", None),
+        ("the spread of visit costs behind the credibility changed -> STOP",
+         _bq("cell_cedants", "SELECT * REPLACE (severity_sumsq * 50 AS severity_sumsq) FROM t"), "STOP", None),
+        ("own values that are not the cell's sums -> STOP",
+         _bq("benchmarks", "SELECT * REPLACE (own_value * 1.5 AS own_value) FROM t"), "STOP", None),
+        ("a cell whose level above does not exist -> STOP",
+         _bq("cube", "SELECT * REPLACE (CASE WHEN view = 'gender' AND level = 0 THEN 'gender|1|UAE|Nowhere|All' ELSE parent_id END AS parent_id) FROM t"),
+         "STOP", None),
+        ("the left-out months missing from the tie-out -> STOP",
+         lambda b: (b / "tieout.csv").write_text("\n".join(x for x in (b / "tieout.csv").read_text(encoding="utf-8").split("\n")
+                                                            if "immature" not in x), encoding="utf-8"), "STOP", None),
+    ],
+    "G3.2": [
+        ("benchmark tables as built -> PASS", None, "PASS", None),
+        ("a loss-ratio figure marked client-visible on a level one cedant holds more than 25% of -> STOP",
+         _bq("benchmarks", "SELECT * REPLACE (CASE WHEN class = 'pricing' AND view = 'total' THEN true ELSE client_visible END AS client_visible) FROM t"),
+         "STOP", None),
+        ("one cedant holds nearly all of a cell shown to clients -> STOP",
+         _bq("cell_cedants", "SELECT * REPLACE (CASE WHEN pool_id = 'P001' THEN ly * 1000 ELSE ly END AS ly) FROM t"), "STOP", None),
+        ("a cell shown to clients has two cedants only -> STOP",
+         _bq("cell_cedants", "SELECT * FROM t WHERE pool_id IN ('P001', 'P002')"), "STOP", None),
+        ("a benefit shown to clients whose claims all come from one cedant -> STOP",
+         _bq("cell_cedants", """SELECT * REPLACE (CASE WHEN cell_id LIKE 'benefit|0|%' AND pool_id <> 'P002' THEN 0.0 ELSE amount END AS amount,
+                                                  CASE WHEN cell_id LIKE 'benefit|0|%' AND pool_id <> 'P002' THEN 0.0 ELSE visits END AS visits)
+                                FROM t"""), "STOP", None),
+        ("one cedant has most of the claims of a cell shown to clients, though not of its life-years -> STOP",
+         _bq("cell_cedants", "SELECT * REPLACE (CASE WHEN pool_id = 'P001' THEN amount * 50 ELSE amount END AS amount) FROM t"), "STOP", None),
+        ("a figure marked client-visible with no value -> STOP",
+         _bq("benchmarks", f"SELECT * REPLACE (CASE WHEN cell_id = {TOTAL} AND class = 'loss_cost' THEN NULL ELSE value_client END AS value_client) FROM t"),
+         "STOP", None),
+        ("a provider's index marked client-visible -> STOP",
+         _bq("provider_index", "SELECT * REPLACE (true AS client_visible) FROM t"), "STOP", None),
+        ("a completion factor of a TPA with two cedants marked client-visible -> STOP",
+         _bq("development", "SELECT * REPLACE (CASE WHEN cedants < 3 THEN true ELSE client_visible END AS client_visible) FROM t"), "STOP", None),
+    ],
+    "G3.3": [
+        ("benchmark tables as built: thin cells take a wider level -> AUTO", None, "AUTO", None),
+        ("a thin cell shown with its own value -> STOP",
+         _bq("benchmarks", "SELECT * REPLACE (CASE WHEN z < 0.3 THEN false ELSE rolled_up END AS rolled_up) FROM t"), "STOP", None),
+        ("a cell with a credibility above 1 -> STOP",
+         _bq("cube", f"SELECT * REPLACE (CASE WHEN cell_id = {TOTAL} THEN 1.5 ELSE z END AS z) FROM t"), "STOP", None),
+        ("a badge that is not the one its credibility gives -> STOP",
+         _bq("benchmarks", "SELECT * REPLACE (CASE WHEN badge = 'Low' THEN 'High' ELSE badge END AS badge) FROM t"), "STOP", None),
+        ("a credibility that is not the one the cell's visit costs give -> STOP",
+         _bq("cell_cedants", "SELECT * REPLACE (severity_sumsq * 50 AS severity_sumsq) FROM t"), "STOP", None),
+        ("a thin cell's own value in the column a client sees -> STOP",
+         _bq("benchmarks", "SELECT * REPLACE (CASE WHEN z < 0.3 AND level = 0 AND view = 'age_gender' THEN cell_id ELSE used_cell_id_client END "
+                           "AS used_cell_id_client) FROM t"), "STOP", None),
+        ("a value said to come from no level -> STOP",
+         _bq("benchmarks", f"SELECT * REPLACE (CASE WHEN cell_id = {TOTAL} THEN '' ELSE used_cell_id END AS used_cell_id) FROM t"), "STOP", None),
+        ("only the figures that keep their own value -> PASS", _bq("benchmarks", "SELECT * FROM t WHERE NOT rolled_up"), "PASS", None),
+    ],
+    "G3.4": [
+        ("benchmark tables as built: cells driven by one cedant -> FLAG", None, "FLAG", None),
+        ("every cedant at the same cost per life-year -> PASS",
+         _bq("cell_cedants", "SELECT * REPLACE (ly * 5000.0 AS amount) FROM t"), "PASS", None),
+        ("one cedant at ten times the others' cost -> FLAG",
+         _bq("cell_cedants", "SELECT * REPLACE (CASE WHEN pool_id = 'P001' THEN ly * 50000.0 ELSE ly * 5000.0 END AS amount) FROM t"), "FLAG", None),
+    ],
+    "G3.5": [
+        ("first version, nothing published before -> PASS", None, "PASS", {"previous_dir": None}),
+        ("the same values as the last published version -> PASS", None, "PASS", _previous),
+        ("values 30% away from the last published version -> FLAG", None, "FLAG", lambda: _previous(1.3)),
+        ("values 15% away from the last published version -> PASS", None, "PASS", lambda: _previous(1.15)),
+        ("the last published version's table is gone -> STOP", None, "STOP", lambda: _previous(drop=True)),
+    ],
+    "G3.6": [
+        ("benchmark tables as built: wide trend intervals labelled indicative -> AUTO", None, "AUTO", None),
+        ("every trend interval one point wide -> PASS", _trend_rows(_narrow), "PASS", None),
+        ("a wide trend interval without its label -> STOP", _trend_rows(_unlabel), "STOP", None),
+    ],
+    "G3.7": [
+        ("no plausibility range set by the owner -> FLAG, nothing was checked", None, "FLAG", None),
+        ("every value inside the owner's ranges -> PASS", None, "PASS", _ranges({"severity": [0, 1e9], "ultimate_loss_ratio": [0, 100]})),
+        ("values outside the owner's range -> FLAG", None, "FLAG", _ranges({"severity": [0, 1]})),
+        ("a value outside the range only in the column a client sees -> FLAG",
+         _bq("benchmarks", f"SELECT * REPLACE (CASE WHEN cell_id = {TOTAL} AND measure = 'severity' THEN 2e9 ELSE value_client END AS value_client) FROM t"),
+         "FLAG", _ranges({"severity": [0, 1e9]})),
+        ("a range whose ends are the wrong way round -> STOP", None, "STOP", _ranges({"severity": [5, 1]})),
+        ("a range for a measure that does not exist -> STOP", None, "STOP", _ranges({"sevrity": [0, 1]})),
+    ],
+}
+
+TH37 = control.load("thresholds")["checks"]["G3.7"]
+for cid, cases in CASES4.items():
+    for label, change, expect, extra in cases:
+        b = BENCH
+        if change:
+            b = tmpdir("meritai_bench_") / "b"
+            shutil.copytree(BENCH, b)
+            change(b)
+        ctx3 = {"pool_dir": BPOOL, "snapshot": BSNAP, "base_dir": BBASE, "bench_dir": b, "previous_dir": None}
+        keep = dict(TH37)
+        if isinstance(extra, dict) and "ranges" in extra:
+            TH37.update(extra)
+        elif extra:
+            ctx3.update(extra() if callable(extra) else extra)
+        try:
+            res = gates.REGISTRY[cid](ctx3)
+        finally:
+            TH37.clear()
+            TH37.update(keep)
+        ok(res.status == expect, f"{cid}: {label}  (got {res.status}: {res.message[:110]})")
+ctx3 = {"pool_dir": BPOOL, "snapshot": BSNAP, "base_dir": BBASE, "bench_dir": BENCH, "previous_dir": None}
+for cid in CASES4:
+    res = gates.REGISTRY[cid]({"pool_dir": BPOOL})
+    ok(res.status == "STOP" and "not given" in res.message, f"{cid}: run without the benchmark tables -> STOP, said plainly")
+empty = tmpdir("meritai_bench_") / "none"
+empty.mkdir()
+res = gates.REGISTRY["G3.1"]({**ctx3, "bench_dir": empty})
+ok(res.status == "STOP" and "missing" in res.message, "G3.1: a benchmark folder without its tables -> STOP")
+r32 = gates.REGISTRY["G3.2"](ctx3)
+ok("P00" not in json.dumps([r.details for r in gates.run_gate("G3", ctx3, BSNAP["snapshot_id"]).results if r.check_id != "G3.4"]),
+   "G3 findings name cells and measures; only the leave-one-out finding names the cedant left out (a pool ID)")
+g3 = gates.run_gate("G3", ctx3, BSNAP["snapshot_id"])
+ok(g3.outcome == "FLAG" and all(x.status != "NOT_BUILT" for x in g3.results) and r32.status == "PASS",
+   "gate G3 is complete: every check built; its Flags wait for the lead actuary")
+
+# =====================================================================================================================
+# P3: gate G7 on a client pack of the same pool (meritai/pack.py).
+# A case = (label, change a copy of the client folder (the pack is in it) or None, expect, context changes or None).
+# =====================================================================================================================
+from helpers import sign_flags  # noqa: E402
+from meritai import pack, position  # noqa: E402
+from openpyxl import load_workbook  # noqa: E402
+
+_, _, g3run = bench.build_gated(BPOOL)
+bench.build_gated(BPOOL, signoffs=sign_flags([g3run], tmpdir("meritai_so_") / "g3.json", "Lead actuary"))
+bench.publish(BPOOL, label="2026Q2", published="2026-07-01T00:00:00Z")
+PMAN, PACK, _ = pack.build(BPOOL, "P005", prepared_by="Preparer One")
+CLIENT = PACK.parent
+WBN = PMAN["workbook"]
+
+
+def _wb(fn):
+    def change(c):
+        wb = load_workbook(c / "pack" / WBN)
+        fn(wb)
+        wb.save(c / "pack" / WBN)
+    return change
+
+
+def _figs(fn):
+    def change(c):
+        x = pd.read_csv(c / "pack" / "figures.csv", dtype=str, keep_default_na=False)
+        fn(x).to_csv(c / "pack" / "figures.csv", index=False)
+    return change
+
+
+def _fig(col, value, row=0):
+    def fn(x):
+        x.loc[row, col] = value
+        return x
+    return _figs(fn)
+
+
+def _first(sheet="Position"):
+    x = pd.read_csv(PACK / "figures.csv", dtype=str, keep_default_na=False)
+    return x[x["sheet"] == sheet].iloc[0]
+
+
+def _cell(sheet, addr, value):
+    return _wb(lambda wb: wb[sheet].__setitem__(addr, value))
+
+
+def _narr(fn):
+    def change(c):
+        p = c / "pack" / "narrative.md"
+        p.write_text(fn(p.read_text(encoding="utf-8")), encoding="utf-8")
+    return change
+
+
+def _as_built(change):
+    """A change the BUILD would have made (a fault in the pack code), not a hand edit: the manifest's fingerprints of
+    the files as built follow it, so that the check under test is the one that has to catch it."""
+    def both(c):
+        change(c)
+        sha = __import__("meritai.export", fromlist=["x"]).sha256_file
+        mf = c / "pack" / "pack_manifest.json"
+        man = json.loads(mf.read_text(encoding="utf-8"))
+        man["built"] = {f: sha(c / "pack" / f) for f in man["built"]}
+        mf.write_text(json.dumps(man), encoding="utf-8")
+    return both
+
+
+def _review(**over):
+    def change(c):
+        sha = __import__("meritai.export", fromlist=["x"]).sha256_file
+        rv = {"reviewer": "Reviewer Two", "role": "Second actuary", "date": "2026-07-02",
+              "files": {f: sha(c / "pack" / f) for f in (WBN, "figures.csv", "narrative.md")}}
+        rv.update(over)
+        (c / "pack" / "peer_review.json").write_text(json.dumps({k: v for k, v in rv.items() if v is not None}), encoding="utf-8")
+    return change
+
+
+def _bench_copy(sql_by_table):
+    def make():
+        d = tmpdir("meritai_b7_") / "b"
+        shutil.copytree(BENCH, d)
+        for tb, sql in sql_by_table.items():
+            edit_parquet(d / f"{tb}.parquet", sql)
+        return {"bench_dir": d}
+    return make
+
+
+def _pool_copy(fn):
+    """The same pool with its register of published versions changed."""
+    def make():
+        d = tmpdir("meritai_p7_") / "p"
+        shutil.copytree(BPOOL, d)
+        reg = d / "bench" / bench.REGISTER
+        x = pd.read_csv(reg, dtype=str, keep_default_na=False)
+        fn(x).to_csv(reg, index=False)
+        return {"pool_dir": d}
+    return make
+
+
+F1, FB = _first("Position"), _first("Benchmarks")
+OTHER = "High" if F1["badge"] != "High" else "Low"
+CASES5 = {
+    "G7.1": [
+        ("the pack as built -> PASS", None, "PASS", None),
+        ("a number in the workbook that no table holds -> STOP", _as_built(_cell("Position", "F2", 1234.5)), "STOP", None),
+        ("a figure in the workbook that differs from its table -> STOP",
+         _as_built(_cell("Position", F1["cell"], float(F1["value"]) * 1.01)), "STOP", None),
+        ("text where the list names a figure -> STOP", _as_built(_cell("Position", F1["cell"], "about right")), "STOP", None),
+        ("a sentence typed into the finished workbook by hand -> STOP", _cell("Cover", "A20", "A competitor is at ninety percent."), "STOP", None),
+        ("the narrative reworded by hand, no number changed -> STOP", _narr(lambda s: s.replace("The basis of preparation", "The basis")), "STOP", None),
+        ("a workbook without one of the template's sheets -> STOP", _as_built(_wb(lambda wb: wb.__delitem__("Disclaimer"))), "STOP", None),
+        ("a figure listed twice -> STOP", _as_built(_figs(lambda x: pd.concat([x, x.iloc[[0]]], ignore_index=True))), "STOP", None),
+        ("an output table changed after the pack was built -> STOP",
+         lambda c: (c / "position.csv").write_text((c / "position.csv").read_text(encoding="utf-8") + "\n", encoding="utf-8"), "STOP", None),
+        ("the benchmark version of the pack has been withdrawn -> STOP", None, "STOP",
+         _pool_copy(lambda x: x.assign(withdrawn="2026-08-01T00:00:00Z", reason="rule changed"))),
+        ("the snapshot was published again after the pack was built -> STOP", None, "STOP",
+         _pool_copy(lambda x: x.assign(published="2026-09-01T00:00:00Z"))),
+        ("the register names another manifest than the one the pack was built on -> STOP", None, "STOP",
+         _pool_copy(lambda x: x.assign(manifest_sha256="0" * 64))),
+        ("a listed figure that names no row of its table -> STOP", _as_built(_fig("key", "UAE|Nowhere")), "STOP", None),
+        ("a listed figure whose value is not the table's -> STOP", _as_built(_fig("value", "1.0")), "STOP", None),
+    ],
+    "G7.2": [
+        ("the pack as built -> PASS", None, "PASS", None),
+        ("the badge beside a figure removed from the workbook -> STOP", _cell("Position", F1["badge_cell"], None), "STOP", None),
+        ("a badge that is none of High, Medium, Low -> STOP", _fig("badge", "Certain"), "STOP", None),
+        ("the basis beside a figure removed from the workbook -> STOP", _cell("Position", F1["basis_cell"], None), "STOP", None),
+        ("a figure listed with no basis -> STOP", _fig("basis", ""), "STOP", None),
+        ("a badge raised in the workbook and in the list alike, not the output table's -> STOP",
+         lambda c: (_fig("badge", OTHER)(c), _cell("Position", F1["badge_cell"], OTHER)(c)), "STOP", None),
+        ("a pack with no figure at all -> STOP", _figs(lambda x: x.iloc[0:0]), "STOP", None),
+    ],
+    "G7.3": [
+        ("the pack as built -> PASS", None, "PASS", None),
+        ("a number added to the narrative -> STOP", _narr(lambda s: s + "\nThe market grew by 7.5% a year.\n"), "STOP", None),
+        ("a figure altered in the narrative -> STOP", _narr(lambda s: s.replace(_first()["shown"], "9,999.9", 1) if _first()["shown"] in s
+                                                              else s + " 9,999.9"), "STOP", None),
+        ("a narrative with no number -> PASS", _narr(lambda s: "The pack sets out the position."), "PASS", None),
+    ],
+    "G7.4": [
+        ("the pack as built -> PASS", None, "PASS", None),
+        ("another cedant of the pool named in the workbook -> STOP", _cell("Basis", "A30", "Compare with P001."), "STOP", None),
+        ("another cedant of the pool named in the narrative -> STOP", _narr(lambda s: s + "\nP002 is cheaper.\n"), "STOP", None),
+        ("the client has become the majority of the levels shown -> STOP", None, "STOP",
+         _bench_copy({"cell_cedants": "SELECT * REPLACE (CASE WHEN pool_id = 'P005' THEN ly * 1000 ELSE ly END AS ly) FROM t"})),
+        ("figures that gate G3 did not clear for a client (no longer client-visible) -> STOP", None, "STOP",
+         _bench_copy({"benchmarks": "SELECT * REPLACE (false AS client_visible) FROM t"})),
+        ("the benchmark table's own values are not the ones in the pack -> STOP", None, "STOP",
+         _bench_copy({"benchmarks": "SELECT * REPLACE (own_value * 1.5 AS own_value) FROM t"})),
+        ("one cedant has most of the claims of the levels shown -> STOP", None, "STOP",
+         _bench_copy({"cell_cedants": "SELECT * REPLACE (CASE WHEN pool_id = 'P001' THEN amount * 50 ELSE amount END AS amount) FROM t"})),
+        ("a benefit in the pack whose claims all come from one other cedant -> STOP", None, "STOP",
+         _bench_copy({"cell_cedants": """SELECT * REPLACE (CASE WHEN cell_id LIKE 'benefit|0|%' AND pool_id <> 'P002' THEN 0.0 ELSE amount END AS amount,
+                                         CASE WHEN cell_id LIKE 'benefit|0|%' AND pool_id <> 'P002' THEN 0.0 ELSE visits END AS visits) FROM t"""})),
+        ("a market badge in the pack that is not the cell's -> STOP",
+         lambda c: (_figs(lambda x: x.assign(badge=x["badge"].where(x["table"] != "client_benchmarks.csv", "Low")))(c)), "STOP",
+         _bench_copy({"cube": "SELECT * REPLACE (1.0::DOUBLE AS z, 'High' AS badge) FROM t"})),
+        ("a level shown rests on two cedants only -> STOP", None, "STOP",
+         _bench_copy({"cell_cedants": "SELECT * FROM t WHERE pool_id IN ('P001', 'P002')"})),
+    ],
+    "G7.5": [
+        ("not yet reviewed -> STOP", None, "STOP", None),
+        ("reviewed by a second actuary -> PASS", _review(), "PASS", None),
+        ("reviewed by the person who prepared it -> STOP", _review(reviewer="preparer one"), "STOP", None),
+        ("a review record with no date -> STOP", _review(date=None), "STOP", None),
+        ("a review record in another role -> STOP", _review(role="Pool owner"), "STOP", None),
+        ("the workbook changed after the review -> STOP",
+         lambda c: (_review()(c), _cell("Cover", "D9", "late change")(c)), "STOP", None),
+        ("the narrative changed after the review -> STOP",
+         lambda c: (_review()(c), _narr(lambda s: s + "\nOne more sentence.\n")(c)), "STOP", None),
+        ("a review record of the workbook alone (as before 0.4.0) -> STOP",
+         lambda c: (c / "pack" / "peer_review.json").write_text(json.dumps({"reviewer": "Reviewer Two", "role": "Second actuary",
+                    "date": "2026-07-02", "workbook_sha256": "x"}), encoding="utf-8"), "STOP", None),
+        ("a review record that cannot be read -> STOP", lambda c: (c / "pack" / "peer_review.json").write_text("{", encoding="utf-8"), "STOP", None),
+    ],
+}
+
+for cid, cases in CASES5.items():
+    for label, change, expect, extra in cases:
+        c = CLIENT
+        if change:
+            c = tmpdir("meritai_client_") / "c"
+            shutil.copytree(CLIENT, c)
+            change(c)
+        ctx7 = {"pool_dir": BPOOL, "pool_id": "P005", "client_dir": c, "pack_dir": c / "pack", "bench_dir": BENCH}
+        if extra:
+            ctx7.update(extra())
+        res = gates.REGISTRY[cid](ctx7)
+        ok(res.status == expect, f"{cid}: {label}  (got {res.status}: {res.message[:110]})")
+ctx7 = {"pool_dir": BPOOL, "pool_id": "P005", "client_dir": CLIENT, "pack_dir": PACK, "bench_dir": BENCH}
+for cid in CASES5:
+    res = gates.REGISTRY[cid]({"pool_dir": BPOOL})
+    ok(res.status == "STOP" and "not given" in res.message, f"{cid}: run without a pack -> STOP, said plainly")
+res = gates.REGISTRY["G7.1"]({**ctx7, "pack_dir": tmpdir("meritai_nopack_")})
+ok(res.status == "STOP" and "manifest" in res.message, "G7.1: a folder that holds no pack -> STOP")
+g7 = gates.run_gate("G7", ctx7, "P005")
+ok(g7.outcome == "STOP" and all(x.status != "NOT_BUILT" for x in g7.results) and [x.check_id for x in g7.results if x.status == "STOP"] == ["G7.5"],
+   "gate G7 is complete: every check built; a new pack stops only for want of its review")
+
 built = set(gates.built())
-ok(built == set(CASES) | set(CASES2) | set(CASES3),
+ok(built == set(CASES) | set(CASES2) | set(CASES3) | set(CASES4) | set(CASES5),
    f"every built check has fail-on-purpose cases (built: {sorted(built)})")
 done("test_gate_cases")

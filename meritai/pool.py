@@ -2,7 +2,8 @@
 
 Layout of a pool folder (never committed; on the GC laptop it holds real, anonymised data):
   submissions/market=<M>/pool_id=<P>/valuation=<date>/<submission id>_<hash8>/   the submission's files, unchanged
-  register/ingest_register.csv     one row per ingest attempt: accepted or rejected, reason codes, who approved
+  register/ingest_register.csv     one row per ingest attempt: accepted or rejected, reason codes, who approved, and
+                                   for an accepted one its use: full or restricted (D-2, check G1.3)
   register/snapshots.csv           when each snapshot was first written
   gate_reports/<submission id>_<hash8>/   the G1 report that cleared (or stopped) the submission
   snapshots/<snapshot id>.json     immutable list of the live submissions with their file hashes
@@ -17,6 +18,7 @@ import csv
 import datetime as dt
 import hashlib
 import json
+import os
 import re
 import shutil
 from pathlib import Path
@@ -28,7 +30,7 @@ from . import control, export, gates
 
 REGISTER_COLS = ["ingest_time", "submission_id", "submission_hash", "pool_id", "market", "valuation_date",
                  "contract_version", "gate_outcome", "decision", "reason_codes", "reason", "approved_by", "replaces",
-                 "folder", "meritai_version"]
+                 "folder", "meritai_version", "use"]
 SNAP_COLS = ["created", "snapshot_id", "submissions", "cedants"]
 TABLES = list(export.MAIN)
 
@@ -51,12 +53,36 @@ def read_register(pool_dir):
 
 def _append(path, cols, row):
     path.parent.mkdir(parents=True, exist_ok=True)
+    _carry_over(path, cols)
     new = not path.exists()
     with open(path, "a", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=cols, lineterminator="\n")
         if new:
             w.writeheader()
         w.writerow({c: row.get(c, "") for c in cols})
+
+
+def _carry_over(path, cols):
+    """A register begun by an earlier release: its rows are kept and the columns added since are empty. The new file is
+    written beside the old one and put in its place in one step, so a failure half-way leaves the old one whole.
+    Raises PoolError for a register of a later release (columns this one does not know)."""
+    if not path.exists():
+        return
+    with open(path, newline="", encoding="utf-8") as f:
+        had = next(csv.reader(f), [])
+    if had == cols:
+        return
+    if not set(had) <= set(cols):
+        raise PoolError(f"{path.name} carries columns this release does not know: it was written by a later Merit AI "
+                        f"release. Nothing was changed")
+    with open(path, newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    tmp = path.with_name(path.name + ".new")
+    with open(tmp, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=cols, lineterminator="\n")
+        w.writeheader()
+        w.writerows({c: r.get(c, "") for c in cols} for r in rows)
+    os.replace(tmp, path)
 
 
 def accepted(pool_dir):
@@ -110,6 +136,7 @@ def ingest(run_dir, pool_dir, pool_id, keys_path, basis=None, approved_by="", si
     Returns {decision, gate, summary, reason_codes, reason, folder}."""
     pool_dir = Path(pool_dir)
     when = _now(ingest_time)
+    _carry_over(_register_path(pool_dir), REGISTER_COLS)      # before the gate: a register this release cannot write to
     summary, g, why = check(run_dir, pool_dir, pool_id, keys_path, basis, signoffs, allow_incomplete)
     row = {"ingest_time": when, "pool_id": pool_id, "market": control.load("pool")["market"]["value"],
            "approved_by": approved_by, "meritai_version": VERSION}
@@ -154,10 +181,13 @@ def ingest(run_dir, pool_dir, pool_id, keys_path, basis=None, approved_by="", si
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(stage), str(dest))
     signed = sorted({r.signed["signer"] for r in g.results if r.signed})
-    row.update({"decision": "accepted", "reason_codes": ";".join(f"{c} (not built)" for c in pending),
+    from .checks import g1
+    use = g1.submission_use(g.results)                # D-2: 'restricted' = level benchmarks only (G1.3)
+    row.update({"decision": "accepted", "use": use, "reason_codes": ";".join(f"{c} (not built)" for c in pending),
                 "reason": "signed: " + ", ".join(signed) if signed else "", "replaces": ";".join(replaced)})
     _append(_register_path(pool_dir), REGISTER_COLS, row)
-    return {"decision": "accepted", "gate": g, "summary": summary, "reason_codes": [], "reason": "", "folder": folder}
+    return {"decision": "accepted", "gate": g, "summary": summary, "reason_codes": [], "reason": "", "folder": folder,
+            "use": use}
 
 
 def submission_path(pool_dir, row):
@@ -179,6 +209,8 @@ def snapshot(pool_dir, created=None):
                      "market": r["market"], "valuation_date": r["valuation_date"], "hash": h, "files": files,
                      "gate_outcome": r["gate_outcome"], "contract_version": r["contract_version"],
                      "path": path.relative_to(pool_dir).as_posix()})
+        if r.get("use"):              # absent for a submission loaded before 0.3.0: its snapshot ID stays what it was
+            subs[-1]["use"] = r["use"]
     if not subs:
         raise PoolError("the pool holds no live submission")
     current = {}
@@ -191,7 +223,7 @@ def snapshot(pool_dir, created=None):
     p = pool_dir / "snapshots" / f"{sid}.json"
     if not p.exists():
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps(snap, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        p.write_text(json.dumps(snap, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
         _append(pool_dir / "register" / "snapshots.csv", SNAP_COLS,
                 {"created": _now(created), "snapshot_id": sid, "submissions": len(subs), "cedants": len(current)})
     return snap
@@ -231,24 +263,26 @@ def verify_snapshot(pool_dir, snap):
 
 def connect(pool_dir, snap, con=None, exclude=()):
     """DuckDB views over a snapshot: sub_<table> (every submission of the snapshot) and cur_<table> (the latest
-    valuation of each cedant, without the cedants in exclude), each row with its submission's ingest time, and the
-    table submissions. The row tags come from the files; the folder names are not read as columns."""
+    valuation of each cedant, without the cedants in exclude), each row with its submission's ingest time and
+    data_use, and the table submissions. data_use = 'full' or 'restricted' (D-2: a restricted submission feeds level
+    benchmarks only), or '' for a submission loaded before 0.3.0, which G1.3 never banded.
+    The row tags come from the files; the folder names are not read as columns."""
     con = K.one_thread(con) if con is not None else K.connect()
     cur = {f for p, f in snap["current"].items() if p not in set(exclude)}
     times = {r["folder"]: r["ingest_time"] for r in accepted(pool_dir)}
     con.execute("CREATE OR REPLACE TEMP TABLE submissions (submission_id VARCHAR, folder VARCHAR, pool_id VARCHAR, "
                 "market VARCHAR, valuation_date DATE, hash VARCHAR, gate_outcome VARCHAR, ingest_time VARCHAR, "
-                "is_current BOOLEAN)")
+                "is_current BOOLEAN, data_use VARCHAR)")
     for s in snap["submissions"]:
-        con.execute("INSERT INTO submissions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        con.execute("INSERT INTO submissions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     [s["submission_id"], s["folder"], s["pool_id"], s["market"], s["valuation_date"], s["hash"],
-                     s["gate_outcome"], times.get(s["folder"], ""), s["folder"] in cur])
+                     s["gate_outcome"], times.get(s["folder"], ""), s["folder"] in cur, s.get("use", "")])
     for t in TABLES:
         for view, pick in (("sub", snap["submissions"]), ("cur", [s for s in snap["submissions"] if s["folder"] in cur])):
             files = ", ".join("'" + str(Path(pool_dir) / s["path"] / f"{t}.parquet").replace("'", "''") + "'" for s in pick)
             if not pick:
                 raise PoolError("no submission left to read")
-            con.execute(f"CREATE OR REPLACE TEMP VIEW {view}_{t} AS SELECT p.*, s.ingest_time FROM read_parquet([{files}], "
+            con.execute(f"CREATE OR REPLACE TEMP VIEW {view}_{t} AS SELECT p.*, s.ingest_time, s.data_use FROM read_parquet([{files}], "
                         f"union_by_name = true, hive_partitioning = false) p "
-                        f"LEFT JOIN (SELECT DISTINCT submission_id, ingest_time FROM submissions) s USING (submission_id)")
+                        f"LEFT JOIN (SELECT DISTINCT submission_id, ingest_time, data_use FROM submissions) s USING (submission_id)")
     return con

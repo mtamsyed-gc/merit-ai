@@ -55,7 +55,7 @@ table.gate tr.sum > * { font-weight: 600; background: var(--card-2); }
     { id: "load", num: "1", title: "Submissions", sub: "register · check · load", group: "Run" },
     { id: "build", num: "2", title: "Base tables", sub: "snapshot → base tables", group: "Run" },
     { id: "checks", num: "3", title: "Checks", sub: "gates and comparability", group: "Run" },
-    { id: "predict", num: "4", title: "Benchmarks and models", sub: "planned, phases P3 to P7", group: "Next" },
+    { id: "predict", num: "4", title: "Benchmarks and models", sub: "benchmarks and client pack; models planned", group: "Next" },
     { id: "rules", num: "5", title: "Rules and versions", group: "Assist" },
     { id: "test", num: "6", title: "Self-test", sub: "made-up data only", group: "Assist" },
     { id: "help", num: "7", title: "Help", sub: "guides · glossary · index", group: "Assist" },
@@ -77,13 +77,15 @@ table.gate tr.sum > * { font-weight: 600; background: var(--card-2); }
   runCard.setBody(el("div", { class: "gc-row" }, stopButton(), el("span", { id: "run-line", class: "muted small" })), runLog);
 
   // =============================================================== 1. Submissions
-  function launcherCard(id, num, title, purpose, launcher, needs, next) {
+  function launcherCard(id, num, title, purpose, launcher, needs, next, why) {
     add("load", card({ id: "card-" + id, num, title, body: [box("need-" + id), note(purpose),
       part("Needs", el("ul", { class: "steps" }, needs.map((n) => el("li", {}, n)))),
-      part("Run", note("Double-click this launcher in the Merit AI folder. It runs in its own window because it asks for the key file, which this page never sees."), cmdCard("launchers\\" + launcher)),
+      part("Run", note("Double-click this launcher in the Merit AI folder. It runs in its own window because " + (why || "it asks for the key file, which this page never sees") + "."), cmdCard("launchers\\" + launcher)),
       part("Next step", note(next))] }));
   }
   const keyNeed = "The path of the key file, kept outside this folder and outside the pool folder";
+  launcherCard("find_runs", "07", "Find Merit runs", "Lists the Merit runs under a folder, for example a network folder that holds several cedants' runs, each with its valuation date and contract version. Nothing is changed, loaded or written.", "07_Find_Merit_runs.cmd",
+    ["The folder to search"], "Copy the path of the run you want, then register its cedant (02) or check the run (03).", "folder names can hold a cedant's name, which this page never sees");
   launcherCard("add_cedant", "02", "Register a cedant", "Gives a cedant its pool ID, once. Its name stays in the key file and never enters the pool.", "02_Add_cedant.cmd",
     [keyNeed, "The cedant's name exactly as Merit's master cedant name"], "Note the pool ID it prints, then check the cedant's Merit run.");
   launcherCard("check", "03", "Check a run", "Tries a Merit run against gate G1. Nothing is loaded.", "03_Check_run.cmd",
@@ -117,8 +119,11 @@ table.gate tr.sum > * { font-weight: 600; background: var(--card-2); }
   for (const f of ((map || {}).functions || []).filter((x) => x.group === "predict")) {
     const c = add("predict", card({ id: f.card, num: f.after, title: f.title }));
     const own = C.checks.filter((x) => x.phase === f.after);
-    c.setBody(note(f.why), part("What you will get", note(f.gives)), own.length ? part("Checks this phase builds", el("ul", { class: "steps" }, own.map((x) => el("li", {}, x.id + " " + x.title)))) : null);
-    c.setStatus("none", "planned");
+    const ls = f.launchers || [];
+    c.setBody(note(f.why), part(ls.length ? "What you get" : "What you will get", note(f.gives)),
+      ls.length ? part("Run", note("Double-click these launchers in the Merit AI folder, in this order. They run in their own windows because they ask for the sign-off file and for names, which this page never sees."), ...ls.map((l) => cmdCard("launchers\\" + l))) : null,
+      own.length ? part(ls.length ? "Checks of this phase" : "Checks this phase builds", el("ul", { class: "steps" }, own.map((x) => el("li", {}, x.id + " " + x.title)))) : null);
+    c.setStatus("none", ls.length ? "run by launcher" : "planned");
   }
 
   // =============================================================== 5. Rules and versions
@@ -221,8 +226,8 @@ table.gate tr.sum > * { font-weight: 600; background: var(--card-2); }
 
     for (const id of ["add_cedant", "check", "ingest"]) { if (changed("need-" + id, P.pool.demo)) $("#need-" + id).replaceChildren(P.pool.demo ? banner("info", MeritMap.READY.real(P) + ".") : ""); }
     if (changed("register", P.register)) {
-      cards["card-register"].setBody(P.register.length ? table(["No.", "Tried", "Pool ID", "Valuation", "Decision", "Gate G1", "Reason", "Approved by"],
-        P.register.slice().reverse().map((r) => [r.attempt, GC.fmtWhen(r.ingest_time), r.pool_id, r.valuation_date, r.decision, r.gate_outcome, r.decision === "accepted" ? r.reason : r.reason_codes, r.approved_by])) : el("p", { class: "muted" }, "No run has been tried yet."));
+      cards["card-register"].setBody(P.register.length ? table(["No.", "Tried", "Pool ID", "Valuation", "Decision", "Gate G1", "Use", "Reason", "Approved by"],
+        P.register.slice().reverse().map((r) => [r.attempt, GC.fmtWhen(r.ingest_time), r.pool_id, r.valuation_date, r.decision, r.gate_outcome, r.use || "", r.decision === "accepted" ? r.reason : r.reason_codes, r.approved_by])) : el("p", { class: "muted" }, "No run has been tried yet."));
     }
     cards["card-register"].setStatus(P.attempts ? (P.held.length ? "flag" : "ok") : "none", P.attempts ? P.live + " in the pool" + (P.held.length ? " · " + P.held.length + " held back" : "") : "empty");
 

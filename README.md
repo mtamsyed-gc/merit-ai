@@ -10,7 +10,7 @@ client run. Merit AI only reads Merit's outputs; it never changes Merit.
 ## How to run (Windows, after installing the packages)
 
 1. Install once, in a normal PowerShell window: `py -m pip install --user -r requirements.txt`
-2. Double-click `launchers\00_Self_test.cmd`. It runs the seven steps below on made-up data and should end with
+2. Double-click `launchers\00_Self_test.cmd`. It runs the nine steps below on made-up data and should end with
    `SELF-TEST PASSED`.
 3. Double-click `launchers\01_Run_tests.cmd` to run every test. It should end with `ALL PASS`.
 
@@ -28,15 +28,22 @@ client run. Merit AI only reads Merit's outputs; it never changes Merit.
 | 5 Snapshot | Lists the submissions now in the pool with their file fingerprints | Every later figure names the snapshot it was built on |
 | 6 Base tables and gate G2 | Builds the two analysis tables (exposure by member-month, claims by line) in the pool's vocabulary and runs the comparability checks for each insurer | Two TPAs' names for the same thing are made one before any statistic is computed |
 | 7 Gate reports | Writes `out\selftest_reports\G1_selftest.xlsx` and `G2_selftest.xlsx` | The report a reviewer reads: one row per check, its result, what it means and what to do |
+| 8 Benchmarks and gate G3 | Signs every Flag as a made-up person, builds the benchmark tables (cells with their credibility, market trend, development factors, provider index), runs the seven release checks and publishes the version | The first figures a client may see. A thin cell takes the value of a wider level, named beside it; a cell that too few cedants stand behind is not shown to a client |
+| 9 Client pack and gate G7 | Positions the first insurer against the published benchmarks, writes its pack (a workbook), has a made-up second actuary review it and runs the five release checks | What the market would have paid for exactly this membership (actual / expected), with a badge and a basis on every figure |
 
-Expected: four insurers are **accepted** with G1 at **PASS (incomplete)** and show **FLAG** on G2; two are **rejected**
-at G1.2, as planted.
+Expected: five insurers are **accepted** with G1 at **PASS** and show **FLAG** on G2; one of the five is loaded as
+**restricted**, and one insurer is **rejected** at G1.3, as planted. Gate G3 then shows two signed Flags and gate G7
+passes once the review is recorded. On a real pool a person reviews and signs each Flag; the self-test signs them
+itself only to show the chain to its end. The last lines say whether the pack could give the mix-adjusted ratio: on a
+small made-up pool one cedant can hold more than half of the claims, and then no market rate by member attribute may be
+shown to a client.
 
-- "Incomplete" at G1: check G1.3 (the claims match rate) is not built, because the rule for it is not yet
-  defined on the columns Merit writes (`HANDOVER.md`, R2). Until it is, a run can only enter the pool with the label
-  "PASS (incomplete)".
-- The two rejections: those insurers are planted with a low match rate (91% and 82%), so Merit itself raises its
-  match-rate Stop on them. Until G1.3 exists to admit the 85-95% band as "restricted", that Stop stands.
+- The match rate (check G1.3) is the share of the claims Merit read in scope that it linked to a member, by number of
+  claim lines and by payer share, for the whole run. Both at 95% or more: full use. One of them under 95% and neither
+  under 85%: the run is loaded as "restricted" and feeds level benchmarks only, never a model that reads member
+  attributes. Either under 85%: rejected. The owner confirmed the rule on 24 December 2026.
+- The restricted insurer is planted at 91% and the rejected one at 82%. Merit itself writes its match-rate Stop on both
+  runs (it does so under 95%); Merit AI leaves that one code to check G1.3.
 - The Flag at G2 is G2.6: in a small pool most insurers hold more than half of some cells. A Flag is for a person to
   review and sign, it is never an error.
 
@@ -47,10 +54,26 @@ Parquet files; runs stamped IP4-15, IP4-14 or IP4-13, with their CSV files, are 
 
 | Step | Launcher | What you need |
 | --- | --- | --- |
+| Find the runs under a folder | `07_Find_Merit_runs.cmd` | The folder to search, for example a network folder. Lists each run with its valuation date and contract version. Read-only: nothing is changed or written |
 | Register the cedant once | `02_Add_cedant.cmd` | The key file's path (kept outside this folder and outside the pool folder) and the cedant's name exactly as Merit's master cedant name. Prints the pool ID |
 | Try a run without loading it | `03_Check_run.cmd` | The run's `04_Outputs` folder, the pool ID, the key file, the pool folder, the run's basis file |
 | Load the run | `04_Ingest_run.cmd` | The same, and your name as approver |
-| Snapshot, base tables, gate G2 | `05_Snapshot_and_base.cmd` | The pool folder |
+| Snapshot, base tables, gate G2 | `05_Snapshot_and_base.cmd` | The pool folder, and the sign-off file once Flags have been signed |
+
+## Benchmarks and a client pack
+
+| Step | Launcher | What you need |
+| --- | --- | --- |
+| Sign a Flag | `12_Sign_a_flag.cmd` | The step that raised the Flag prints what to type: check, subject, fingerprint. Your name, your role for that gate and a reason. Then run the step again with the sign-off file |
+| Benchmarks and gate G3 | `08_Build_benchmarks.cmd` | The pool folder and the sign-off file. Every cedant must have passed G2 (Flags signed). Writes `<pool>\bench\<snapshot>` |
+| Publish the version | `09_Publish_benchmarks.cmd` | The pool folder and a label such as 2026Q2. Only a version that passed G3 is published. A published version is kept as it is: it cannot be built again |
+| Withdraw a published version | `13_Withdraw_benchmarks.cmd` | The pool folder, the snapshot ID and a reason. Needed before a published version is built again, for example after a rule changed. Its files are kept; packs built on it are built again |
+| Client pack and gate G7 | `10_Client_pack.cmd` | The pool folder, the client's pool ID, your name. Writes the workbook to `<pool>\client\<snapshot>\<pool ID>\pack` |
+| Second actuary's review | `11_Review_pack.cmd` | The pool folder, the pool ID, the reviewer's name (not the preparer's). The pack is released when G7 passes. Never edit the workbook or the narrative by hand: a file that is not the one the build wrote stops the gate. Review last and send straight after |
+
+Every rule the plan does not state is in `control/bench.json`. The owner confirmed them as built on 24 December 2026;
+a new one is marked `proposed` and written to each manifest. The pack's wording (`control/pack.json`) is still a draft
+and its cover says so. Both lists are in `HANDOVER.md`.
 
 The **basis file** is a small text file saying on what basis the run's figures are. Every line is needed (gate G2.2):
 
@@ -82,7 +105,7 @@ under `dropped`. A text value is kept only when it is on a closed list (`vocabul
 | --- | --- |
 | `control/` | Gate register (48 checks), thresholds, network tier map and other pool vocabulary, disclosure rules, pool control (what leaves a run, the basis, proposed and open rules) |
 | `contract/` | Pinned copy of Merit's output contract and its fingerprint |
-| `meritai/` | The code: contract reader, control loader, synthetic generator, gate engine, checks, submission export, pool store, base tables |
+| `meritai/` | The code: contract reader, control loader, synthetic generator, gate engine, checks, run finder, submission export, pool store, base tables |
 | `synth/` | The planted effects of the synthetic pool (`plant.json`) |
 | `ui/` | The page: Merit's page kit (`kit/`, copied unchanged) and Merit AI's own content and colours (`meritai/`) |
 | `launchers/` | Numbered double-click launchers |
