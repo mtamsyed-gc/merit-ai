@@ -1,6 +1,6 @@
-"""Gate G5 (Release, per model), built in P4 for M1 and M2, in P5 for M3 and in P6 for M4: validation on data the fit
-never saw, and the documents. G5.5 (the blend) is M3's; G5.6 (the coverage of the reserve range) is M4's, whose
-reading of the other checks is in m4c.py.
+"""Gate G5 (Release, per model), built in P4 for M1 and M2, in P5 for M3 and in P6 for M4 and M5: validation on data the fit
+never saw, and the documents. G5.5 (the blend) is M3's; G5.6 (the coverage of the reserve range) is M4's. M4's
+and M5's readings of the other checks are in m4c.py and m5c.py.
 
 ctx: as gate G4 (meritai/checks/g4.py). The holdout figures are added up again here from the holdout tables."""
 import hashlib
@@ -87,6 +87,9 @@ def g5_1(ctx):
     if ctx["model"] == "M4":
         from . import m4c
         return m4c.g5_1(ctx)
+    if ctx["model"] == "M5":
+        from . import m5c
+        return m5c.g5_1(ctx)
     T = control.threshold(cid)
     M = ctx["model"]
     whole = models.m1.ALL
@@ -118,6 +121,9 @@ def g5_2(ctx):
     if ctx["model"] == "M4":
         from . import m4c
         return m4c.g5_2(ctx)
+    if ctx["model"] == "M5":
+        from . import m5c
+        return m5c.g5_2(ctx)
     T = control.threshold(cid)
     out, n = [], 0
     if ctx["model"] == "M1":
@@ -154,6 +160,9 @@ def g5_3(ctx):
     if ctx["model"] == "M4":
         from . import m4c
         return m4c.g5_3(ctx)
+    if ctx["model"] == "M5":
+        from . import m5c
+        return m5c.g5_3(ctx)
     M = ctx["model"]
     if M == "M3":
         hs = [r for r in _hold(ctx) if r["kind"] == "out_of_cedant"]
@@ -218,6 +227,9 @@ def g5_4(ctx):
     if ctx["model"] == "M4":
         from . import m4c
         return m4c.not_applicable(cid)
+    if ctx["model"] == "M5":
+        from . import m5c
+        return m5c.not_applicable(cid)
     fails, seen = [], []
     if ctx["model"] == "M3":
         return Result(cid, "PASS", "not applicable to M3: its measure against today's method is the error of the blend against "

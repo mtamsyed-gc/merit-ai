@@ -31,7 +31,8 @@ Commands
   model MODEL --pool DIR --fitted-by NAME [--owner NAME] [--risk-rating High|Medium|Low] [--next-review YYYY-MM-DD]
         [--target YYYY-MM] [--target-months N] [--snapshot ID] [--signoffs FILE]
                                   fit model M1 (trend and projection), M2 (relativities), M3 (expected loss ratio by
-                                  policyholder) or M4 (reserve ranges) on a snapshot's base tables, write its tables,
+                                  policyholder), M4 (reserve ranges) or M5 (large loss and tail) on a snapshot's base
+                                  tables, write its tables,
                                   its card and its inventory entry, and run gates G4 and G5
   model-gate MODEL --pool DIR [--snapshot ID] [--signoffs FILE]
                                   run gates G4 and G5 again on the model as fitted (after a Flag was signed); no fit
@@ -43,8 +44,9 @@ Commands
   model-withdraw MODEL --pool DIR --snapshot ID --reason TEXT
                                   mark a model version withdrawn in the inventory; its files are kept
   model-demo [--out DIR]          write the models' demonstration pool (planted effects, six made-up cedants), fit M1,
-                                  M2 and M3 on it and M4 on a second, smaller pool with planted reporting delays
-                                  (DIR_reserves), sign every Flag as a made-up person, review each model
+                                  M2 and M3 on it, M4 on a second, smaller pool with planted reporting delays
+                                  (DIR_reserves) and M5 on a third with planted large claimants (DIR_large), sign
+                                  every Flag as a made-up person, review each model
   page [--pool DIR] [--port N] [--no-browser]
                                   open the Merit AI page in the browser on a pool folder (default: the self-test's
                                   demonstration pool); this computer only, stops when the window is closed
@@ -471,9 +473,10 @@ def cmd_model_demo(a):
     N = len(models.BUILT) + 2
     R = D["reserves"]
     pr = pl.parent / (pl.name + "_reserves")
+    pg = pl.parent / (pl.name + "_large")
     say(f"1/{N} Demonstration pool: {D['life_years']:,} life-years, six made-up cedants, planted trend, seasons, relativities "
         f"and a level of its own for each policyholder ...")
-    for d in (pl, pr):
+    for d in (pl, pr, pg):
         if d.exists() and any(d.iterdir()):
             if not modeldemo.is_demo(d):
                 say(f"   {d} holds something that is not a demonstration pool: give an empty folder. Nothing was deleted.")
@@ -484,20 +487,24 @@ def cmd_model_demo(a):
     rsid, _t = modeldemo.build(pr, reserves=True)
     say(f"    for M4, a second pool of {R['life_years']:,} life-years with planted reporting delays, two made-up TPAs: "
         f"snapshot {rsid} in {pr}")
+    gsid, _t = modeldemo.build(pg, large=True)
+    LL = synth.load_plant()["large_loss"]
+    say(f"    for M5, a third pool of {D['large']['life_years']:,} life-years with made-up claimants: {LL['rate_per_1000_ly']} per "
+        f"1,000 life-years above AED {LL['threshold']:,} with a Pareto tail (alpha {LL['pareto_alpha']}): snapshot {gsid} in {pg}")
     say(f"    planted: visits {truth['frequency_pa']:+.1%} a year, cost per visit {truth['severity_pa']:+.1%} a year, "
         f"spread between policyholders {truth['policyholder_spread']:.1%}")
     failed = []
     for i, M in enumerate(models.BUILT, 2):
         S = modeldata.spec(M)
-        pl, sid = (pr, rsid) if M == "M4" else (pl, sid)
-        so = pl / "demo_signoffs.json"
+        pool_m, sid_m = {"M4": (pr, rsid), "M5": (pg, gsid)}.get(M, (pl, sid))
+        so = pool_m / "demo_signoffs.json"
         say(f"{i}/{N} {M} {S['name']}: fit, gates G4 and G5, every Flag signed by a made-up person, independent review ...")
-        mm, out, runs = models.build_gated(pl, M, sid, fitted_by="Self Test", progress=lambda m: say("      " + m),
+        mm, out, runs = models.build_gated(pool_m, M, sid_m, fitted_by="Self Test", progress=lambda m: say("      " + m),
                                            owner="Self Test Owner", risk_rating="Medium", next_review="2027-04-30")
         stops = [x.check_id for r in runs for x in r.results if x.status == "STOP"]
         _sign_all([runs[0]], so, control.load("gates")["gates"]["G4"]["signer"], "Self Test Owner")
         _sign_all([runs[1]], so, control.load("gates")["gates"]["G5"]["signer"], "Self Test Reviewer")
-        mm, out, runs = models.review(pl, M, "Self Test Reviewer", sid, gates.load_signoffs(so), date="2026-01-01",
+        mm, out, runs = models.review(pool_m, M, "Self Test Reviewer", sid_m, gates.load_signoffs(so), date="2026-01-01",
                                       progress=lambda m: None)
         say("    fitted again for the review: every file identical")
         for run in runs:
@@ -507,7 +514,7 @@ def cmd_model_demo(a):
             failed.append(f"{M}: before the review stopped at {stops}, after it G4 {mm['g4']}, G5 {mm['g5']}")
         say(f"    card: {out / models.CARD}")
         try:
-            models.release(pl, M, sid, gates.load_signoffs(so))
+            models.release(pool_m, M, sid_m, gates.load_signoffs(so))
             if not models.signed(M):
                 failed.append(f"{M}: released although its spec is not signed")
         except models.ModelError as e:

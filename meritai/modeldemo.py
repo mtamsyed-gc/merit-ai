@@ -9,7 +9,10 @@ about it, and is said in its manifest:
   - a claim line is a month's visits of such a line for one benefit, so the spread of visit costs is that of monthly
     means and the credibility (Z) of a level is higher than on visit-level data;
   - no claimant is named, so the large-claim cap never bites; no run was ingested: the register rows say so.
-The models read it exactly as they read a pool: through the base tables, the snapshot and gate G2's record."""
+The models read it exactly as they read a pool: through the base tables, the snapshot and gate G2's record.
+M4 and M5 are each shown on a pool of their own (build(reserves=True), build(large=True)), so that the pool of M1 to M3
+stays what it was: the first with a reporting delay planted on the claims, the second with claimants added, the large
+ones drawn from the planted Pareto tail."""
 import csv
 import hashlib
 import json
@@ -31,15 +34,21 @@ def is_demo(pool_dir):
         return False
 
 
-def build(pool_dir, life_years=None, seed=None, policyholders=None, created="2026-01-01T00:00:00Z", reserves=False):
+def build(pool_dir, life_years=None, seed=None, policyholders=None, created="2026-01-01T00:00:00Z", reserves=False,
+          large=False):
     """Write the demonstration pool into an empty folder. Returns (snapshot id, planted truth).
     reserves=True writes the pool M4 is shown on (spec demonstration.reserves): smaller, the cedants dealt to two
-    made-up TPAs, a reporting delay planted on the claims, and only what is reported by the last month in the table."""
+    made-up TPAs, a reporting delay planted on the claims, and only what is reported by the last month in the table.
+    large=True writes the pool M5 is shown on (spec demonstration.large): claimants added, each one claim line with a
+    made-up token; the large ones are drawn from plant.json large_loss."""
     D = modeldata.spec()["demonstration"]
+    if reserves and large:
+        raise pool.PoolError("a demonstration pool is written for M4 (reserves) or for M5 (large), not for both")
     R = D["reserves"] if reserves else None
-    life_years = life_years or (R or D)["life_years"]
+    G = D["large"] if large else None
+    life_years = life_years or (R or G or D)["life_years"]
     seed = D["seed"] if seed is None else seed
-    policyholders = policyholders or (R or D)["policyholders"]
+    policyholders = policyholders or (R or G or D)["policyholders"]
     pool_dir = Path(pool_dir)
     if pool_dir.exists() and any(pool_dir.iterdir()):
         raise pool.PoolError(f"{pool_dir} is not empty: the demonstration pool is written into a new folder")
@@ -61,12 +70,30 @@ def build(pool_dir, life_years=None, seed=None, policyholders=None, created="202
                  for i, t in enumerate(names)]
         c = pd.concat(parts, ignore_index=True)
         c = c[c["midx"] + c["lag"] <= last].reset_index(drop=True)        # reported later than the last month: not yet known
+    if G:
+        import numpy as np
+        import pandas as pd
+        from . import m5, synth
+        rng = np.random.default_rng([int(seed), int(G["seed_offset"])])
+        ben = synth.load_plant()["large_loss"]["benefit"]
+        add = []
+        for (pid, w), g in e.groupby(["pool_id", "uwy"], sort=True):       # the claimants of one cedant in one UW year
+            body, tail = m5.plant_claimants(float(g["ly"].sum()), int(rng.integers(1 << 31)))
+            x = np.concatenate([body, tail])
+            at = rng.choice(len(g), size=len(x), p=(g["ly"] / g["ly"].sum()).to_numpy())      # the line and month it falls on
+            add.append(pd.DataFrame({"pool_id": pid, "uwy": int(w), "cell": g["cell"].to_numpy()[at], "midx": g["midx"].to_numpy()[at],
+                                     "benefit": ben, "cnt": 1.0, "amount": x,
+                                     "claimant_token": [f"{pid}-{int(w)}-C{i:07d}" for i in range(len(x))]}))
+        c = pd.concat([c[["pool_id", "uwy", "cell", "midx", "benefit", "cnt", "amount"]].assign(claimant_token=None)] + add,
+                      ignore_index=True)
+        c["claimant_token"] = c["claimant_token"].astype("object")
     subs, regs = [], []
     for pid in sorted(e["pool_id"].unique()):
         sub = f"{pid}-DEMO-{seed}"
         h = hashlib.sha256(f"{NOTE}|{sub}|{life_years}|{policyholders}|{truth['plant_version']}|"
                            f"{pl['policyholder_sigma']}|{pl['size_sigma']}|premium|benchmark columns"
                            f"{'|reserves|' + json.dumps(R['tpas'], sort_keys=True) + '|' + str(R['seed_offset']) if R else ''}"
+                           f"{'|large|' + json.dumps({k: v for k, v in G.items() if k not in ('rule', 'status')}, sort_keys=True) if G else ''}"
                            .encode("utf-8")).hexdigest()
         folder = f"{sub}_{h[:8]}"
         subs.append({"submission_id": sub, "folder": folder, "pool_id": pid, "market": D["market"], "valuation_date": val,
@@ -115,7 +142,7 @@ def build(pool_dir, life_years=None, seed=None, policyholders=None, created="202
                               FROM d_e ORDER BY ALL)
                         TO '{str(base / 'exposure.parquet').replace("'", "''")}' (FORMAT PARQUET, COMPRESSION ZSTD)""")
         con.execute(f"""COPY (SELECT pool_id, {sub_sql} AS submission_id, '{D['market']}' AS market, CAST(uwy AS BIGINT) AS "UWY",
-                                     CAST(cell AS BIGINT) AS "LifeID", CAST(NULL AS VARCHAR) AS claimant_token,
+                                     CAST(cell AS BIGINT) AS "LifeID", {'CAST(claimant_token AS VARCHAR)' if G else 'CAST(NULL AS VARCHAR)'} AS claimant_token,
                                      {mdate} AS incurred_month, CAST(1 AS BIGINT) AS in_experience, benefit,
                                      amount AS {E['reported']}, amount AS {E['amount']}, CAST(1 AS BIGINT) AS {E['observed']},
                                      cnt AS {E['count']}, amount / cnt AS visit_payer_share, true AS mature,
@@ -139,7 +166,7 @@ def build(pool_dir, life_years=None, seed=None, policyholders=None, created="202
            "control": {k: control.load(k)["version"] for k in ("crosswalk", "gates", "pool", "thresholds", "models")},
            "sample": {"life_years": life_years, "seed": seed, "policyholders": policyholders, "plant_version": truth["plant_version"],
                       "policyholder_sigma": pl["policyholder_sigma"], "size_sigma": pl["size_sigma"], "premium": True,
-                      **({"report_lags": R["tpas"]} if R else {})},
+                      **({"report_lags": R["tpas"]} if R else {}), **({"claimants": G["body"]} if G else {})},
            "rows": n, "files": {f: export.sha256_file(base / f) for f in ("claims.parquet", "exposure.parquet", "month_maturity.parquet")},
            "benchmark_columns": X["rule"], "proposed_rules_in_use": [], "open_rules": []}
     (base / "base_manifest.json").write_text(json.dumps(man, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")

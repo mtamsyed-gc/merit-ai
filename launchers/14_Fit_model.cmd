@@ -1,6 +1,7 @@
 @echo off
 rem Merit AI: fit model M1 (trend and projection), M2 (relativities), M3 (expected loss ratio by policyholder; M1 and M2
-rem must be fitted on the snapshot first) or M4 (reserve ranges) on the pool's latest snapshot and run gates G4 and G5.
+rem must be fitted on the snapshot first), M4 (reserve ranges) or M5 (large claims: the tail above a threshold and how
+rem often a claimant passes it) on the pool's latest snapshot and run gates G4 and G5.
 rem Output: <pool>\models\<snapshot ID>\<model> (tables, model_card.md, G4.xlsx, G5.xlsx) and a row in models\inventory.csv.
 rem The base tables must have passed gate G2 for every cedant. M2 with its bootstrap takes minutes.
 pushd "%~dp0.."
@@ -10,7 +11,7 @@ if defined POOL set "POOL=%POOL:"=%"
 set "MODEL="
 set "SNAP="
 set "SNAPARG="
-set /p MODEL=Model (M1 = trend and projection, M2 = relativities, M3 = expected loss ratio by policyholder, M4 = reserve ranges): 
+set /p MODEL=Model (M1 = trend and projection, M2 = relativities, M3 = expected loss ratio by policyholder, M4 = reserve ranges, M5 = large claims): 
 if defined MODEL set "MODEL=%MODEL:"=%"
 set /p SNAP=Snapshot ID (Enter for the latest snapshot of the whole pool): 
 if defined SNAP set "SNAP=%SNAP:"=%"

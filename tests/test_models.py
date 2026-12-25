@@ -209,6 +209,15 @@ g_ = M2_.gini(np.array([1.0, 2.0]), np.array([10.0, 30.0]), np.array([1.0, 1.0])
 ok(abs(g_ - 0.25) < 1e-12 and abs(M2_.gini(np.array([2.0, 1.0]), np.array([10.0, 30.0]), np.array([1.0, 1.0])) + 0.25) < 1e-12
    and abs(M2_.gini(np.array([1.0, 2.0, 3.0]), np.array([5.0, 5.0, 5.0]), np.array([1.0, 1.0, 1.0]))) < 1e-12,
    "Gini by hand: two cells of equal size with cost 10 and 30 give 0.25, the wrong order -0.25, equal cost 0")
+_lo = {"lift": []}
+_lm, _la, _ll = np.array([1.0, 2.0, 4.0]), np.array([10.0, 31.0, 47.0]), np.array([1.0, 1.5, 0.7])
+M2_._lift(_lo, "out_of_time", _lm * _ll, _lm[::-1] * _ll, _la, _ll, _lm * _ll, _lm[::-1] * _ll, 2)
+_lg = [r for r in _lo["lift"] if r["measure"] == "gini"][0]
+_gd = control.load("models")["common"]["gini_decimals"]
+ok(_gd == 6 and _lg["model"] == round(M2_.gini(_lm, _la, _ll), _gd) and _lg["one_way"] == round(M2_.gini(_lm[::-1], _la, _ll), _gd)
+   and _lg["model"] != M2_.gini(_lm, _la, _ll) and len(repr(_lg["model"]).split(".")[1]) <= _gd,
+   "the lift table holds each Gini to six decimals (control common.gini_decimals): beyond that the figure turns on near-ties "
+   "and on the machine (laptop run 10)")
 dl = M2_.double_lift(np.array([1.0, 3.0, 2.0, 4.0]), np.array([2.0, 2.0, 2.0, 2.0]), np.array([1.0, 2.0, 3.0, 4.0]), np.array([1.0, 1.0, 1.0, 1.0]), 2)
 ok(dl == [(1, 2.0, 4.0, 3.0, 4.0), (2, 2.0, 6.0, 7.0, 4.0)],
    "double lift by hand: four cells in two halves by model / baseline, each half with its actual and the two predictions")

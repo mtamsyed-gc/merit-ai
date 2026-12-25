@@ -770,9 +770,10 @@ OOT, OOC = "out_of_time", "out_of_cedant"
 def _lift(out, holdout, model, one_way, actual, ly, model_scaled, one_way_scaled, tenths):
     """Gini and the double-lift table of one holdout, appended to out['lift']."""
     import numpy as np
+    gd = spec()["common"]["gini_decimals"]      # the tenth digit of a Gini turns on near-ties and on the machine (laptop run 10)
     with np.errstate(all="ignore"):
-        out["lift"].append({"holdout": holdout, "measure": "gini", "part": 0, "model": sig(gini(model / ly, actual, ly)),
-                            "one_way": sig(gini(one_way / ly, actual, ly))})
+        out["lift"].append({"holdout": holdout, "measure": "gini", "part": 0, "model": round(gini(model / ly, actual, ly), gd),
+                            "one_way": round(gini(one_way / ly, actual, ly), gd)})
     for part, l_, a_, m_, b_ in double_lift(model_scaled, one_way_scaled, actual, ly, tenths):
         out["lift"].append({"holdout": holdout, "measure": "double_lift", "part": part, "ly": sig(l_), "actual": sig(a_),
                             "model": sig(m_), "one_way": sig(b_)})

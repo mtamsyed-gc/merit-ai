@@ -98,18 +98,18 @@ under `dropped`. A text value is kept only when it is on a closed list (`vocabul
   relativities, M1's trend), blended by its size: Z = life-years / (life-years + K). It gives the watch list of expected
   loss ratios. It is read from the M1 and M2 of the same snapshot, so it is fitted after them and released after them.
 - All three are specified in `control/models.json`. Version 0.1 of the specs is recorded as accepted on the owner's reply of
-  24 December; the versions in force (0.3 for M1, 0.4 for M2) carry what the build, its reviews and the laptop runs changed
+  24 December; the versions in force (0.3 for M1, 0.5 for M2) carry what the build, its reviews and the laptop runs changed
   and are **not signed**, so every output is
   stamped "spec not signed" and no model is released.
 
 | Step | Launcher | It asks for |
 | --- | --- | --- |
-| Fit a model and run gates G4 and G5 | `14_Fit_model.cmd` | The pool folder, M1, M2, M3 or M4, your name, the model owner, a risk rating, the next review date, the sign-off file |
+| Fit a model and run gates G4 and G5 | `14_Fit_model.cmd` | The pool folder, M1, M2, M3, M4 or M5, your name, the model owner, a risk rating, the next review date, the sign-off file |
 | Run the gates again after a Flag was signed (`12_Sign_a_flag.cmd`) | `15_Model_gates_again.cmd` | The pool folder, the model, the sign-off file. Nothing is fitted |
 | Independent review | `16_Review_model.cmd` | The reviewer's name (not the fitter's and not the model owner's). The model is fitted a second time and every file must come out identical |
 | Release | `17_Release_model.cmd` | Refused until the spec is signed, both gates pass, the files are as reviewed, G4's Flags are signed by the model owner named at the fit and G5's by the reviewer |
 | Withdraw a version | `18_Withdraw_model.cmd` | The snapshot ID and the reason. The files are kept |
-| See the models on made-up data | `19_Model_demonstration.cmd` | Nothing. About a quarter of an hour |
+| See the models on made-up data | `19_Model_demonstration.cmd` | Nothing. About twenty minutes |
 
 ## Model M4, reserve ranges
 - **What it answers.** How uncertain the claims not yet reported are: for each triangle the reserve and a 90% range
@@ -125,6 +125,26 @@ under `dropped`. A text value is kept only when it is on a closed list (`vocabul
   recoveries (a link ratio below 1) is fitted like any other.
 - On made-up data 86.6% to 90.6% of past run-offs fell inside the range, against the 90% it is named for.
   The questions for the owner are in HANDOVER.md, Q106 to Q123.
+
+## Model M5, large claims
+- **What it answers.** What sits above a retention, for excess of loss and stop loss: how often one claimant's cost of a
+  year passes a threshold, and how far above it the cost goes.
+- **What it reads.** The developed cost of each claimant in each UW year of a full-use run, all benefits together, on UW
+  years that are closed. Claim lines that name no claimant, and years still running, are counted and left out.
+- **How.** The mean-excess table gives, at each candidate threshold, the claimants above it and their mean cost above
+  it. The model takes the lowest threshold from which a generalised Pareto tail agrees with that table, fits the tail
+  there by maximum likelihood (held to scipy's fit in `tests/test_m5.py`), and counts claimants above the threshold per
+  1,000 life-years for the market and each segment. A market needs 50 claimant-years above its threshold.
+- **What it gives.** For each retention of the list and for the large-claim cap: claimants above it per 1,000
+  life-years, their mean cost above it and the cost above it per life-year, with 90% ranges; the fitted tail against the
+  actual one at several costs; each cedant's claimants against what the others' rates give.
+- **It reads no other model** and is fitted with launcher `14` (model M5), reviewed and released like the others. Its
+  spec (MS-M5 0.1 in `control/models.json`) is **not signed**: every output is stamped so and nothing is released.
+- **Gates.** A held-out year outside the plan's 5% band and inside the range chance gives the year is a Flag for the
+  reviewer to sign, not a pass. The share of cost on claim lines that name no claimant is shown to the owner at G4.4.
+- **Not in it:** trend or indexation of the cost, policy limits, a tail per segment, an aggregate stop loss, a range
+  for a layer. The client prediction does not
+  read M5 yet, so its large-loss load is still 0. Questions for the owner: HANDOVER.md, "P6: model M5".
 
 A model's files are in `<pool>\models\<snapshot ID>\<model>`: its tables (CSV), `model_card.md`, `G4.xlsx`, `G5.xlsx`,
 and the report of the planted-effects test. `<pool>\models\inventory.csv` lists every version with its owner, risk
@@ -151,7 +171,7 @@ against the model's domain, and the report of gate G6. A typed trend, rate chang
 name stands for one set of inputs. `scenario_log.csv` beside the scenarios lists every run. A prediction whose gate G6
 did not pass has a file `NOT_FOR_USE.txt` beside it.
 
-What the result does not hold, and says so: a load for cost above the large-claim cap (0 until model M5 is built), the
+What the result does not hold, and says so: a load for cost above the large-claim cap (0: the prediction does not read model M5 yet), the
 blend of thin development, a file for Merit's PNLR, and any benefit group the models do not cover (the summary gives the
 client's cost in them; the premium is whole, so the loss ratio is low by that share). A client must be in the pool to be
 predicted. With M2's minimum of five cedants, a pool member's prior needs six full-use cedants in the pool. Every rule of the client run is a proposal waiting for the

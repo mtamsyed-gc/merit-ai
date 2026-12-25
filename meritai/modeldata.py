@@ -82,7 +82,8 @@ def prepare(con, base_dir, man):
         SELECT c.pool_id, c.submission_id, c."UWY" AS uwy, {MONTH.format(d='c.incurred_month')} AS midx, c.mature,
                coalesce(u.full_use, false) AS full_use, l."LifeID" IS NOT NULL AS linked,
                {', '.join(f'coalesce(m.{c}, l.{c}) AS {c}' for c in att)},
-               c.benefit, c.{E['count']} AS cnt, c.{E['amount']} AS amount, c.{E['amount']} * coalesce(k.f, 1.0) AS capped,
+               c.benefit, c.claimant_token, c.{E['count']} AS cnt, c.{E['amount']} AS amount,
+               c.{E['amount']} * coalesce(k.f, 1.0) AS capped,
                CASE WHEN c.{E['observed']} = 1 THEN coalesce(c.visit_payer_share, c.{E['reported']}) * coalesce(k.f, 1.0) END AS sev
         FROM m_c0 c
         LEFT JOIN m_lm m ON m.submission_id = c.submission_id AND m."LifeID" = c."LifeID" AND m.month = c.incurred_month

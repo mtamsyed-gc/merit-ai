@@ -1,6 +1,6 @@
 {
  "_note": "Model specs (SPEC Stream 4, step 1: one page per model, signed by the owner before the model is fitted on the pool). The owner's copy is the Claude Doc named under 'doc'; this file is what the code reads. Where SPEC decides a value its decision is named; where SPEC is silent the value is a reading of Claude's, marked proposed, written to every model manifest and listed for the owner in HANDOVER (P4). An unsigned spec lets a model be built and tested on synthetic data only: every output says so, and no version is released.",
- "version": "MD-1.7",
+ "version": "MD-1.8",
  "doc": "https://claude.ai/artifact/8FsjG9w7qXYG2YUizFHEYn",
  "unsigned": {
   "status": "proposed",
@@ -21,6 +21,8 @@
   "round": 6,
   "coefficient_decimals": 8,
   "_coefficient_decimals": "Estimates and standard errors of the coefficient tables are written to this many decimals (they are on the log scale). Beyond that the last digits move with the machine's maths library; found at laptop run 8.",
+  "gini_decimals": 6,
+  "_gini_decimals": "A Gini is written to this many decimals. It is worked out from the order of some hundreds of thousands of cells; two cells whose predicted rates agree to eleven digits can change places from one machine to the next, which moves the figure in its tenth digit and means nothing. Found at laptop run 10 (0.2698928534 against 0.2698928537). Proposed.",
   "r_reference": {
    "status": "proposed",
    "rule": "D-8: each fit is repeated offline in R glm() by a person; the build writes the fitted cells (Parquet) and the coefficients (CSV) for it. No R runs in the build, and no gate asks for the R result: the reviewer records it by hand."
@@ -194,7 +196,7 @@
   }
  },
  "M2": {
-  "spec_version": "MS-M2 0.4",
+  "spec_version": "MS-M2 0.5",
   "signed_by": "",
   "signed_on": "",
   "name": "Multivariate relativities",
@@ -415,7 +417,7 @@
    ],
    "M3": [
     "K is one figure per market segment, estimated from how much policyholders of the pool differ; it is not a property of one client.",
-    "The cost above the large-claim cap is not included until M5 is built.",
+    "The cost above the large-claim cap is not included: that is model M5's subject, and where a client prediction carries it, it is the prediction's large-loss load.",
     "The expected loss ratio is at the expiring rate: no rate change, no change of benefits or membership.",
     "M1 and M2 are used as fitted on the whole snapshot, so M3's holdouts are kinder than on data never seen.",
     "No floor or cap is applied to K: D-3 names them and sets no values."
@@ -428,6 +430,19 @@
     "Back-test cuts six months apart share months and the triangles of one cedant share claims: coverage is an indication, not a proof.",
     "The triangles are of reported amounts with no large-claim cap: one large claim moves a thin triangle's range.",
     "No fit was repeated in R (D-8): that check is made by a person offline and is not part of any gate."
+   ],
+   "M5": [
+    "Costs are as developed, with no trend and no indexation: a threshold in AED means less each year, so an older year shows fewer claimants above it than it would at today's prices.",
+    "UW years still running are left out, so the tail rests on older years than the other models.",
+    "One tail per market: the segments differ in how often a claimant passes the threshold, not in how far.",
+    "A segment's rate rests on few claimants; its range is wide and no credibility blend narrows it.",
+    "The tail is fitted to what the pool has seen. A cost beyond the largest one seen is an extrapolation, and policy limits are not modelled.",
+    "The threshold rule reads a table, not a plot: the owner's look at the mean-excess table (G4.4) is part of the method.",
+    "No fit was repeated in R (D-8): that check is made by a person offline and is not part of any gate.",
+    "The made-up large claimants of the demonstration and of gate G4.1 carry no trend: what cost inflation does to a fixed threshold shows only in the UW-year levels of gate G5.2.",
+    "Per claimant only: no aggregate stop loss on a group's total cost, and no range for a layer.",
+    "At the minimum of 50 claimant-years the cost above a high retention can be several times too high or too low (on made-up samples of 50 it ran from a fiftieth to five times the true cost); gate G4.6's Flag is the only sign of it.",
+    "Claim lines with no claimant token or no member are in no claimant-year, so the rates can only be low by the large claimants among them (the card gives their share of the cost)."
    ]
   },
   "card": {
@@ -479,6 +494,17 @@
      "range",
      "bootstrap",
      "backtest"
+    ],
+    "M5": [
+     "target",
+     "years",
+     "threshold",
+     "method",
+     "frequency",
+     "retentions",
+     "range",
+     "bootstrap",
+     "holdout"
     ]
    },
    "m1_trend": "{seg}, {group}: annual trend in cost per member {pmpm} ({lo} to {hi}); visits {freq}, cost per visit {sev}.",
@@ -500,7 +526,11 @@
    "m4_data": "{cedants} cedant(s) of the snapshot, every current run (no member attribute is read). Reported amounts, no large-claim cap.",
    "m4_fit": "{name}, as of {month}: reported {reported}, reserve {reserve} (range {lo} to {hi}; Mack {mlo} to {mhi}); {months} months, {open} still open.",
    "m4_backtest": "Back-test: {inside} of {n} past run-offs fell inside the predicted range ({share}); pooled triangles {pool}, cedant triangles {cedant}.",
-   "m4_triangles": "{fitted} triangle(s) fitted, {left} left out under the spec's minimum."
+   "m4_triangles": "{fitted} triangle(s) fitted, {left} left out under the spec's minimum.",
+   "m5_data": "{cedants} full-use cedant(s) of {all} in the snapshot. The claimant-years and the life-years of their closed UW years; claim lines linked to a member and counted in experience.",
+   "m5_fit": "{market}: threshold AED {u} ({basis}); {n} claimant-years above it in {ly} life-years, {rate} per 1,000; shape {xi}, scale AED {sigma}; cost above the threshold per life-year AED {cost} ({lo} to {hi}).",
+   "m5_retention": "{market}, above the large-claim cap of AED {r} (provisional, D-7): {rate} claimants per 1,000 life-years, AED {cost} per life-year ({basis}).",
+   "m5_holdout": "{market}, held-out year {year}: {an} claimants above the threshold against {en} expected; cost above it AED {ac} against {ec} expected."
   }
  },
  "sign_off": {
@@ -612,10 +642,22 @@
    },
    "seed_offset": 4,
    "rule": "M4 is shown on a second, smaller demonstration pool: the same planted sample written as base tables, with a reporting delay planted on its claims (plant.json reporting.report_lag_pmf: the made-up TPAs named in tpas take the pattern beside them; the cedants are dealt to them in turn). The valuation month is the last incurred month, what is reported later is not in the claims table, and the developed amount is left equal to the reported one (M4 reads reported amounts only). The first demonstration pool, on which M1 to M3 are shown, is not changed."
+  },
+  "large": {
+   "status": "proposed",
+   "life_years": 2000000,
+   "policyholders": 200,
+   "seed_offset": 5,
+   "body": {
+    "claimants_per_ly": 0.2,
+    "median_aed": 2000,
+    "sigma": 1.4
+   },
+   "rule": "M5 is shown on a third demonstration pool: the planted sample written as base tables, with claimants added to it. Large claimants: plant.json large_loss (a Poisson number per life-year of each cedant and UW year, a Pareto cost from the planted threshold up to the planted limit). Ordinary claimants: made up here (claimants_per_ly per life-year, a lognormal annual cost with median_aed and sigma, kept below the planted threshold so that the tail above it is exactly the planted one). Each is one claim line with a made-up claimant token, laid on a line of the sample of its cedant and UW year. The sample's own claim lines carry no claimant, as in the first pool. M1 to M4 are not shown on this pool."
   }
  },
  "M3": {
-  "spec_version": "MS-M3 0.1",
+  "spec_version": "MS-M3 0.2",
   "signed_by": "",
   "signed_on": "",
   "name": "Expected loss ratio by policyholder",
@@ -662,7 +704,7 @@
   },
   "prediction": {
    "status": "proposed",
-   "rule": "Expected capped cost of the next UW year = (Z x own ratio + 1 - Z) x the pool expectation on the policyholder's latest UW year of exposure, moved one year on at M1's trend. Expected loss ratio = that cost / the earned premium of the latest UW year (gross basis): the expiring rate, no rate change. The cost above the large-claim cap is not in it until M5 is built (P6). Only the benefit groups M2 fitted are in the cost while the premium is whole, so the expected loss ratio is low where a group was not fitted (the notes name them). M1's cost trend is fitted on amounts before the cap and is applied here to capped cost.",
+   "rule": "Expected capped cost of the next UW year = (Z x own ratio + 1 - Z) x the pool expectation on the policyholder's latest UW year of exposure, moved one year on at M1's trend. Expected loss ratio = that cost / the earned premium of the latest UW year (gross basis): the expiring rate, no rate change. The cost above the large-claim cap is not in it (that is model M5's subject). Only the benefit groups M2 fitted are in the cost while the premium is whole, so the expected loss ratio is low where a group was not fitted (the notes name them). M1's cost trend is fitted on amounts before the cap and is applied here to capped cost.",
    "interval": "90%, taken as normal around the blended ratio, with variance = the process variance at the size of the policyholder's latest UW year + (1 - Z) x the variance between policyholders. The uncertainty of K itself is shown beside K (G4.6) and is not inside this interval. The lower end is not taken below zero."
   },
   "watch_list": {
@@ -753,7 +795,7 @@
   }
  },
  "client": {
-  "spec_version": "CA 0.1",
+  "spec_version": "CA 0.2",
   "signed_by": "",
   "signed_on": "",
   "name": "Client prediction",
@@ -794,9 +836,9 @@
    "rule": "Z = w / (w + K): w the client's life-years over those UW years, K the released M3's (D-3: client K at policyholder level). Client adjustment = Z x own ratio + 1 - Z."
   },
   "large_loss": {
-   "status": "SPEC Stream 6 step 6; M5 is phase P6",
+   "status": "SPEC Stream 6 step 6; not built",
    "built": false,
-   "rule": "The load for cost above the large-claim cap comes from M5, which is not built: the load is 0 and every output says so."
+   "rule": "The load for cost above the large-claim cap comes from M5. M5 is built from 0.8.0, but the client run does not read it yet: the load is 0 and every output says so."
   },
   "premium": {
    "status": "proposed",
@@ -1004,6 +1046,192 @@
     "status": "SPEC (80% to 97% inside the 90% range); what counts as one back-test is proposed",
     "min_backtests": 20,
     "rule": "Share of the out-of-time back-tests with a range (every fitted triangle, pooled and per cedant, each benefit group and all together, every cut) whose actual run-off fell inside the range, within thresholds G5.6. A back-test with nothing expected to run off (a range of nil to nil) is no test of a range and is left out; so is one without a range; both are counted in the result. Fewer than min_backtests cannot be judged: a Flag."
+   }
+  }
+ },
+ "M5": {
+  "spec_version": "MS-M5 0.1",
+  "signed_by": "",
+  "signed_on": "",
+  "name": "Large loss and tail",
+  "approved_use": "What sits above a retention, for excess-of-loss and stop-loss pricing (SPEC: 'What sits above a retention, for XoL and stop loss?'): how often a claimant's cost in a policy year passes a threshold, by segment, and how far above it the cost goes. The study the large-claim cap of D-7 is set from, and the pool rate behind the large-loss load of a client prediction. Per claimant only: an aggregate stop loss on a group's total cost is not modelled.",
+  "prohibited_use": "Any decision about an individual member or claim. A price for one named risk taken from the pool's tail without the pricing actuary's own judgement. A figure shown to a client before the model is released and the output it sits in has passed its gates.",
+  "minimum": {
+   "status": "SPEC model ladder (50 claimants above threshold); counting them as claimant-years is proposed",
+   "threshold": "model_minimums.M5.claimants_above_threshold",
+   "rule": "A market's tail is fitted when at least claimants_above_threshold claimant-years lie above the threshold it is fitted from. A market below that is listed as not fitted and gives no rate. SPEC's 50 claimants are read as 50 claimant-years, pooled over the closed UW years and the cedants of the market: one person above the threshold in three UW years counts three times, as the tail is of the annual cost per claimant."
+  },
+  "target": {
+   "status": "SPEC (annual cost per claimant); what a claimant-year is follows D-7; the rest is proposed",
+   "rule": "The cost of one claimant in one UW year of one run (the claimant-year of D-7 and of the cap: bench.json credibility.claimant_year), all benefits together: the developed amount of its claim lines counted in experience, added up. Full-use runs only (a claimant is member-level data), lines linked to a member and carrying a claimant token; the others are counted and left out. A claimant-year sits in the segment that holds most of its cost. The cost is taken as developed, with no trend and no indexation to a common year (the reading of spec common cap: costs enter in the money of their own year; D-7 words its cap 'after development and trend' and 'indexed annually' and names no index). With cost inflation a fixed threshold in AED is passed by more claimants each year, so the rate rises from year to year and a year held out stands above the years before it: the claimants of each closed UW year are held against the market's rates in gate G5.2, which is where it shows. The made-up large claimants of gate G4.1 and of the demonstration carry no trend, so neither can show it."
+  },
+  "years": {
+   "status": "proposed",
+   "term_months": 12,
+   "rule": "A claimant's annual cost is only known once the year has run. A UW year is taken as the calendar year its policies begin in (Merit's UWY). A UW year of a run enters when it is closed: every earned month of it is developed (mature) and the run's valuation date is at or after the end of the last policy term that began in it (the day after the valuation date falls term_months or more after the end of the UW year). A UW year still running is left out of the tail and of the rates, with its life-years; its claimants above the threshold are shown beside the others for information.",
+   "texts": {
+    "none": "no UW year of a full-use run is closed",
+    "open": "UW year(s) {years} are still running or not fully developed: left out of the tail and the rates."
+   }
+  },
+  "threshold": {
+   "status": "SPEC (threshold from the mean-excess plot); the rule that reads the plot is proposed",
+   "candidates_aed": [
+    100000,
+    150000,
+    200000,
+    250000,
+    300000,
+    400000,
+    500000,
+    750000,
+    1000000
+   ],
+   "override_aed": {},
+   "rule": "The mean-excess table gives, at each candidate threshold, the claimant-years above it and their mean cost above it. Above the right threshold that mean rises in a straight line, which is what a generalised Pareto tail gives. The threshold of a market is the lowest candidate that holds the minimum of claimant-years, whose fitted tail is usable, and whose tail gives, at every higher candidate that holds the minimum itself, a mean cost above it inside the sampling range of the actual one (the range at the level of spec range, shared between the candidates tested; it is a normal range on the spread of the costs, which turns a true threshold down about one time in ten or less while the shape is under 0.5 and more often for a heavier tail, up to about six times in ten near a shape of 0.9: the choice then goes to a higher candidate or to the owner, never to a lower one). Where the lowest candidate holds the minimum and no higher one does, it is taken untested and a note says so. A higher candidate that cannot be tested is not taken after lower ones were turned down: the market is then not fitted until the owner sets its threshold. The owner can set the threshold of a market in override_aed ({market: AED}); it is then used as it is and the table still shows what the rule would have said. The table, the threshold and the tail are put before the owner at gate G4.4.",
+   "texts": {
+    "chosen": "the lowest candidate whose tail is in line with the mean excess at {n} higher candidate(s)",
+    "untested": "the lowest candidate; no higher candidate holds the minimum, so the choice is not tested",
+    "override": "set by the owner (spec M5 threshold.override_aed)",
+    "override_thin": "{n} claimant-year(s) above the owner's threshold of AED {u:,.0f}, {need} needed",
+    "override_shape": "the tail fitted from the owner's threshold of AED {u:,.0f} is not usable (shape {xi:.3f})",
+    "thin": "{n} claimant-year(s) above the lowest candidate threshold, {need} needed",
+    "none": "no candidate threshold gives a usable tail in line with the mean excess above it; the owner sets the threshold (spec M5 threshold.override_aed)",
+    "note": "Threshold AED {u:,.0f}: {basis}.",
+    "none_untested": "every lower candidate was turned down and AED {u:,.0f}, the highest one that holds the minimum, has no higher candidate to be tested at; the owner sets the threshold (spec M5 threshold.override_aed)"
+   }
+  },
+  "method": {
+   "status": "SPEC (generalised Pareto). D-8 names scipy for the likelihood: here the likelihood is written in-house and scipy is its minimiser and the tests' reference, which is proposed, as are the bounds on the shape",
+   "shape_min": -0.5,
+   "shape_max": 1.0,
+   "rule": "The costs above the threshold are fitted with a generalised Pareto distribution by maximum likelihood (shape and scale). The likelihood is solved in one dimension with exact sums, so that the same claimant-years give the same figures on every machine, and is held to scipy's fit in tests/test_m5.py. A tail is usable when its shape lies between shape_min and shape_max: at a shape of 1 or more the tail has no mean cost, below -0.5 the likelihood theory does not hold. One tail per market, all segments together. A tail with a shape below 0 has an end: the fitted cost above a retention beyond it is nil, and a note says so."
+  },
+  "frequency": {
+   "status": "SPEC (excess frequency per 1,000 LY by segment); the thin-segment rule is proposed",
+   "rule": "Claimant-years above the threshold per 1,000 life-years of the closed UW years, for the market and for each segment. A segment with less than thresholds G4.2 (1%) of the market's life-years takes the market's rate. No credibility blend between a segment and the market: each rate carries its exact Poisson range instead. Where the rates by segment do not predict a cedant left out better than one rate (gate G5.3), the owner can name the market in one_rate_markets: every segment then takes the market's rate.",
+   "one_rate_markets": [],
+   "texts": {
+    "own": "own",
+    "thin": "the market's (thin segment)",
+    "one": "the market's (one rate for the market, the owner's choice)",
+    "note": "Segment {segment} holds {share:.1%} of the market's life-years: it takes the market's rate.",
+    "one_note": "One rate for the whole market (spec M5 frequency.one_rate_markets)."
+   }
+  },
+  "retentions": {
+   "status": "proposed",
+   "retentions_aed": [
+    250000,
+    500000,
+    750000,
+    1000000,
+    1500000,
+    2000000
+   ],
+   "rule": "For each retention of the list and for the large-claim cap of D-7: claimants above it per 1,000 life-years, their mean cost above it, and the cost above it per life-year, for the market and each segment. At or above the threshold these come from the fitted tail and the segment's rate. Below the threshold (never below the lowest candidate) the cost between the retention and the threshold is the market's actual one, spread on the segment's rate, and the cost above the threshold is the fitted one; no range is given there. The cost of a layer is the difference of two lines. The actual count and cost above each retention stand beside the fitted ones. A line carries its own range; no range is given for a layer.",
+   "texts": {
+    "fitted": "fitted tail",
+    "mixed": "actual up to the threshold, fitted above",
+    "below": "{n} retention(s) lie below the threshold of AED {u:,.0f}: between them and the threshold the actual cost is used, and they carry no range.",
+    "beyond": "{n} retention(s) lie beyond AED {end:,.0f}, where the fitted tail ends (a shape below 0): the fitted cost above them is nil."
+   }
+  },
+  "quantiles": {
+   "status": "SPEC (quantile plot); the probabilities and the range are proposed",
+   "probabilities": [
+    0.5,
+    0.75,
+    0.9,
+    0.95,
+    0.99
+   ],
+   "rule": "The cost passed by a share 1 - p of the claimant-years above the threshold: the actual one, the fitted one and the sampling range of the actual one (from the order of the costs, with no assumption on their distribution), at the level of spec range shared between the points. A fitted quantile outside that range is a finding of gate G5.2; a point where the sample is too small to give a range is not judged."
+  },
+  "range": {
+   "status": "proposed",
+   "level": 0.9,
+   "rule": "Every range of the model is the 5th to 95th percentile. Rates: the exact Poisson range. The cost per life-year above a retention: the parametric bootstrap of spec bootstrap."
+  },
+  "bootstrap": {
+   "status": "proposed",
+   "resamples": 1000,
+   "seed": 20261224,
+   "min_valid_share": 0.5,
+   "rule": "resamples per market. In each, the claimants above the threshold are drawn again for every segment (Poisson around the number seen), their costs above the threshold are drawn from the fitted tail, and the tail is fitted again. The seed of a market comes from this seed and the market's name. A resample whose tail is not usable is left out; no range is given when fewer than min_valid_share remain.",
+   "texts": {
+    "few": "no range: only {n} of {of} resamples gave a usable tail"
+   }
+  },
+  "holdout": {
+   "status": "proposed",
+   "rule": "Out-of-time (Stream 5 step 1): the tail and the rates fitted on the closed UW years before the latest one, at the threshold of the whole fit, against the claimants above the threshold and their cost above it in the latest closed year. The range of the year is drawn from the bootstrap of that fit (rates, tail and the chance of the year itself); two figures of the year are judged, so each range is taken at 95% and the two hold together 9 times in 10. Out-of-cedant: each cedant in turn left out of the fit and predicted, over its closed years, from the others on its own mix of segments, beside the others' plain average (their claimants above the threshold per life-year, all segments together). For information, the held-out year's cost above each retention at or above the threshold is also set against two predictions: the fitted tail's, and the burning cost of the years before (their actual cost above the retention per life-year). Gate G5.3 prints both errors and its outcome does not depend on them.",
+   "texts": {
+    "one_year": "not tested: one closed UW year only",
+    "thin": "not tested: {n} claimant-year(s) above the threshold in the years fitted on, {need} needed",
+    "shape": "not tested: the tail of the years fitted on is not usable (shape {xi:.3f})",
+    "tested": "tested"
+   }
+  },
+  "odd_lines": {
+   "status": "proposed",
+   "rule": "A claim line with no claimant token, or linked to no member, is in no claimant-year, while every life-year of the run stays in the rates: a claimant among those lines who passed the threshold is not counted, so the rates can only be low by it. SPEC names no limit for this share (D-2 lets a full-use run carry up to 5% of unmatched claims). It is counted, written on the card and put before the owner in gate G4.4.",
+   "no_token": "{n} claim line(s) of full-use runs carry no claimant token ({share:.1%} of their developed cost): in no claimant-year.",
+   "unlinked": "{n} claim line(s) with a claimant token are linked to no member ({share:.1%} of the developed cost): in no claimant-year.",
+   "review": "{share:.1%} of the developed cost of the full-use runs is on lines in no claimant-year (no claimant token, or no member): the rates can only be low by the large claimants among them"
+  },
+  "acceptance": {
+   "G4.1": {
+    "status": "proposed",
+    "sample_life_years": 50000000,
+    "sample_seed": 20261224,
+    "shape_tolerance": 0.03,
+    "cost_tolerance": 0.05,
+    "retentions_aed": [
+     250000,
+     500000,
+     1000000
+    ],
+    "rule": "On a synthetic sample of claimant-years drawn from plant.json large_loss (a Poisson number of large claimants per life-year, a Pareto cost from the planted threshold) over the made-up ordinary claimants of spec demonstration.large: the threshold found is the planted one, the shape is within shape_tolerance of 1 / the planted alpha, and the cost per life-year above each retention of retentions_aed is within cost_tolerance of the planted one. The planted limit is left off in this sample: a limit is not part of what this spec models, and with it the costs above the threshold are no longer the planted Pareto (the demonstration pool keeps it). The sample is large because a cost above a high retention settles slowly."
+   },
+   "G4.2": {
+    "status": "proposed",
+    "score_tolerance": 1e-06,
+    "rule": "Every fitted market: the likelihood is at its top (its slope in shape and in scale, worked out again from the claimant-years, is nil within score_tolerance per claimant), the shape is usable, the claimant-years above the threshold counted again reach the minimum, the threshold and every line of the mean-excess table are what the rule gives when it is read again on the claimant-years of the cells, or the threshold is the owner's, and every segment that keeps a rate of its own holds thresholds G4.2 of the market's life-years."
+   },
+   "G4.3": {
+    "status": "SPEC (0.1%) on the counts; what 'fitted = actual' means for the cost of a tail is proposed",
+    "rule": "The claimant-years above the threshold and the life-years of the tables are those of the base tables, counted again, and the claimants of each segment those of the cells; every rate times its life-years gives back the claimants it was worked out from, within thresholds G4.3. A fitted tail does not give back the actual cost above the threshold to the dirham (maximum likelihood does not balance, so 0.1% cannot be held on the cost): the fitted mean cost above the threshold must lie inside the sampling range of the actual one (the range of spec range on the spread of the costs, worked out again from the cells), and the gap is reported."
+   },
+   "G4.4": {
+    "status": "SPEC",
+    "rule": "Owner review, always a Flag: the mean-excess table and the threshold it led to, the shape of the tail, the quantiles and the rates by segment and UW year, signed with the table's fingerprint."
+   },
+   "G4.5": {
+    "status": "proposed",
+    "applies": false,
+    "rule": "Not applicable: a tail has one factor (the segment's rate), so there is no one-way table to set against a multivariate one."
+   },
+   "G4.6": {
+    "status": "SPEC (width under 20% of the estimate)",
+    "rule": "A Flag where the 90% range of the cost per life-year above the threshold (the market) or of a segment's own rate is wider than thresholds G4.6 of the estimate. On a tail this is the usual state: the Flag is the owner's reminder of how much the figure can move."
+   },
+   "G5.1": {
+    "status": "SPEC band (0.95 to 1.05, Stop); the Flag inside the year's range is proposed",
+    "rule": "Out-of-time: actual over expected, for the claimants above the threshold and for their cost above it in the held-out year. Both within thresholds G5.1: pass. A figure outside the band and inside the model's range for that year (spec holdout; the check draws the range again from the recorded seeds): a Flag, signed at gate G5 with the figures and the width of the range in view. A year of large claims moves by more than 5% from chance alone, so the band on its own would stop nearly every tail; the Flag keeps SPEC's band visible instead of widening it. Outside the range too: Stop. The range widens as the claimants thin out (on some 60 claimant-years it runs from about 0.6 to 1.5 of the expected count), so on a thin tail the Flag says little and the result prints the range as a ratio. Not tested (one closed year, or too few claimants before it) is a Stop."
+   },
+   "G5.2": {
+    "status": "SPEC (Stream 5 step 3: fitted against empirical excess above several thresholds, quantile plot; credible levels 0.90 to 1.10); what a credible level is on a tail, the UW-year levels and the judging of the quantile plot are proposed",
+    "rule": "Actual over fitted within thresholds G5.2 for every level with a credibility Z at or above its z_min: the mean cost above each candidate at or above the threshold (Z of D-3 on the claimants above it and the spread of their cost above it, not capped, where D-3 words the spread on capped severity), and the claimants above the threshold of each cedant and of each closed UW year against the rates on its mix (Z on the count alone: 271 claimants for full credibility, 68 for a Z of 0.5). The quantile plot (spec quantiles), drawn again from the cells: a fitted quantile outside the range of the actual one is a finding. Where no level reaches z_min and no quantile has a range, nothing was held against the tail: a Flag, not a pass. All of this is measured on the years the tail was fitted on; the year held out is G5.1's."
+   },
+   "G5.3": {
+    "status": "proposed",
+    "rule": "Out-of-cedant, as SPEC words it (no worse than the pool average): the claimants above the threshold of each cedant left out, predicted from the others' rates by segment on its mix, against the others' plain average. The absolute errors added over cedants: the model not worse than the average. With one segment, or one rate for the market, the two are the same figure and the check passes by construction: the tail of a new cedant is then the pool average itself. The cost is left out of this check: on a tail, which of two close predictions lands nearer one year's cost is chance (on made-up pools where the pooled tail is right by construction, a comparison on cost against the cedant's own earlier years went against the model in a third to a half of the pools). For information the result also prints, for the held-out year, the error of the fitted tail and of the burning cost of the years before on the cost above each retention (spec holdout); it does not change the outcome. SPEC Stream 5 step 2 wants every model to beat a baseline: for a tail whose rates are one rate, the model and the pool average are the same figure, so this check cannot fail there, and whether the comparison with the burning cost should decide is the owner's question."
+   },
+   "G5.4": {
+    "status": "proposed",
+    "applies": false,
+    "rule": "Not applicable: the tail ranks no risks, so there is no Gini or double lift. Stream 5 step 3 measures M5 by fitted against empirical excess, which is G5.2."
    }
   }
  }

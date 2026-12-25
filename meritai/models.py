@@ -1,6 +1,7 @@
-"""A model version from fit to release (SPEC Stream 4 steps 1 to 7, Stream 5 steps 4 to 6), for M1, M2, M3 and M4.
+"""A model version from fit to release (SPEC Stream 4 steps 1 to 7, Stream 5 steps 4 to 6), for M1 to M5.
 M3 is read from the files of M1 and M2 fitted on the same snapshot (a later model uses an earlier one's output).
 M4 (reserve ranges, P6) reads the claim triangles of the base tables and no other model.
+M5 (large loss and tail, P6) reads the claimant-years and the life-years of the base tables and no other model.
 
   recover()       the model fitted on a synthetic sample with planted effects (gate G4.1's evidence)
   build()         the model fitted on one snapshot's base tables: tables, fitted cells, holdouts, manifest
@@ -17,13 +18,13 @@ import math
 import shutil
 from pathlib import Path
 
-from . import VERSION, control, export, m1, m2, m3, m4, modeldata, pool
+from . import VERSION, control, export, m1, m2, m3, m4, m5, modeldata, pool
 from . import contract as K
 from .glm import sig
 
 MODELS = ("M1", "M2", "M3")                  # the rating chain: member data, the client prediction reads all three
-BUILT = MODELS + ("M4",)                     # every model this release fits
-FIT = {"M1": "m1_fit", "M2": "m2_fit", "M3": "m3_fit", "M4": "m4_fit"}
+BUILT = MODELS + ("M4", "M5")                    # every model this release fits
+FIT = {"M1": "m1_fit", "M2": "m2_fit", "M3": "m3_fit", "M4": "m4_fit", "M5": "m5_fit"}
 READS = {"M1": ("m1_fit", "m1_trend", "m1_season"), "M2": ("m2_fit", "m2_relativities")}     # what M3 reads
 CONTROL = ("models", "thresholds", "bench", "crosswalk", "gates", "pool")
 TAIL = ["model_version", "spec", "snapshot_id"]
@@ -80,8 +81,10 @@ TABLES = {
                                   "lines", "z", "inside", "inside_mack", "predicted_own", "predicted_share", "note"],
         "m4_notes": ["market", "tpa", "benefit", "note"],
     },
+    "M5": m5.TABLES,
 }
-CELLS = {"M1": "m1_cells.parquet", "M2": "m2_cells.parquet", "M3": "m3_cells.parquet", "M4": "m4_cells.parquet"}
+CELLS = {"M1": "m1_cells.parquet", "M2": "m2_cells.parquet", "M3": "m3_cells.parquet", "M4": "m4_cells.parquet",
+         "M5": "m5_cells.parquet"}
 RECOVERY, MANIFEST, CARD, REVIEW = "recovery.json", "model_manifest.json", "model_card.md", "review.json"
 INVENTORY = "inventory.csv"
 INVENTORY_COLS = ["model", "version", "snapshot_id", "spec_version", "status", "owner", "risk_rating", "next_review",
@@ -147,6 +150,19 @@ def recover(model, progress=None):
     key = (model, control.load("models")["version"], VERSION, json.dumps(A, sort_keys=True))
     if key in _RECOVERED:
         return json.loads(_RECOVERED[key])
+    if model == "M5":
+        # claimant-years drawn straight from the plant: the tail has no member attributes to find
+        items = m5.recover_items(A)
+        if progress:
+            progress(f"planted effects, M5: {len(items)} item(s)")
+        out = {"model": model, "spec_version": modeldata.spec(model)["spec_version"], "meritai_version": VERSION,
+               "sample": {"life_years": A["sample_life_years"], "seed": A["sample_seed"],
+                          "plant_version": modeldata.planted()["plant_version"]},
+               "items": items}
+        out["compared"] = len([i for i in items if i["basis"] not in ("not compared", "fitted")])
+        out["outside"] = len(outside(model, out))
+        _RECOVERED[key] = json.dumps(out)
+        return out
     if model == "M3":
         # the spread between policyholders is the planted effect; the cedants' own effects are left out of the sample and
         # the planted relativities and trend are given as M1's and M2's answer, so that the spread is the only unknown
@@ -265,6 +281,15 @@ def outside(model, rec):
                 bad.append(i)
         elif i["kind"] == "completion":
             if abs(f - p) * 100 > A["completion_tolerance_pts"]:
+                bad.append(i)
+        elif i["kind"] == "threshold":
+            if f != p:
+                bad.append(i)
+        elif i["kind"] == "shape":
+            if abs(f - p) > A["shape_tolerance"]:
+                bad.append(i)
+        elif i["kind"] == "cost":
+            if abs(f / p - 1) > A["cost_tolerance"]:
                 bad.append(i)
         elif abs(f / p - 1) > tol and not (i["share"] < A["min_share"] and i["lo"] <= p <= i["hi"]):
             bad.append(i)
@@ -414,10 +439,70 @@ def _fit_m4(out, snap, base, man, fitted_by, progress, with_bootstrap, inv):
     return mm
 
 
+def _fit_m5(out, snap, base, man, fitted_by, progress, with_bootstrap, inv):
+    """M5: the tail of every market of the snapshot fitted and written into out. Returns the manifest (not yet gated)."""
+    import pandas as pd
+    from . import bench
+    model, sid = "M5", snap["snapshot_id"]
+    S = modeldata.spec(model)
+    out.mkdir(parents=True, exist_ok=True)
+    for f in files(model) + [MANIFEST, CARD, REVIEW, "G4.xlsx", "G4.md", "G5.xlsx", "G5.md"]:
+        (out / f).unlink(missing_ok=True)
+    ver = version_id(model, sid)
+    tail = [ver, stamp(model), sid]
+    rec = recover(model, progress)
+    (out / RECOVERY).write_text(json.dumps(rec, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    rows, cells = {t: [] for t in TABLES[model]}, []
+    con = K.connect()
+    try:
+        modeldata.prepare(con, base, man)
+        data, odd = m5.read(con)
+        for market in sorted(data):
+            C, L = data[market]
+            r = m5.fit_market(market, C, L, with_bootstrap, progress)
+            for t in TABLES[model]:
+                rows[t] += r[t]
+            cells += [(market, s, p, w, int(c), x) for s, p, w, c, x in C]
+        O = S["odd_lines"]
+        if odd["no_token"]:
+            rows["m5_notes"].append({"market": "", "note": O["no_token"].format(n=odd["no_token"], share=odd["no_token_cost_share"])})
+        if odd["unlinked"]:
+            rows["m5_notes"].append({"market": "", "note": O["unlinked"].format(n=odd["unlinked"], share=odd["unlinked_cost_share"])})
+        counts = {t: _csv(out, t, cols, rows[t], tail) for t, cols in TABLES[model].items()}
+        allc = pd.DataFrame({"market": pd.Series([c[0] for c in cells], dtype="str"),
+                             "segment": pd.Series([c[1] for c in cells], dtype="str"),
+                             "pool_id": pd.Series([c[2] for c in cells], dtype="str"),
+                             "uwy": pd.Series([c[3] for c in cells], dtype="int64"),
+                             "in_fit": pd.Series([c[4] for c in cells], dtype="int64"),
+                             "cost": pd.Series([c[5] for c in cells], dtype="float64")})
+        counts[CELLS[model]] = _parquet(con, out, CELLS[model], allc, tail)
+    finally:
+        con.close()
+    full = bench.cfg()["restricted"]["full"]
+    mm = {"model": model, "name": S["name"], "model_version": ver, "spec_version": S["spec_version"],
+          "spec_signed": signed(model), "spec": stamp(model), "snapshot_id": sid, "meritai_version": VERSION,
+          "fitted_by": " ".join(str(fitted_by).split()), "g4": "not run", "g5": "not run",
+          "inventory": {k: " ".join(str(inv.get(k, "")).split()) for k in modeldata.spec()["inventory"]["required"]},
+          "control": {n: control.load(n)["version"] for n in CONTROL},
+          "base_files": man["files"], "data_use": man["data_use"],
+          "cedants": sorted(p for p, u in man["data_use"].items() if u == full),
+          "odd_lines": odd, "target": None, "lowest_candidate": m5.candidates()[0],
+          "seeds": {"sample": S["acceptance"]["G4.1"]["sample_seed"], "bootstrap": S["bootstrap"]["seed"]},
+          "bootstrap": bool(with_bootstrap), "rows": counts,
+          "proposed_rules_in_use": proposed_rules(model) + man.get("proposed_rules_in_use", []),
+          "open_rules": man.get("open_rules", [])}
+    (out / CARD).write_text(card(model, mm, out), encoding="utf-8", newline="\n")
+    mm["files"] = {f: export.sha256_file(out / f) for f in reviewed(model)}
+    (out / MANIFEST).write_text(json.dumps(mm, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    return mm
+
+
 def _fit(pool_dir, model, out, snap, base, man, fitted_by, target, progress, with_bootstrap, inv):
     """Fit and write every file of the model into out. Returns the manifest (not yet gated)."""
     if model == "M4":
         return _fit_m4(out, snap, base, man, fitted_by, progress, with_bootstrap, inv)
+    if model == "M5":
+        return _fit_m5(out, snap, base, man, fitted_by, progress, with_bootstrap, inv)
     sid = snap["snapshot_id"]
     reads, priors = _reads(pool_dir, sid) if model == "M3" else (None, None)
     out.mkdir(parents=True, exist_ok=True)
@@ -598,6 +683,7 @@ def card(model, mm, out):
     if not mm["spec_signed"]:
         L += ["", T["not_signed"].format(spec=mm["spec_version"])]
     data = [K_["m4_data"].format(cedants=len(mm["cedants"]))] if model == "M4" else [
+        K_["m5_data"].format(cedants=len(mm["cedants"]), all=len(mm["data_use"]))] if model == "M5" else [
         K_["data"].format(cedants=len(mm["cedants"]), all=len(mm["data_use"]), rule=C["data"]["rule"]), "",
         K_["cap"].format(cap=mm["large_claim_cap"]["aed"], used=mm["large_claim_cap"]["used_for"])]
     L += ["", f"## {sec[0]}", "", S["approved_use"], "", f"## {sec[1]}", "", S["prohibited_use"], "", f"## {sec[2]}", ""] + data + [
@@ -615,7 +701,10 @@ def card(model, mm, out):
         L.append("- " + K_["m4_triangles"].format(fitted=len([r for r in fit if r["status"] == "fitted"]),
                                                   left=len([r for r in fit if r["status"] != "fitted"])))
         L += [f"- {n['note']}" for n in _read(out, "m4_notes")]
-    for r in fit if model != "M4" else []:
+    if model == "M5":
+        L += [f"- {K_['not_fitted'].format(what=r['market'] + ': ' + r['status'][12:])}" for r in fit if r["status"] != "fitted"]
+        L += [f"- {(n['market'] + ': ') if n['market'] else ''}{n['note']}" for n in _read(out, "m5_notes")]
+    for r in fit if model not in ("M4", "M5") else []:
         if r["status"] != "fitted":
             name = seg(r) + {"M1": " / " + r.get("group", ""), "M2": " / " + r.get("benefit", ""), "M3": ""}[model]
             L.append(f"- {K_['not_fitted'].format(what=name + ': ' + r['status'][12:])}")
@@ -643,6 +732,25 @@ def card(model, mm, out):
             ins = len([r for r in bt if r["inside"] == "True"])
             L.append("- " + K_["m4_backtest"].format(inside=ins, n=len(bt), share=_pct(ins / len(bt), False), pool=part(m4.POOL),
                                                      cedant=part(m4.CEDANT)))
+    elif model == "M5":
+        cap = control.load("thresholds")["large_claim"]["provisional_threshold_aed"]
+        ret = _read(out, "m5_retentions")
+        for r in fit:
+            if r["status"] != "fitted":
+                continue
+            L.append("- " + K_["m5_fit"].format(market=r["market"], u=_n(r["threshold"]), basis=r["threshold_basis"], n=_n(r["claimants"]),
+                                                ly=_n(r["life_years"]), rate=_n(r["rate_per_1000"], ".3f"), xi=_n(r["xi"], ".3f"),
+                                                sigma=_n(r["sigma"]), cost=_n(r["cost_per_ly"], ",.2f"), lo=_n(r["cost_lo"], ",.2f"),
+                                                hi=_n(r["cost_hi"], ",.2f")))
+            for q in ret:
+                if q["market"] == r["market"] and q["segment"] == m5.ALL and float(q["retention"]) == float(cap):
+                    L.append("- " + K_["m5_retention"].format(market=r["market"], r=_n(q["retention"]), rate=_n(q["rate_per_1000"], ".3f"),
+                                                              cost=_n(q["cost_per_ly"], ",.2f"), basis=q["basis"]))
+        for r in _read(out, "m5_holdout"):
+            if r["kind"] == "out_of_time" and r["expected_claimants"]:
+                L.append("- " + K_["m5_holdout"].format(market=r["market"], year=r["level"], an=_n(r["actual_claimants"]),
+                                                        en=_n(r["expected_claimants"], ",.1f"), ac=_n(r["actual_cost"]),
+                                                        ec=_n(r["expected_cost"])))
     elif model == "M3":
         for r in fit:
             if r["status"] == "fitted":

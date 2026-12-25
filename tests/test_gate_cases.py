@@ -1674,6 +1674,230 @@ for _cid, _cs in M4CASES.items():
     CASES6.setdefault(_cid, []).extend(_cs)
 
 
+# ---- P6: the same gates on M5 (large loss and tail; fitted on the claimants demonstration pool)
+GPOOL = tmpdir("meritai_gpool_") / "pool"
+GSID, _ = modeldemo.build(GPOOL, life_years=600000, policyholders=60, large=True)
+MHOME["M5"] = (GPOOL, pool.load_snapshot(GPOOL, GSID), GSID)
+_mm, MDIR["M5"], MRUN["M5"] = models.build_gated(GPOOL, "M5", fitted_by="Fitter One", owner="Owner One", risk_rating="Medium",
+                                                 next_review="2027-04-30")
+_kind = lambda k: (lambda i: i["kind"] == k)                                                # noqa: E731
+_fq = lambda kind: (lambda x: x["kind"] == kind)                                            # noqa: E731
+_times = lambda col, k: (lambda r: float(r[col]) * k)                                       # noqa: E731
+_G_ONE = """(SELECT * FROM t WHERE "UWY" = 2024 AND pool_id = 'P001' AND claimant_token IS NOT NULL ORDER BY claimant_token LIMIT 1)"""
+_TOP = "SELECT * EXCLUDE (rn) FROM (SELECT *, row_number() OVER (PARTITION BY {part} ORDER BY cost DESC) AS rn FROM t) WHERE {keep}"
+
+
+def _gbase(table, sql):
+    def extra():
+        b = tmpdir("meritai_gbase_") / GSID
+        shutil.copytree(GPOOL / "base" / GSID, b)
+        edit_parquet(b / f"{table}.parquet", sql)
+        return {"base_dir": b}
+    return extra
+
+
+def _m5_refit(d):
+    """Every table of the folder worked out again from its claimant-years and life-years as they now stand (no
+    bootstrap): a model version that is what the model gives on other data."""
+    import duckdb
+    from meritai import m5
+    tail = [pd.read_csv(d / "m5_fit.csv", dtype=str, keep_default_na=False).iloc[0][c] for c in models.TAIL]
+    con = duckdb.connect()
+    try:
+        cells = con.execute("SELECT market, segment, pool_id, uwy, in_fit, cost FROM read_parquet(?) ORDER BY ALL",
+                            [str(d / models.CELLS["M5"])]).fetchall()
+    finally:
+        con.close()
+    ex = pd.read_csv(d / "m5_exposure.csv", dtype=str, keep_default_na=False)
+    rows = {t: [] for t in m5.TABLES}
+    for mk in sorted(set(ex["market"])):
+        C = [(s_, p_, int(w), bool(c), float(x)) for m_, s_, p_, w, c, x in cells if m_ == mk]
+        L = [(r["segment"], r["pool_id"], int(r["uwy"]), r["in_fit"] == "1", float(r["life_years"])) for _i, r in ex[ex["market"] == mk].iterrows()]
+        out = m5.fit_market(mk, C, L, with_bootstrap=False)
+        for t in m5.TABLES:
+            rows[t] += out[t]
+    for t, cols in m5.TABLES.items():
+        models._csv(d, t, cols, rows[t], tail)
+    _mman(lambda m: m.update(bootstrap=False))(d)
+
+
+def _seg_rows(fn):
+    """The life-years table with its segments renamed row by row."""
+    def change(x):
+        x = x.copy()
+        x["segment"] = [fn(r) for _i, r in x.iterrows()]
+        return x.groupby(["market", "segment", "pool_id", "uwy", "in_fit"] + models.TAIL, as_index=False, sort=True).agg(
+            life_years=("life_years", lambda v: repr(sum(float(a) for a in v))))[list(x.columns)]
+    return _mt("m5_exposure", change)
+
+
+def _add_segment(x):
+    seg = x[x["kind"] == "segment"].iloc[[0]].copy()
+    seg["level"], seg["life_years"], seg["claimants"] = "Tiny", repr(float(seg["life_years"].iloc[0]) * 0.005), "1"
+    return pd.concat([x, seg], ignore_index=True)
+
+
+_m5_tight = _all(_mt("m5_fit", _put(_any, cost_lo=_times("cost_per_ly", 0.95), cost_hi=_times("cost_per_ly", 1.05))),
+                 _mt("m5_frequency", _put(_fq("segment"), lo=_times("rate_per_1000", 0.95), hi=_times("rate_per_1000", 1.05))))
+_big_ced = lambda x: (x["kind"] == "cedant") & (x["level"] == "P006")                      # noqa: E731
+_one_year = lambda x: (x["kind"] == "year") & (x["level"] == "2024")                       # noqa: E731
+
+
+def _m5_year(tn, tc):
+    """The held-out year reshaped so that its claimants above the threshold stand at tn times the expected and their
+    cost above it at tc times: its life-years scaled, each of its costs above the threshold scaled around the
+    threshold, and every table worked out again from the cells."""
+    def change(d):
+        for _pass in range(6):                 # the rule may move the threshold once the year is reshaped: reshape until it holds
+            h = pd.read_csv(d / "m5_holdout.csv", dtype=str, keep_default_na=False)
+            r = h[h["kind"] == "out_of_time"].iloc[0]
+            u = float(pd.read_csv(d / "m5_fit.csv", dtype=str, keep_default_na=False).iloc[0]["threshold"])
+            s = float(r["actual_claimants"]) / float(r["expected_claimants"]) / tn
+            k = tc * s / (float(r["actual_cost"]) / float(r["expected_cost"]))
+            if abs(s - 1) < 1e-9 and abs(k - 1) < 1e-9:
+                return
+            _mcells("M5", f"""SELECT * REPLACE (CASE WHEN uwy = {int(r['level'])} AND in_fit = 1 AND cost > {u!r}
+                                                  THEN {u!r} + (cost - {u!r}) * {k!r} ELSE cost END AS cost) FROM t""")(d)
+            _mt("m5_exposure", _put(lambda x: (x["uwy"] == r["level"]) & (x["in_fit"] == "1"), life_years=_times("life_years", s)))(d)
+            _m5_refit(d)
+        raise AssertionError("the held-out year could not be reshaped")
+    return change
+M5CASES = {
+    "G4.1": [
+        ("M5: the planted threshold, shape and cost above each retention found on the synthetic sample -> PASS", "M5", None, "PASS", None),
+        ("M5: the shape found 0.04 off -> STOP", "M5", _mrec(_items(_kind("shape"), 1, found=lambda i: i["found"] + 0.04)), "STOP", None),
+        ("M5: the tail fitted from another candidate than the planted threshold -> STOP", "M5",
+         _mrec(_items(_kind("threshold"), 1, found=300000.0)), "STOP", None),
+        ("M5: the cost above one retention 6% off -> STOP", "M5",
+         _mrec(_items(_kind("cost"), 1, found=lambda i: i["found"] * 1.06)), "STOP", None),
+        ("M5: the report's planted shape is not the plant file's (found moved with it) -> STOP", "M5",
+         _mrec(_items(_kind("shape"), 1, planted=lambda i: i["planted"] + 0.1, found=lambda i: i["planted"])), "STOP", None),
+        ("M5: one retention is missing from the report -> STOP", "M5", _mrec(lambda r: r["items"].pop()), "STOP", None),
+        ("M5: the sample is not the one the spec names -> STOP", "M5", _mrec(lambda r: r["sample"].update(life_years=1000)), "STOP", None),
+        ("M5: the sample could not be fitted -> STOP", "M5",
+         _mrec(lambda r: r.update(items=[{"group": "All", "kind": "fit", "what": "fit", "planted": None, "found": None, "basis": "fitted",
+                                          "note": "no candidate threshold gives a usable tail"}])), "STOP", None),
+    ],
+    "G4.2": [
+        ("M5: likelihood at its top, shape usable, the minimum of claimant-years, the rule's threshold, a range -> PASS", "M5", None, "PASS", None),
+        ("M5: a shape of 1.2, a tail with no mean -> STOP", "M5", _mt("m5_fit", _put(_any, xi="1.2")), "STOP", None),
+        ("M5: a scale 5% off the top of the likelihood -> STOP", "M5", _mt("m5_fit", _put(_any, sigma=_times("sigma", 1.05))), "STOP", None),
+        ("M5: claimant-years above AED 1m taken out of the cells after the fit -> STOP", "M5",
+         _mcells("M5", "SELECT * FROM t WHERE NOT (in_fit = 1 AND cost > 1000000)"), "STOP", None),
+        ("M5: forty claimant-years in the cells, fifty needed -> STOP", "M5",
+         _mcells("M5", _TOP.format(part="in_fit", keep="in_fit = 0 OR rn <= 40")), "STOP", None),
+        ("M5: a lower candidate that the table shows in line, against what the cells give -> STOP", "M5",
+         _mt("m5_mean_excess", _put(lambda x: x["threshold"] == "200000.0", out_of_line="")), "STOP", None),
+        ("M5: the table marks another candidate as chosen than the rule gives on the cells -> STOP", "M5",
+         _all(_mt("m5_mean_excess", _put(lambda x: x["chosen"] == "1", chosen="0")),
+              _mt("m5_mean_excess", _put(lambda x: x["threshold"] == "300000.0", chosen="1"))), "STOP", None),
+        ("M5: the costs between the planted threshold and AED 300,000 taken out, so the rule gives another threshold -> STOP", "M5",
+         _mcells("M5", "SELECT * FROM t WHERE NOT (in_fit = 1 AND cost > 250000 AND cost <= 300000)"), "STOP", None),
+        ("M5: the mean-excess table counts five claimant-years more than the cells -> STOP", "M5",
+         _mt("m5_mean_excess", _put(lambda x: x["threshold"] == "400000.0", claimants=lambda r: int(r["claimants"]) + 5)), "STOP", None),
+        ("M5: no range although the bootstrap ran -> STOP", "M5", _mt("m5_fit", _put(_any, cost_lo="", cost_hi="")), "STOP", None),
+        ("M5: a segment with half a percent of the life-years keeps a rate of its own -> STOP", "M5",
+         _mt("m5_frequency", _add_segment), "STOP", None),
+    ],
+    "G4.3": [
+        ("M5: claimant-years and life-years as in the base tables, every rate gives back its claimants -> PASS", "M5", None, "PASS", None),
+        ("M5: a large claimant added to the base tables after the fit -> STOP", "M5", None, "STOP",
+         _gbase("claims", f"SELECT * FROM t UNION ALL SELECT * REPLACE ('T-1' AS claimant_token, 900000.0 AS ultimate_amount) FROM {_G_ONE}")),
+        ("M5: the life-years of one cedant doubled in the base tables after the fit -> STOP", "M5", None, "STOP",
+         _gbase("exposure", """SELECT * REPLACE (CASE WHEN pool_id = 'P001' THEN "EarnedLY_Gross" * 2 ELSE "EarnedLY_Gross" END AS "EarnedLY_Gross") FROM t""")),
+        ("M5: the life-years of the table 1% above the base tables -> STOP", "M5",
+         _mt("m5_fit", _put(_any, life_years=_times("life_years", 1.01))), "STOP", None),
+        ("M5: a rate that does not give back its claimants -> STOP", "M5",
+         _mt("m5_frequency", _put(_fq("segment"), rate_per_1000=_times("rate_per_1000", 1.01))), "STOP", None),
+        ("M5: the segments hold three claimants fewer than the market -> STOP", "M5",
+         _mt("m5_frequency", _put(_fq("segment"), claimants=lambda r: int(r["claimants"]) - 3)), "STOP", None),
+        ("M5: a fitted mean cost above the threshold half as high again as the actual one, outside its sampling range -> STOP", "M5",
+         _mt("m5_fit", _put(_any, mean_excess_fitted=_times("mean_excess_actual", 1.5))), "STOP", None),
+        ("M5: the table's actual mean cost above the threshold is not what the cells give -> STOP", "M5",
+         _mt("m5_fit", _put(_any, mean_excess_actual=_times("mean_excess_actual", 1.01))), "STOP", None),
+    ],
+    "G4.4": [
+        ("M5: the mean-excess table, the threshold and the tail wait for the owner -> FLAG", "M5", None, "FLAG", None),
+    ],
+    "G4.5": [
+        ("M5: not applicable, a tail has no one-way table -> PASS", "M5", None, "PASS", None),
+    ],
+    "G4.6": [
+        ("M5: the cost above the threshold and the segment's rate within 10% of themselves -> PASS", "M5", _m5_tight, "PASS", None),
+        ("M5: the cost above the threshold moves over 30% of itself -> FLAG", "M5",
+         _all(_m5_tight, _mt("m5_fit", _put(_any, cost_lo=_times("cost_per_ly", 0.85), cost_hi=_times("cost_per_ly", 1.15)))), "FLAG", None),
+        ("M5: a segment's own rate moves over 30% of itself -> FLAG", "M5",
+         _all(_m5_tight, _mt("m5_frequency", _put(_fq("segment"), lo=_times("rate_per_1000", 0.85), hi=_times("rate_per_1000", 1.15)))),
+         "FLAG", None),
+        ("M5: no range was worked out -> FLAG", "M5", _all(_m5_tight, _mt("m5_fit", _put(_any, cost_lo="", cost_hi=""))), "FLAG", None),
+        ("M5: a segment with a rate of its own and no claimant above the threshold -> FLAG", "M5",
+         _all(_m5_tight, _mt("m5_frequency", _put(_fq("segment"), claimants="0", rate_per_1000="0.0", lo="0.0", hi="0.1"))), "FLAG", None),
+    ],
+    "G5.1": [
+        ("M5: the held-out year of the made-up pool, outside the band and inside the range drawn for it -> FLAG", "M5", None, "FLAG", None),
+        ("M5: a held-out year with the claimants and the cost the years before it give -> PASS", "M5", _m5_year(1.0, 1.0), "PASS", None),
+        ("M5: 4% more claimants and 4% less cost than expected, both inside the band -> PASS", "M5", _m5_year(1.04, 0.96), "PASS", None),
+        ("M5: 8% more claimants than expected, inside the range drawn for the year -> FLAG", "M5", _m5_year(1.08, 1.0), "FLAG", None),
+        ("M5: half as many claimants again as expected, outside the range too -> STOP", "M5", _m5_year(1.5, 1.5), "STOP", None),
+        ("M5: the claimants inside the band, the cost three times the expected -> STOP", "M5", _m5_year(1.0, 3.0), "STOP", None),
+        ("M5: the table's range for the year is not the one the recorded seeds give -> STOP", "M5",
+         _mt("m5_holdout", _put(_oot, n_lo="0", n_hi="10000", cost_lo="0.0", cost_hi="1e12")), "STOP", None),
+        ("M5: the table's held-out claimants are not what the cells give -> STOP", "M5",
+         _mt("m5_holdout", _put(_oot, actual_claimants="1")), "STOP", None),
+        ("M5: one closed UW year only, nothing to hold out -> STOP", "M5",
+         _all(_mcells("M5", "SELECT * REPLACE (CASE WHEN uwy > 2023 THEN 0 ELSE in_fit END AS in_fit) FROM t"),
+              _mt("m5_exposure", _put(lambda x: x["uwy"] != "2023", in_fit="0")), _m5_refit), "STOP", None),
+    ],
+    "G5.2": [
+        ("M5: the mean cost above every credible candidate and every credible cedant within 0.90 to 1.10 -> PASS", "M5", None, "PASS", None),
+        ("M5: a cedant with Z of 0.5 or more, 15% more claimants than the rates give -> FLAG", "M5",
+         _mt("m5_frequency", _put(_big_ced, claimants="115", expected="100.0")), "FLAG", None),
+        ("M5: the same on forty claimants, Z under 0.5, is not judged -> PASS", "M5",
+         _mt("m5_frequency", _put(_big_ced, claimants="46", expected="40.0")), "PASS", None),
+        ("M5: a scale 30% too high, so the fitted mean cost above each candidate is too -> FLAG", "M5",
+         _mt("m5_fit", _put(_any, sigma=_times("sigma", 1.3))), "FLAG", None),
+        ("M5: a closed UW year with Z of 0.5 or more, 15% more claimants than the rates give (as a cost trend does) -> FLAG", "M5",
+         _mt("m5_frequency", _put(_one_year, claimants="115", expected="100.0")), "FLAG", None),
+        ("M5: the same year on forty claimants, Z under 0.5, is not judged -> PASS", "M5",
+         _mt("m5_frequency", _put(_one_year, claimants="46", expected="40.0")), "PASS", None),
+        ("M5: a tail far lighter than the claimant-years, the fitted quantiles outside the range of the actual ones -> FLAG", "M5",
+         _mt("m5_fit", _put(_any, xi="0.05")), "FLAG", None),
+        ("M5: two claimant-years above the threshold and ten claimants in every cedant and year: nothing can be held against the tail -> FLAG", "M5",
+         _all(_mcells("M5", _TOP.format(part="in_fit", keep="in_fit = 0 OR rn <= 2")),
+              _mt("m5_frequency", _put(lambda x: x["kind"].isin(["cedant", "year"]), claimants="10", expected="10.0"))), "FLAG", None),
+    ],
+    "G5.3": [
+        ("M5: one segment, so a cedant left out is predicted by the pool average itself -> PASS", "M5", None, "PASS", None),
+        ("M5: rates by segment that predict a cedant left out worse than the pool average -> STOP", "M5",
+         _all(_mcells("M5", "SELECT * REPLACE (CASE WHEN pool_id = 'P001' THEN 'A' ELSE 'B' END AS segment) FROM t"),
+              _seg_rows(lambda r: "A" if r["pool_id"] == "P001" or r["uwy"] == "2023" else "B"), _m5_refit), "STOP", None),
+        ("M5: one cedant only, none can be left out -> STOP", "M5",
+         _all(_mcells("M5", "SELECT * FROM t WHERE pool_id = 'P006'"), _mt("m5_exposure", lambda x: x[x["pool_id"] == "P006"]), _m5_refit),
+         "STOP", None),
+        ("M5: the others hold too few claimants to predict the largest cedant -> STOP", "M5",
+         _all(_mcells("M5", _TOP.format(part="(pool_id = 'P006')", keep="pool_id = 'P006' OR rn <= 40")), _m5_refit), "STOP", None),
+        ("M5: the table's pool average is not what the cells give -> STOP", "M5",
+         _mt("m5_holdout", _put(_ooc, pool_claimants="1.0")), "STOP", None),
+        ("M5: the table's burning cost of the years before is not what the cells give -> STOP", "M5",
+         _mt("m5_holdout", _put(lambda x: x["kind"] == "out_of_time_above", baseline_cost="1.0")), "STOP", None),
+    ],
+    "G5.4": [
+        ("M5: not applicable, a tail ranks no risks -> PASS", "M5", None, "PASS", None),
+    ],
+    "G5.5": [
+        ("M5: not applicable -> PASS", "M5", None, "PASS", None),
+    ],
+    "G5.6": [
+        ("M5: not applicable -> PASS", "M5", None, "PASS", None),
+    ],
+    "G5.7": [
+        ("M5: card, inventory entry and the reviewer's sign-off of these files -> PASS", "M5", _mreview("M5"), "PASS", None),
+    ],
+}
+for _cid, _cs in M5CASES.items():
+    CASES6.setdefault(_cid, []).extend(_cs)
+
+
 for cid, cases in CASES6.items():
     for label, M, change, expect, extra in cases:
         d = MDIR[M]
@@ -1728,6 +1952,24 @@ shutil.copytree(MDIR["M4"], d)
 _mt("m4_fit", _put(_first_fit, reserve=lambda r: float(r["reserve"]) * 1.1))(d)
 ok(gates.REGISTRY["G4.4"](_mctx("M4", d)).fingerprint() != f1,
    "G4.4 for M4: the owner's sign-off holds for the reserves he saw: a changed reserve makes a new Flag")
+f1 = gates.REGISTRY["G4.4"](_mctx("M5")).fingerprint()
+d = tmpdir("meritai_model_") / "M5"
+shutil.copytree(MDIR["M5"], d)
+_mt("m5_mean_excess", _put(lambda x: x["chosen"] == "1", mean_excess=_times("mean_excess", 1.1)))(d)
+ok(gates.REGISTRY["G4.4"](_mctx("M5", d)).fingerprint() != f1,
+   "G4.4 for M5: the owner's sign-off holds for the mean-excess table he saw: a changed line makes a new Flag")
+MD["M5"]["threshold"]["override_aed"] = {"Synthetic": 400000}
+try:
+    r42 = gates.REGISTRY["G4.2"](_mctx("M5"))
+    d = tmpdir("meritai_model_") / "M5"
+    shutil.copytree(MDIR["M5"], d)
+    _m5_refit(d)
+    r42b = gates.REGISTRY["G4.2"](_mctx("M5", d))
+finally:
+    MD["M5"]["threshold"]["override_aed"] = {}
+ok(r42.status == "STOP" and "not the one the owner set" in r42.message and r42b.status == "PASS"
+   and pd.read_csv(d / "m5_fit.csv", dtype=str).iloc[0]["threshold"] == "400000.0",
+   "G4.2 for M5: where the owner sets the threshold, a tail fitted from another one stops, and one fitted from the owner's passes")
 f1 = gates.REGISTRY["G4.4"](_mctx("M3")).fingerprint()
 d = tmpdir("meritai_model_") / "M3"
 shutil.copytree(MDIR["M3"], d)

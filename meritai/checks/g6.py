@@ -306,7 +306,7 @@ def g6_5(ctx):
     if fails:
         return Result(cid, fail_level(cid), "; ".join(fails[:SHOW]), value=len(fails), details=fails)
     return Result(cid, "PASS", "pool expectation x client adjustment + large-loss load = the result, exactly, in "
-                               f"{len(predicted(ctx))} segment(s); the large-loss load is 0 until M5 is built")
+                               f"{len(predicted(ctx))} segment(s); the large-loss load is 0: the prediction does not read M5 yet")
 
 
 # ------------------------------------------------------------------------------------------------------------ G6.6
