@@ -309,8 +309,10 @@ def build(pool_dir, pool_id, snapshot_id=None, prepared_by="", client_name="", s
             if x["status"] != "predicted":
                 continue
             key = f"{x['market']}|{x['segment']}"
-            lines.append(Q["narrative"].format(segment=x["segment"], result=byp[(key, "result")], result_lo=byp[(key, "result_lo")],
-                                               result_hi=byp[(key, "result_hi")], badge=x["badge"]))
+            # with a large-loss load the figure is no capped cost, and the sentence must not call it one
+            said = Q["narrative_with_load"] if x.get("large_loss_per_ly", "") != "" else Q["narrative"]
+            lines.append(said.format(segment=x["segment"], result=byp[(key, "result")], result_lo=byp[(key, "result_lo")],
+                                     result_hi=byp[(key, "result_hi")], badge=x["badge"]))
             if (key, "projected_lr") in byp:
                 lines.append(Q["narrative_lr"].format(projected_lr=byp[(key, "projected_lr")], lr_lo=byp[(key, "lr_lo")],
                                                       lr_hi=byp[(key, "lr_hi")]))

@@ -1,6 +1,6 @@
 {
   "_note": "Gate register (SPEC 'Gate register' and the gate tables of Streams 1-7). One entry per check. 'on_fail' is the level when the check fails; thresholds are in thresholds.json under the same id. 'phase' = the build phase that implements the check (SPEC 'Build sequence'). Plain text is what the gate report shows a non-coding reader.",
-  "version": "GR-1.1",
+  "version": "GR-1.2",
   "gates": {
     "G1": {"name": "Ingest", "between": "Merit run -> pool", "signer": "Pool owner"},
     "G2": {"name": "Comparability", "between": "Pool -> base tables", "signer": "Pool owner"},
@@ -95,11 +95,11 @@
     {"id": "G6.4", "gate": "G6", "phase": "P5", "on_fail": "Flag", "title": "Inside the model's domain",
      "plain": "At most 10% of the client's exposure sits in unmapped or low-credibility levels. At most 2% of the client's cost is left out of the result because the models do not cover its benefit group or no exposure stands behind it (a Flag above that, a Stop above 10%)."},
     {"id": "G6.5", "gate": "G6", "phase": "P5", "on_fail": "Stop", "title": "Decomposition adds up",
-     "plain": "Pool expectation, client adjustment and large-loss load add up exactly to the result."},
+     "plain": "Pool expectation, client adjustment and large-loss load add up exactly to the result. The large-loss load is the released large-claim model's cost above the cap on the client's own life-years, worked out again, or nil with the reason."},
     {"id": "G6.6", "gate": "G6", "phase": "P5", "on_fail": "Flag", "title": "Credibility weight consistent with size",
      "plain": "Z is between 0 and 1, and a small client cannot receive near-full credibility."},
     {"id": "G6.7", "gate": "G6", "phase": "P5", "on_fail": "Stop", "title": "No other cedant exposed",
-     "plain": "Nothing below the disclosure rule about another cedant appears in the output."},
+     "plain": "Nothing below the disclosure rule about another cedant appears in the output: no other cedant is named, and each market figure shown rests on enough cedants."},
     {"id": "G6.8", "gate": "G6", "phase": "P5", "on_fail": "Stop", "title": "Interval and assumptions printed",
      "plain": "The result shows its range, the pool version, model versions and any overrides."},
 

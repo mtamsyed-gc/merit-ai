@@ -1,8 +1,9 @@
 @echo off
 rem Merit AI: one client's prediction from released models, with gate G6. Reads only: no model is fitted or changed.
 rem Needs the prior snapshot (the pool without the client, launcher 20) with M1, M2 and M3 released on it.
+rem With M5 released there too, the cost above the large-claim cap is added as the large-loss load.
 rem Output: <pool>\client\<snapshot ID>\<pool ID>\prediction\<scenario> (prediction.md, tables, G6.xlsx) and a line in scenario_log.csv.
-rem The cost above the large-claim cap is not in the result: the prediction does not read model M5 yet.
+rem Without a released M5 the cost above the large-claim cap is not in the result, and the result says so.
 pushd "%~dp0.."
 set "POOL="
 set "POOLID="

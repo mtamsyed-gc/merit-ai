@@ -31,7 +31,8 @@ SEG = ["market", "segment"]
 TAIL = ["client", "scenario", "client_snapshot", "prior_snapshot"]
 COLS = SEG + ["status", "window_from", "window_to", "target_from", "target_months", "uw_years", "ly", "actual", "expected",
               "own_ratio", "k", "z", "badge", "client_adjustment", "window_ly", "window_expectation", "trend_factor",
-              "pool_expectation", "large_loss_load", "result", "result_lo", "result_hi", "premium_window", "rate_change",
+              "pool_expectation", "large_loss_load", "large_loss_per_ly", "large_loss_basis", "large_loss_why", "result", "result_lo", "result_hi",
+              "premium_window", "rate_change",
               "projected_premium", "projected_lr", "lr_lo", "lr_hi", "outside_domain_share", "benefits_in_result", "benefits_not_in_result",
               "cost_not_in_result", "cost_not_in_result_share"]
 WATCH = [c for c in models.TABLES["M3"]["m3_watch"]]
@@ -120,6 +121,73 @@ def prior_tables(dirs):
         for lv in r["level"].split(m3.JOIN):
             levels_z[(r["market"], r["segment"], r["factor"], lv)] = _num(r["z"])
     return priors, bases, fit3, levels_z
+
+
+def large_loss(pool_dir, prior_snapshot, cap):
+    """Where the large-loss load comes from (spec large_loss): the model named there, when a version of it is released on
+    the prior snapshot. Returns (record, lines, why, tails): the record as prior_models gives it for the other models, or
+    None; {(market, segment): the row of its retention table at the cap}; when it is not read, the key of the spec's
+    text that says why ('none': not fitted on that snapshot, 'not_released'); and the markets it holds a fitted tail for."""
+    M = spec()["large_loss"]["model"]
+    d = models.folder(pool_dir, prior_snapshot, M)
+    mf = d / models.MANIFEST
+    ent = models.entry(pool_dir, M, prior_snapshot)
+    if not mf.exists() or ent is None:
+        return None, {}, "none", set()
+    if ent.get("status") != modeldata.spec()["inventory"]["statuses"]["released"]:
+        return None, {}, "not_released", set()
+    mm = json.loads(mf.read_text(encoding="utf-8"))
+    try:
+        models._unchanged(d, mm)                 # the tables read are the ones the model wrote (and the review froze)
+    except models.ModelError as e:
+        raise ClientError(f"{M} on the prior snapshot {prior_snapshot}: {e}") from None
+    rec = {"model_version": mm["model_version"], "spec": mm["spec"], "status": ent.get("status", "not in the inventory"),
+           "next_review": ent.get("next_review", ""), "manifest_sha256": export.sha256_file(mf),
+           "files": {f: export.sha256_file(d / f) for f in models.reviewed(M) if (d / f).exists()}}
+    at = {}
+    for r in _read(d, spec()["large_loss"]["table"]):
+        if _num(r["retention"]) == float(cap) and _num(r["cost_per_ly"]) is not None:
+            at[(r["market"], r["segment"])] = r
+    tails = {r["market"] for r in _read(d, "m5_fit") if r.get("status") == "fitted"}
+    return rec, at, "", tails
+
+
+def why_of(rec, why, lines, tails, market, segment):
+    """Why a segment takes no large-loss load: '' when it takes one; the reason the model is not read ('none',
+    'not_released'); 'no_tail' when the released model holds no fitted tail for the market; 'other_cap' when it holds
+    one and its retention table has no line at the cap in force (it was fitted at another cap: no prediction)."""
+    from . import m5
+    if rec is None:
+        return why
+    if (market, segment) in lines or (market, m5.ALL) in lines:
+        return ""
+    return "other_cap" if market in tails else "no_tail"
+
+
+def load_of(lines, market, segment, window_ly):
+    """(cost above the cap per life-year, the load, where it is from) for one segment of the client: the segment's line
+    of the retention table, else the market's; (None, 0.0, '') when the model holds neither. The load is worked out
+    from the two figures as they are written, so that gate G6.5 can work it out again to the last digit."""
+    from . import m5
+    ll, src = lines.get((market, segment)), "segment"
+    if ll is None:
+        ll, src = lines.get((market, m5.ALL)), "market"
+    if ll is None:
+        return None, 0.0, ""
+    per = float(ll["cost_per_ly"])
+    return per, sig(per * float(window_ly)), f"{ll['basis']}; the {src}'s line"
+
+
+def large_loss_line(r, man):
+    """The sentence of prediction.md on the large-loss load of one segment (spec large_loss texts)."""
+    T = spec()["large_loss"]["texts"]
+    seg = f"{r['market']} / {r['segment']}"
+    per, info = _num(r.get("large_loss_per_ly")), man.get("large_loss") or {}
+    if per is None:
+        why = r.get("large_loss_why") or info.get("why") or "no_tail"
+        return T[why].format(seg=seg, model=info.get("model") or spec()["large_loss"]["model"])
+    return T["line"].format(seg=seg, load=_money(r["large_loss_load"]), per_ly=f"AED {per:,.2f}", cap=_money(man["large_claim_cap_aed"]),
+                            model=info.get("model"), basis=r["large_loss_basis"], ly=f"{float(r['window_ly']):,.0f}")
 
 
 def known_levels(pr, factor):
@@ -249,6 +317,9 @@ def predict(pool_dir, pool_id, prior_snapshot, client_snapshot=None, prepared_by
     finally:
         con.close()
     odd = sorted(M for M, v in used.items() if float(v["large_claim_cap_aed"]) != float(info["cap_aed"]))
+    rec5, lines5, why5, tails5 = large_loss(pool_dir, psid, info["cap_aed"])      # M5 holds its line at today's cap, or says why not
+    if rec5 is not None:
+        used[S["large_loss"]["model"]] = rec5
     if odd:
         raise ClientError(f"{S['cap']['rule']} ({', '.join(odd)}: fitted at another cap than today's {info['cap_aed']:,.0f})")
     e, c = e[e["pool_id"] == pool_id], c[c["pool_id"] == pool_id]
@@ -269,6 +340,9 @@ def predict(pool_dir, pool_id, prior_snapshot, client_snapshot=None, prepared_by
         ben = [b for b in pr["benefits"] if b in bases.get((mk, sg), {})]
         rates = {b: bases[(mk, sg)][b] for b in ben}
         k_, epv, vhm = float(f3["k"]), float(f3["epv"]), float(f3["vhm"])
+        why_ll = why_of(rec5, why5, lines5, tails5, mk, sg)
+        if why_ll == "other_cap":              # as for M1 to M3 (spec cap): a model fitted at another cap gives no prediction
+            raise ClientError(f"{S['cap']['rule']} ({S['large_loss']['texts']['other_cap'].format(model=rec5['model_version'], market=mk, cap=_money(info['cap_aed']))})")
         m0 = m3.month_index(f3["index_from"])
         months = sorted(int(x) for x in es["midx"].unique())
         win = months[-W:]
@@ -314,7 +388,7 @@ def predict(pool_dir, pool_id, prior_snapshot, client_snapshot=None, prepared_by
             e_tgt += v
         pool_exp = sig(e_tgt)
         w_win = float(ew["ly"].sum())
-        load = 0.0                                              # spec large_loss: not read from M5 yet
+        per5, load, src5 = load_of(lines5, mk, sg, sig(w_win))      # spec large_loss: 0 where no released M5 gives a line
         result = pool_exp * adj + load
         sd = math.sqrt(max(epv / w_win + (1.0 - z) * vhm, 0.0))
         lo, hi = pool_exp * max(adj - zq * sd, 0.0) + load, pool_exp * (adj + zq * sd) + load
@@ -331,7 +405,8 @@ def predict(pool_dir, pool_id, prior_snapshot, client_snapshot=None, prepared_by
                      else "Medium" if z >= control.load("thresholds")["credibility"]["badges"]["medium_min"] else "Low",
                      "client_adjustment": adj, "window_ly": sig(w_win), "window_expectation": sig(e_win),
                      "trend_factor": round(e_tgt / e_win, rd) if e_win > 0 else None, "pool_expectation": pool_exp,
-                     "large_loss_load": load, "result": result, "result_lo": sig(lo), "result_hi": sig(hi),
+                     "large_loss_load": load, "large_loss_per_ly": per5, "large_loss_basis": src5, "large_loss_why": why_ll,
+                     "result": result, "result_lo": sig(lo), "result_hi": sig(hi),
                      "premium_window": sig(p_win) if p_win else None, "rate_change": rate_change, "projected_premium": p_proj,
                      "projected_lr": round(result / p_proj, rd) if p_proj else None,
                      "lr_lo": round(lo / p_proj, rd) if p_proj else None, "lr_hi": round(hi / p_proj, rd) if p_proj else None,
@@ -357,7 +432,10 @@ def predict(pool_dir, pool_id, prior_snapshot, client_snapshot=None, prepared_by
            "factors_left_out": info["factors_left_out"],
            "control": {n: control.load(n)["version"] for n in models.CONTROL},
            "not_included": {k: S[k]["rule"] for k in S["not_included"]},
+           "large_loss": {"model": rec5["model_version"] if rec5 else None, "why": why5},
            "proposed_rules_in_use": proposed_rules(), "g6": "not run"}
+    if any(r["status"] == "predicted" and r["large_loss_per_ly"] is None for r in rows):
+        man["not_included"]["large_loss"] = S["large_loss"]["texts"]["not_included"]
     (out / "prediction.md").write_text(_words(man, rows, used), encoding="utf-8", newline="\n")
     man["files"] = {f: export.sha256_file(out / f) for f in FILES}
     (out / MANIFEST).write_text(json.dumps(man, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
@@ -398,8 +476,10 @@ def _words(man, rows, used):
         if r["status"] != "predicted":
             L.append("- " + T["not_predicted"].format(seg=seg, why=r["status"][15:]))
             continue
-        L.append("- " + T["result"].format(seg=seg, start=r["target_from"], result=_money(r["result"]), lo=_money(r["result_lo"]),
-                                           hi=_money(r["result_hi"])))
+        # with the load in it the result is no capped cost, and the headline must not call it one
+        head = T["result"] if _num(r.get("large_loss_per_ly")) is None else T["result_with_load"]
+        L.append("- " + head.format(seg=seg, start=r["target_from"], result=_money(r["result"]), lo=_money(r["result_lo"]),
+                                    hi=_money(r["result_hi"])))
         if r["projected_lr"] is None:
             L.append("- " + (T["premium_gaps"] if r.get("_premium_gap") else T["no_premium"]))
         else:
@@ -412,6 +492,7 @@ def _words(man, rows, used):
         seg = f"{r['market']} / {r['segment']}"
         L.append(f"- {seg}. " + T["decomposition"].format(pool=_money(r["pool_expectation"]), adj=f"{r['client_adjustment']:.4f}",
                                                            load=_money(r["large_loss_load"]), result=_money(r["result"])))
+        L.append("- " + large_loss_line(r, man))
         L.append("- " + T["adjustment"].format(z=f"{r['z']:.3f}", badge=r["badge"], ly=f"{r['ly']:,.0f}", years=r["uw_years"],
                                                k=f"{r['k']:,.0f}", own=f"{r['own_ratio']:.1%}"))
         basis = T["trend_m1"] if f["trend"] is None else T["trend_override"].format(trend=f"{f['trend']:+.1%}")
@@ -433,7 +514,7 @@ def _words(man, rows, used):
           "- " + T["overrides"].format(overrides="; ".join(ov) if ov else T["no_overrides"]),
           "- " + T["review"].format(date=f["as_of"], cap=_money(man["large_claim_cap_aed"])),
           "- " + T["cap_override"].format(text=S["overrides"]["cap"])]
-    for k in ("window", "target", "expectation", "credibility", "premium", "interval", "policyholders", "review_date"):
+    for k in ("window", "target", "expectation", "credibility", "large_loss", "premium", "interval", "policyholders", "review_date"):
         L.append(f"- {S[k]['rule']}")
     L += ["", f"## {sec[3]}", ""] + [f"- {v}" for _k, v in sorted(man["not_included"].items())]
     L += ["- " + left_out_line(r) for r in rows if r["status"] == "predicted"]

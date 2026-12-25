@@ -14,7 +14,7 @@ import math
 import re
 from pathlib import Path
 
-from .. import bench, client, control, export, modeldata, models, pool
+from .. import bench, client, control, export, m3, modeldata, models, pool
 from .. import contract as K
 from ..gates import Result, check, fail_level
 
@@ -58,6 +58,14 @@ def _seg(r):
 
 def predicted(ctx):
     return [r for r in rows(ctx, "prediction") if r["status"] == "predicted"]
+
+
+LOAD = modeldata.spec()["client"]["large_loss"]["model"]
+
+
+def _used(m):
+    """The models a prediction must account for: those of the prior, and the large-loss model when it read one."""
+    return list(modeldata.spec()["client"]["prior"]["models"]) + ([LOAD] if LOAD in (m.get("models") or {}) else [])
 
 
 def nothing(cid, ctx):
@@ -115,7 +123,7 @@ def g6_2(ctx):
     psid, as_of = m["prior_snapshot"], m["form"]["as_of"]
     rel = modeldata.spec()["inventory"]["statuses"]["released"]
     fails, seen = [], []
-    for M in modeldata.spec()["client"]["prior"]["models"]:
+    for M in _used(m):
         rec = (m.get("models") or {}).get(M)
         ent = models.entry(ctx["pool_dir"], M, psid)
         d = models.folder(ctx["pool_dir"], psid, M)
@@ -135,9 +143,19 @@ def g6_2(ctx):
         except models.ModelError as e:
             fails.append(f"{rec['model_version']}: {str(e).split(':')[0]} (the released files are frozen)")
             continue
-        if (mm.get("large_claim_cap") or {}).get("aed") != m.get("large_claim_cap_aed"):
+        if M != LOAD and (mm.get("large_claim_cap") or {}).get("aed") != m.get("large_claim_cap_aed"):
             fails.append(f"{rec['model_version']} was fitted at another large-claim cap than the client's experience was capped at")
             continue
+        if M == LOAD:      # the large-loss model records no cap: it must hold a line at the cap in force for every market it fitted
+            try:
+                _r, lines, _w, tails = client.large_loss(ctx["pool_dir"], psid, m.get("large_claim_cap_aed"))
+            except client.ClientError as e:
+                fails.append(f"{rec['model_version']} cannot be read again: {e}")
+                continue
+            if any(not any(k[0] == mk for k in lines) for mk in tails):
+                fails.append(f"{rec['model_version']} holds no line at the large-claim cap the client's experience was capped at: "
+                             f"it was fitted at another cap")
+                continue
         try:
             current = dt.date.fromisoformat(str(ent.get("next_review", ""))) >= dt.date.fromisoformat(str(as_of))
         except ValueError:
@@ -168,7 +186,7 @@ def g6_3(ctx):
     fails = []
     if any(s["pool_id"] == pid for s in snap["submissions"]):
         fails.append(f"the prior snapshot {psid} lists a submission of the client itself")
-    for M in modeldata.spec()["client"]["prior"]["models"]:
+    for M in _used(m):
         mf = models.folder(ctx["pool_dir"], psid, M) / models.MANIFEST
         if not mf.exists():
             fails.append(f"{M} is not fitted on the prior snapshot")
@@ -198,6 +216,24 @@ def _client_cost(ctx):
     finally:
         con.close()
     return {(str(a), str(b)): float(v or 0.0) for a, b, v in got}
+
+
+def _client_ly(ctx):
+    """{(market, segment): {month index: life-years}} of the client in its base tables, on the member-months the
+    prediction reads (full use, developed): what the life-years of the window must add up from."""
+    base = Path(ctx["pool_dir"]) / "base" / man(ctx)["client_snapshot"]
+    bm = json.loads((base / "base_manifest.json").read_text(encoding="utf-8"))
+    con = K.connect()
+    try:
+        modeldata.prepare(con, base, bm)
+        got = con.execute("""SELECT coalesce(market, ''), coalesce(segment, ''), midx, sum(ly) FROM mx
+                             WHERE full_use AND mature AND pool_id = ? GROUP BY ALL ORDER BY ALL""", [ctx["pool_id"]]).fetchall()
+    finally:
+        con.close()
+    out = {}
+    for a, b, mi, v in got:
+        out.setdefault((str(a), str(b)), {})[int(mi)] = float(v or 0.0)
+    return out
 
 
 @check("G6.4")
@@ -288,7 +324,51 @@ def g6_5(ctx):
     if bad:
         return bad
     fails = []
+    m = man(ctx)
+    try:
+        rec5, lines5, why5, tails5 = client.large_loss(ctx["pool_dir"], m["prior_snapshot"], m.get("large_claim_cap_aed"))
+    except client.ClientError as e:
+        return Result(cid, fail_level(cid), f"the large-loss model cannot be read again: {e}")
+    try:
+        lys = _client_ly(ctx)
+    except Exception as e:
+        return Result(cid, "STOP", f"the client's life-years cannot be worked out again from its base tables ({type(e).__name__})")
+    tol = modeldata.spec()["common"]["tie"]["rel_tolerance"]
+    no_tail = 0
+    said = (m.get("models") or {}).get(LOAD)
+    if rec5 is None and said is not None:
+        fails.append(f"the prediction says it read {said.get('model_version', LOAD)}, which is not released on the prior snapshot")
+    elif rec5 is not None and said is None:
+        fails.append(f"{rec5['model_version']} is released on the prior snapshot and the prediction did not read it: run it again")
+    elif rec5 is not None and (said.get("model_version"), said.get("files")) != (rec5["model_version"], rec5["files"]):
+        fails.append(f"the prediction read another {LOAD} than the one released on the prior snapshot")
+    elif rec5 is None and ((m.get("large_loss") or {}).get("why") or "") != why5:
+        fails.append(f"the prediction gives another reason for a load of 0 than the inventory gives now ({LOAD} is "
+                     f"{'fitted and not released' if why5 == 'not_released' else 'not fitted'} on the prior snapshot): run it again")
     for r in predicted(ctx):
+        wl = num(r["window_ly"]) or 0.0
+        try:
+            a, b = m3.month_index(r["window_from"]), m3.month_index(r["window_to"])
+            base_ly = math.fsum(v for k, v in lys.get((r["market"], r["segment"]), {}).items() if a <= k <= b)
+        except ValueError:
+            base_ly = None
+        if base_ly is None or abs(base_ly - wl) > tol * max(base_ly, wl, 1.0):
+            fails.append(f"{_seg(r)}: the life-years of the window are not those of the client's base tables")
+            continue
+        per, want, src = client.load_of(lines5, r["market"], r["segment"], wl) if not fails else (None, None, "")
+        why = client.why_of(rec5, why5, lines5, tails5, r["market"], r["segment"])
+        no_tail += why == "no_tail"
+        if not fails and why == "other_cap":
+            fails.append(f"{_seg(r)}: {LOAD} holds a tail for the market and no line at the large-claim cap in force")
+        elif not fails and r.get("large_loss_why", "") != why:
+            fails.append(f"{_seg(r)}: the reason given for the large-loss load is not the one the released {LOAD} gives now")
+        elif not fails and per is not None and r.get("large_loss_basis", "") != src:
+            fails.append(f"{_seg(r)}: where the cost above the cap is said to come from is not the line {LOAD}'s table gives")
+        if not fails and num(r["large_loss_per_ly"]) != per:
+            fails.append(f"{_seg(r)}: the cost above the cap per life-year is not the one {LOAD}'s table gives"
+                         if per is not None else f"{_seg(r)}: a cost above the cap is given although no released {LOAD} holds one")
+        elif not fails and num(r["large_loss_load"]) != want:
+            fails.append(f"{_seg(r)}: the large-loss load is not {LOAD}'s cost above the cap per life-year x the window's life-years")
         v = {k: num(r[k]) for k in ("pool_expectation", "client_adjustment", "large_loss_load", "result", "z", "own_ratio",
                                     "result_lo", "result_hi", "projected_premium", "projected_lr")}
         if None in [v[k] for k in ("pool_expectation", "client_adjustment", "large_loss_load", "result", "z", "own_ratio")]:
@@ -305,8 +385,16 @@ def g6_5(ctx):
             fails.append(f"{_seg(r)}: the loss ratio is not the result over the projected premium")
     if fails:
         return Result(cid, fail_level(cid), "; ".join(fails[:SHOW]), value=len(fails), details=fails)
-    return Result(cid, "PASS", "pool expectation x client adjustment + large-loss load = the result, exactly, in "
-                               f"{len(predicted(ctx))} segment(s); the large-loss load is 0: the prediction does not read M5 yet")
+    n = len(predicted(ctx))
+    if rec5 is None:
+        said = f"0: no {LOAD} is released on the prior snapshot ({'fitted and not released' if why5 == 'not_released' else 'not fitted'})"
+    elif no_tail == n:
+        said = f"0: {rec5['model_version']} holds no tail for the market of any segment"
+    else:
+        said = (f"{rec5['model_version']}'s cost above the cap per life-year x the window's life-years (those of the base tables), "
+                f"worked out again" + (f"; 0 in {no_tail} segment(s) whose market it holds no tail for" if no_tail else ""))
+    return Result(cid, "PASS", f"pool expectation x client adjustment + large-loss load = the result, exactly, in {n} segment(s); "
+                               f"the large-loss load is {said}")
 
 
 # ------------------------------------------------------------------------------------------------------------ G6.6
@@ -373,10 +461,34 @@ def g6_7(ctx):
             if not bench.discloses(cls, len(ly), max(ly) / tot if tot > 0 else None, tot):
                 fails.append(f"{_seg(r)}: the prior behind the pool expectation does not meet the {cls} disclosure class "
                              f"({len(ly)} cedant(s), largest share {max(ly) / tot if tot > 0 else 0:.0%}, {tot:,.0f} life-years)")
+    # the second market figure an output can show: the large-loss model's cost above the cap per life-year (spec disclosure)
+    loaded = [r for r in predicted(ctx) if num(r.get("large_loss_per_ly")) is not None]
+    if loaded:
+        LLS = modeldata.spec()["client"]["large_loss"]
+        try:
+            ex = client._read(models.folder(ctx["pool_dir"], m["prior_snapshot"], LOAD), LLS["exposure_table"])
+        except (OSError, KeyError, ValueError):
+            ex = None
+        if ex is None:
+            fails.append(f"the life-years behind {LOAD}'s cost above the cap cannot be read: its standing under the disclosure rule is not shown")
+        for r in loaded if ex is not None else []:
+            whole = r.get("large_loss_basis", "").endswith("the market's line")
+            by = {}
+            for x in ex:
+                if x["market"] == r["market"] and (whole or x["segment"] == r["segment"]) and str(x.get("in_fit")) == "1":
+                    by[x["pool_id"]] = by.get(x["pool_id"], 0.0) + (num(x["life_years"]) or 0.0)
+            ly = [v for v in by.values() if v > 0]
+            tot = math.fsum(ly)
+            if pid in by:
+                fails.append(f"{_seg(r)}: {LOAD}'s cost above the cap rests on life-years of the client itself")
+            elif not bench.discloses(cls, len(ly), max(ly) / tot if tot > 0 else None, tot):
+                fails.append(f"{_seg(r)}: the life-years behind {LOAD}'s cost above the cap do not meet the {cls} disclosure class "
+                             f"({len(ly)} cedant(s), largest share {max(ly) / tot if tot > 0 else 0:.0%}, {tot:,.0f} life-years)")
     if fails:
         return Result(cid, fail_level(cid), "; ".join(fails), value=len(fails), details=fails)
     return Result(cid, "PASS", f"no other cedant is named in any file of the prediction, and the pool expectation rests on a prior "
-                               f"that meets the {cls} disclosure class")
+                               f"that meets the {cls} disclosure class"
+                               + (f"; so do the life-years behind {LOAD}'s cost above the cap in {len(loaded)} segment(s)" if loaded else ""))
 
 
 # ------------------------------------------------------------------------------------------------------------ G6.8
@@ -399,6 +511,8 @@ def g6_8(ctx):
     for r in predicted(ctx):
         if client.left_out_line(r) not in txt:
             fails.append(f"{_seg(r)}: what of the client's cost is not in the result is not printed")
+        if client.large_loss_line(r, m) not in txt:
+            fails.append(f"{_seg(r)}: where the large-loss load comes from is not printed")
     if not client.signed() and S["texts"]["unsigned"].format(spec=S["spec_version"]) not in txt:
         fails.append("the spec of the client run is not signed and the output does not say so")
     if f.get("as_of_typed") and S["texts"]["as_of"].format(date=f.get("as_of")) not in txt:
@@ -410,7 +524,7 @@ def g6_8(ctx):
     for M, v in sorted((m.get("models") or {}).items()):
         if v["model_version"] not in txt:
             fails.append(f"the version of {M} is not printed")
-    if len(m.get("models") or {}) != len(S["prior"]["models"]):
+    if sorted(m.get("models") or {}) != sorted(_used(m)):
         fails.append("the models used are not all named")
     if f.get("trend") is not None and f"{float(f['trend']):+.1%}" not in txt:
         fails.append("the typed trend is not printed")
@@ -418,7 +532,7 @@ def g6_8(ctx):
         fails.append("the typed rate change is not printed")
     if f.get("target_start") and str(f["target_start"]) not in txt:
         fails.append("the typed target period is not printed")
-    for k in S["not_included"]:
+    for k in S["not_included"] + ["large_loss"]:
         if S[k]["rule"] not in txt:
             fails.append(f"the statement on what is not included ({k}) is not printed")
     if export.sha256_file(d / "prediction.md") != (m.get("files") or {}).get("prediction.md"):

@@ -1,6 +1,6 @@
 {
  "_note": "Model specs (SPEC Stream 4, step 1: one page per model, signed by the owner before the model is fitted on the pool). The owner's copy is the Claude Doc named under 'doc'; this file is what the code reads. Where SPEC decides a value its decision is named; where SPEC is silent the value is a reading of Claude's, marked proposed, written to every model manifest and listed for the owner in HANDOVER (P4). An unsigned spec lets a model be built and tested on synthetic data only: every output says so, and no version is released.",
- "version": "MD-1.8",
+ "version": "MD-1.9",
  "doc": "https://claude.ai/artifact/8FsjG9w7qXYG2YUizFHEYn",
  "unsigned": {
   "status": "proposed",
@@ -795,7 +795,7 @@
   }
  },
  "client": {
-  "spec_version": "CA 0.2",
+  "spec_version": "CA 0.3",
   "signed_by": "",
   "signed_on": "",
   "name": "Client prediction",
@@ -836,9 +836,19 @@
    "rule": "Z = w / (w + K): w the client's life-years over those UW years, K the released M3's (D-3: client K at policyholder level). Client adjustment = Z x own ratio + 1 - Z."
   },
   "large_loss": {
-   "status": "SPEC Stream 6 step 6; not built",
-   "built": false,
-   "rule": "The load for cost above the large-claim cap comes from M5. M5 is built from 0.8.0, but the client run does not read it yet: the load is 0 and every output says so."
+   "status": "SPEC Stream 6 step 6 (M5's pool rate on the client's mix); how it is read is proposed",
+   "model": "M5",
+   "table": "m5_retentions",
+   "rule": "Large-loss load (Stream 6 step 6): the cost above the large-claim cap is not the client's own, which is too volatile to blend. It comes from M5 of the prior snapshot, when a version is released there: M5's cost above the cap per life-year for the client's segment (the market's line where M5 has none for the segment), times the life-years of the window. It is the cost above the cap of all benefit groups together (M5's claimant-year), also where the result leaves a benefit group out. It is added as M5 gives it: no trend to the target period (M5's costs are not trended), no client adjustment, and the range of the result is not widened for it. The list of policyholders carries no load. Where no M5 is released on the prior snapshot, or it holds no tail for the client's market, the load is 0, every output says so, and the result is then a capped cost. An M5 that holds a tail for the market and no line at today's cap was fitted at another cap: no prediction is made.",
+   "texts": {
+    "line": "{seg}. Large-loss load {load} = {per_ly} per life-year above the large-claim cap of {cap} (provisional, D-7) ({model}: {basis}) x {ly} life-years of the window.",
+    "none": "{seg}. Large-loss load 0: {model} is not fitted on the prior snapshot, so the cost above the large-claim cap is not in the result.",
+    "not_released": "{seg}. Large-loss load 0: {model} is fitted on the prior snapshot and not released, so the cost above the large-claim cap is not in the result.",
+    "no_tail": "{seg}. Large-loss load 0: {model} holds no tail for this market, so the cost above the large-claim cap is not in the result.",
+    "not_included": "The cost above the large-claim cap is not in the result of every segment: where the large-loss load is 0 (see 'How it is made up') the result is a capped cost.",
+    "other_cap": "{model} on the prior snapshot holds a tail for {market} and no line at today's large-claim cap of {cap}: it was fitted at another cap"
+   },
+   "exposure_table": "m5_exposure"
   },
   "premium": {
    "status": "proposed",
@@ -876,7 +886,7 @@
   "disclosure": {
    "status": "proposed",
    "class": "loss_cost",
-   "rule": "The output shows the client's own figures and one figure about the rest of the market, the pool expectation on the client's mix. The prior it comes from must meet the loss_cost disclosure class (cedants, largest share, life-years), and no other cedant's ID or policyholder appears in any file."
+   "rule": "The output shows the client's own figures and at most two figures about the rest of the market: the pool expectation on the client's mix and, where the large-loss load is in the result, M5's cost above the cap per life-year. The life-years behind each must meet the loss_cost disclosure class (cedants, largest share, life-years), and no other cedant's ID or policyholder appears in any file."
   },
   "handoff": {
    "status": "D-6",
@@ -884,7 +894,6 @@
    "rule": "No file for Merit's PNLR is written: D-6 allows it only after M3 passes G5, by a Merit change request."
   },
   "not_included": [
-   "large_loss",
    "experience",
    "handoff",
    "benefits"
@@ -892,7 +901,7 @@
   "texts": {
    "title": "Client prediction for {client}",
    "head": "Scenario {scenario}. Prepared by {by}. Client data: snapshot {csnap}. Prior: the models of snapshot {psnap} (gate G6.3 checks that it holds nothing of {client}). Merit AI {meritai}.",
-   "result": "{seg}: expected capped cost for the 12 months from {start}: {result} (90% range {lo} to {hi}).",
+   "result": "{seg}: expected capped cost for the 12 months from {start} (the cost above the large-claim cap is not in it): {result} (90% range {lo} to {hi}).",
    "lr": "Against a projected premium of {premium} (rate change {rate}): expected loss ratio {lr} ({lo} to {hi}).",
    "no_premium": "The base tables hold no earned premium for the window: no loss ratio is given.",
    "decomposition": "How it is made up: pool expectation on the client's mix {pool} x client adjustment {adj} + large-loss load {load} = {result}.",
@@ -920,7 +929,8 @@
    "premium_gaps": "Some member-months of the window carry no earned premium: no loss ratio is given.",
    "review": "Review dates are held against {date}. Large-claim cap: {cap} per claimant and policy year, the cap of the models used.",
    "cap_override": "Cap override: {text}.",
-   "proposed": "{n} rule(s) of the client run rest on a reading the owner has not yet signed; they are listed in {manifest}."
+   "proposed": "{n} rule(s) of the client run rest on a reading the owner has not yet signed; they are listed in {manifest}.",
+   "result_with_load": "{seg}: expected cost for the 12 months from {start}, the large-loss load for the cost above the large-claim cap included: {result} (90% range {lo} to {hi})."
   },
   "review_date": {
    "status": "proposed",

@@ -143,8 +143,9 @@ under `dropped`. A text value is kept only when it is on a closed list (`vocabul
 - **Gates.** A held-out year outside the plan's 5% band and inside the range chance gives the year is a Flag for the
   reviewer to sign, not a pass. The share of cost on claim lines that name no claimant is shown to the owner at G4.4.
 - **Not in it:** trend or indexation of the cost, policy limits, a tail per segment, an aggregate stop loss, a range
-  for a layer. The client prediction does not
-  read M5 yet, so its large-loss load is still 0. Questions for the owner: HANDOVER.md, "P6: model M5".
+  for a layer. Questions for the owner: HANDOVER.md, "P6: model M5".
+- **Where it is used.** The client prediction takes its large-loss load from an M5 released on the pool without the
+  client: M5's cost above the large-claim cap per life-year, for the client's segment, times the client's life-years.
 
 A model's files are in `<pool>\models\<snapshot ID>\<model>`: its tables (CSV), `model_card.md`, `G4.xlsx`, `G5.xlsx`,
 and the report of the planted-effects test. `<pool>\models\inventory.csv` lists every version with its owner, risk
@@ -171,7 +172,9 @@ against the model's domain, and the report of gate G6. A typed trend, rate chang
 name stands for one set of inputs. `scenario_log.csv` beside the scenarios lists every run. A prediction whose gate G6
 did not pass has a file `NOT_FOR_USE.txt` beside it.
 
-What the result does not hold, and says so: a load for cost above the large-claim cap (0: the prediction does not read model M5 yet), the
+The large-loss load (the cost above the large-claim cap) is in the result where M5 is released on the prior snapshot; where it is not, the load is 0 and the result says so.
+
+What the result does not hold, and says so: the
 blend of thin development, a file for Merit's PNLR, and any benefit group the models do not cover (the summary gives the
 client's cost in them; the premium is whole, so the loss ratio is low by that share). A client must be in the pool to be
 predicted. With M2's minimum of five cedants, a pool member's prior needs six full-use cedants in the pool. Every rule of the client run is a proposal waiting for the

@@ -1,6 +1,6 @@
 {
  "_note": "Client pack v1 (SPEC Stream 7 step 6): the fixed template of the workbook a client receives. All wording here is a draft of Claude's for the owner to correct; while status is 'proposed' the cover says so. Numbers never sit in this file: every figure comes from an output table (G7.1).",
- "version": "PK-1.1",
+ "version": "PK-1.2",
  "status": "proposed",
  "title": "Medical portfolio benchmark position",
  "draft_mark": "DRAFT WORDING - not approved for a client",
@@ -92,14 +92,14 @@
   "title": "{segment}: prediction for the target period from {start} (scenario {scenario})",
   "head": ["Measure", "Value", "Confidence", "Basis"],
   "rows": [
-   ["result", "Expected claims of the target period, capped (AED)", "amount", "pool expectation on the client's mix x client adjustment + large-loss load"],
+   ["result", "Expected claims of the target period (AED)", "amount", "pool expectation on the client's mix x client adjustment + large-loss load; where the large-loss load is nil it is a capped figure, without the cost above the large-claim cap"],
    ["result_lo", "Expected claims, lower end of the {level} range", "amount", "the same with the client adjustment at the lower end of its {level} range"],
    ["result_hi", "Expected claims, upper end of the {level} range", "amount", "the same with the client adjustment at the upper end of its {level} range"],
    ["pool_expectation", "Pool expectation on the client's mix (AED)", "amount", "the client's latest developed year of members, moved to the target period, x the market's cost by benefit group and rating factor x the trend"],
    ["trend_factor", "Trend from the client's latest developed year to the target period", "ratio", "pool expectation of the target period / pool expectation of the same members in the latest developed year (already inside the pool expectation)"],
    ["client_adjustment", "Client adjustment", "ratio", "credibility weight x the client's own cost over the pool expectation + the rest of the weight x one"],
    ["z", "Credibility weight of the client's own experience (Z)", "ratio", "the client's life-years / (the client's life-years + K), K from the pool"],
-   ["large_loss_load", "Large-loss load (AED)", "amount", "the load for cost above the large-claim cap: not built, nil"],
+   ["large_loss_load", "Large-loss load (AED)", "amount", "the cost above the large-claim cap, from the pool's large-claim model on the client's life-years; nil where the pool has none released or it holds no figure for the segment"],
    ["projected_premium", "Projected premium (AED)", "amount", "the earned premium of the client's latest developed year x (1 + the rate change)"],
    ["rate_change", "Rate change against the expiring rate", "percent", "typed for the scenario; nil is the expiring rate"],
    ["projected_lr", "Expected loss ratio", "percent", "expected claims / projected premium"],
@@ -128,12 +128,13 @@
   },
   "not_included": {
    "_rule": "One entry for every item the client run lists as not included (control/models.json client.not_included); null = internal, not a matter for the client. A pack is not built when an item has no entry.",
-   "large_loss": "The cost above the large-claim cap is not in the result: its load is not built yet and is shown as nil.",
+   "large_loss": "Where the large-loss load is shown as nil, the cost above the large-claim cap is not in the result: the pool has no released large-claim model, or the model holds no figure for that segment.",
    "experience": "The client's own experience counts fully developed months only.",
    "benefits": "The result holds only the benefit groups the market models cover; the client's cost in any other group is shown above and is not in the result.",
    "handoff": null
   },
-  "narrative": "For the target period the expected capped claims of the {segment} segment are {result} (range {result_lo} to {result_hi}; confidence {badge}).",
+  "narrative": "For the target period the expected capped claims of the {segment} segment are {result} (range {result_lo} to {result_hi}; confidence {badge}). The cost above the large-claim cap is not in this figure.",
+  "narrative_with_load": "For the target period the expected claims of the {segment} segment, with the allowance for cost above the large-claim cap, are {result} (range {result_lo} to {result_hi}; confidence {badge}).",
   "narrative_lr": "Against the projected premium that is a loss ratio of {projected_lr} (range {lr_lo} to {lr_hi}).",
   "refused": {
    "unsigned": "the spec of the client run is not signed: a pack carries no prediction made under a draft",
