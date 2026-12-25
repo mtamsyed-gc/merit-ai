@@ -21,21 +21,30 @@ MIN = TH["model_minimums"]["M5"]["claimants_above_threshold"]
 # ---- the estimator. Reference figures: the in-house fit of costs laid on an even grid of probabilities, stored when the
 # estimator was written so that a later change of it shows. They are its own output: what holds it to an independent
 # source is the comparison with scipy.stats.genpareto.fit made in the same loop (scipy stops a little earlier and agrees
-# to 7 digits).
-REF = {(0.3, 100000.0, 400): (0.2957408870622577, 100313.26723628142, -5124.717651120341),
-       (0.0, 50000.0, 300): (-0.007318873876653397, 50307.856722931254, -3545.579300186588),
-       (-0.2, 80000.0, 500): (-0.20598962809049823, 80433.81917248757, -6044.600187553782),
-       (0.8, 20000.0, 250): (0.7943810319855148, 20062.497074230796, -2925.2471415062855)}
-good = True
+# to 7 digits). Stored again with 0.9.1: the figures of 0.8.0 came from a search on the likelihood's value, which places
+# its top to about eight digits, and the laptop's fit differed from them in the ninth (laptop run 11). The fit now ends
+# where the slope is nil, and the figures are held to eleven digits here and on the laptop.
+REF = {(0.3, 100000.0, 400): (0.29574089012830335, 100313.26692871637, -5124.7176511203415),
+       (0.0, 50000.0, 300): (-0.007318901763615897, 50307.858125864564, -3545.5793001865877),
+       (-0.2, 80000.0, 500): (-0.20598962363719514, 80433.8188142914, -6044.600187553782),
+       (0.8, 20000.0, 250): (0.7943810136298428, 20062.497442491414, -2925.247141506286)}
+good = path = True
 for (xi, sg, n), (rx, rs, rl) in REF.items():
     y = m5.draw([(i - 0.5) / n for i in range(1, n + 1)], xi, sg)
     f = m5.gpd_fit(y)
     c, _loc, sc = stats.genpareto.fit(y, floc=0)
     ll = float(stats.genpareto.logpdf(y, c, 0, sc).sum())
-    good = good and abs(f["xi"] - rx) < 1e-9 and abs(f["sigma"] / rs - 1) < 1e-9 and abs(f["loglik"] / rl - 1) < 1e-12 \
+    good = good and abs(f["xi"] - rx) < 1e-11 and abs(f["sigma"] / rs - 1) < 1e-11 and abs(f["loglik"] / rl - 1) < 1e-12 \
         and abs(f["xi"] - c) < 1e-6 and abs(f["sigma"] / sc - 1) < 1e-6 and f["loglik"] >= ll - 1e-8 and f["n"] == n
+    # the same costs in another money unit: every sum rounds differently, so the search takes another path, as it
+    # does on another machine. The fit must not depend on the path
+    for k in (3.0, 7.0, 0.1):
+        g = m5.gpd_fit([v * k for v in y])
+        path = path and abs(g["xi"] - f["xi"]) < 1e-11 and abs(g["sigma"] / k / f["sigma"] - 1) < 1e-11
 ok(good, "generalised Pareto fit: shape, scale and likelihood of four reference samples (shapes 0.8, 0.3, 0 and -0.2) as stored, "
          "as scipy's fit gives them, and never below scipy's likelihood")
+ok(path, "... and the same to eleven digits when the costs are in another money unit (the search then takes another path, "
+         "as on another machine: the fit ends where the slope is nil, not where a search on the value stops)")
 f = m5.gpd_fit(m5.draw([(i - 0.5) / 400 for i in range(1, 401)], 0.3, 100000.0))
 ok(abs(f["se_xi"] - (1 + f["xi"]) / 20) < 1e-12 and abs(f["se_sigma"] - f["sigma"] * math.sqrt(2 * (1 + f["xi"]) / 400)) < 1e-9
    and abs(f["corr"] + 1 / math.sqrt(2 * (1 + f["xi"]))) < 1e-12,

@@ -1,6 +1,6 @@
 {
  "_note": "Model specs (SPEC Stream 4, step 1: one page per model, signed by the owner before the model is fitted on the pool). The owner's copy is the Claude Doc named under 'doc'; this file is what the code reads. Where SPEC decides a value its decision is named; where SPEC is silent the value is a reading of Claude's, marked proposed, written to every model manifest and listed for the owner in HANDOVER (P4). An unsigned spec lets a model be built and tested on synthetic data only: every output says so, and no version is released.",
- "version": "MD-1.9",
+ "version": "MD-1.10",
  "doc": "https://claude.ai/artifact/8FsjG9w7qXYG2YUizFHEYn",
  "unsigned": {
   "status": "proposed",
@@ -1060,7 +1060,7 @@
   }
  },
  "M5": {
-  "spec_version": "MS-M5 0.1",
+  "spec_version": "MS-M5 0.2",
   "signed_by": "",
   "signed_on": "",
   "name": "Large loss and tail",
@@ -1112,10 +1112,10 @@
    }
   },
   "method": {
-   "status": "SPEC (generalised Pareto). D-8 names scipy for the likelihood: here the likelihood is written in-house and scipy is its minimiser and the tests' reference, which is proposed, as are the bounds on the shape",
+   "status": "SPEC (generalised Pareto). D-8 names scipy for the likelihood: here the likelihood is written in-house and scipy is its minimiser, its root-finder and the tests' reference, which is proposed, as are the bounds on the shape",
    "shape_min": -0.5,
    "shape_max": 1.0,
-   "rule": "The costs above the threshold are fitted with a generalised Pareto distribution by maximum likelihood (shape and scale). The likelihood is solved in one dimension with exact sums, so that the same claimant-years give the same figures on every machine, and is held to scipy's fit in tests/test_m5.py. A tail is usable when its shape lies between shape_min and shape_max: at a shape of 1 or more the tail has no mean cost, below -0.5 the likelihood theory does not hold. One tail per market, all segments together. A tail with a shape below 0 has an end: the fitted cost above a retention beyond it is nil, and a note says so."
+   "rule": "The costs above the threshold are fitted with a generalised Pareto distribution by maximum likelihood (shape and scale). The likelihood is solved in one dimension with exact sums: a search finds its top, and the fit is then taken at the point next to it where the slope of the likelihood is nil, which is found to the last digits (0.2 of this spec: a search on the likelihood's value alone places the top to about eight digits, and the ninth differed between the laptop and the cloud). So the same claimant-years give the same figures on every machine. The fit is held to scipy's in tests/test_m5.py. A tail is usable when its shape lies between shape_min and shape_max: at a shape of 1 or more the tail has no mean cost, below -0.5 the likelihood theory does not hold. One tail per market, all segments together. A tail with a shape below 0 has an end: the fitted cost above a retention beyond it is nil, and a note says so."
   },
   "frequency": {
    "status": "SPEC (excess frequency per 1,000 LY by segment); the thin-segment rule is proposed",

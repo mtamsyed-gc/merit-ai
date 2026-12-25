@@ -34,6 +34,31 @@ def _profile(y, theta):
     return -n * math.log(xi / theta) - s - n, xi
 
 
+def _slope(y, theta):
+    """Slope of the profile log-likelihood in theta, per cost (theta not 0, 1 + theta x cost > 0 for every cost)."""
+    n = len(y)
+    xi = math.fsum(math.log1p(theta * v) for v in y) / n
+    d = math.fsum(v / (1.0 + theta * v) for v in y) / n
+    return 1.0 / theta - d / xi - d
+
+
+def _root(y, theta, top):
+    """theta where the slope of the profile likelihood is nil, looked for next to the top a search on the value found.
+    A likelihood is flat at its top: a search on its value places the top to about eight digits and leaves the rest
+    to the machine's arithmetic (laptop run of 0.8.0: the ninth digit of the shape differed from the cloud's, and with
+    it five tables). The slope crosses zero there, and its crossing is found to the last digits. Returns theta
+    unchanged where there is no crossing to find (the exponential limit, a top on the edge of the range)."""
+    from scipy import optimize
+    w = abs(theta) * 1e-4
+    a, c = theta - w, theta + w
+    if w == 0.0 or abs(theta) < 1e-12 or a <= -1.0 / top:
+        return theta
+    ga, gc = _slope(y, a), _slope(y, c)
+    if not (math.isfinite(ga) and math.isfinite(gc) and ga > 0.0 > gc):
+        return theta
+    return float(optimize.brentq(lambda t: _slope(y, t), a, c, xtol=abs(theta) * 1e-15, rtol=8.9e-16, maxiter=200))
+
+
 def gpd_fit(y):
     """Maximum likelihood for costs above the threshold y (each > 0). Returns a dict: xi (shape), sigma (scale),
     loglik, n, and the large-sample standard errors and correlation of the two (valid for xi > -0.5)."""
@@ -44,7 +69,8 @@ def gpd_fit(y):
         raise ValueError("a tail needs at least two costs above the threshold")
     top, mean = max(y), math.fsum(y) / n
     lo = -1.0 / top * (1.0 - 1e-9)
-    # a first look on a grid in theta x mean (free of the money unit), then the best point's neighbourhood by Brent
+    # a first look on a grid in theta x mean (free of the money unit), then the best point's neighbourhood by Brent,
+    # then the point next to it where the slope is nil (_root)
     grid = sorted({lo * f for f in (0.999, 0.9, 0.7, 0.5, 0.3, 0.1, 0.03, 0.01)} | {0.0} |
                   {(10.0 ** (k / 4.0)) / mean for k in range(-16, 17)})
     val = [_profile(y, t)[0] for t in grid]
@@ -55,7 +81,7 @@ def gpd_fit(y):
         r = optimize.minimize_scalar(lambda t: -_profile(y, t)[0], bounds=(a, c), method="bounded",
                                      options={"xatol": abs(c - a) * 1e-12})
         if -r.fun >= val[b]:
-            theta = float(r.x)
+            theta = _root(y, float(r.x), top)
     ll, xi = _profile(y, theta)
     sigma = mean if abs(theta) < 1e-12 else xi / theta
     out = {"xi": xi, "sigma": sigma, "loglik": ll, "n": n, "se_xi": None, "se_sigma": None, "corr": None}

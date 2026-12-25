@@ -139,7 +139,7 @@ under `dropped`. A text value is kept only when it is on a closed list (`vocabul
   life-years, their mean cost above it and the cost above it per life-year, with 90% ranges; the fitted tail against the
   actual one at several costs; each cedant's claimants against what the others' rates give.
 - **It reads no other model** and is fitted with launcher `14` (model M5), reviewed and released like the others. Its
-  spec (MS-M5 0.1 in `control/models.json`) is **not signed**: every output is stamped so and nothing is released.
+  spec (MS-M5 0.2 in `control/models.json`) is **not signed**: every output is stamped so and nothing is released.
 - **Gates.** A held-out year outside the plan's 5% band and inside the range chance gives the year is a Flag for the
   reviewer to sign, not a pass. The share of cost on claim lines that name no claimant is shown to the owner at G4.4.
 - **Not in it:** trend or indexation of the cost, policy limits, a tail per segment, an aggregate stop loss, a range
