@@ -99,8 +99,10 @@ under `dropped`. A text value is kept only when it is on a closed list (`vocabul
   loss ratios. It is read from the M1 and M2 of the same snapshot, so it is fitted after them and released after them.
 - All three are specified in `control/models.json`. Version 0.1 of the specs is recorded as accepted on the owner's reply of
   24 December; the versions in force (0.3 for M1, 0.5 for M2) carry what the build, its reviews and the laptop runs changed
-  and are **not signed**, so every output is
-  stamped "spec not signed" and no model is released.
+  and were signed by the owner on 25 December 2026 ("Proceed m1 and m2": `control/models.json`, `sign_off`). The spec
+  of M3 (MS-M3 0.2) is **not signed**: its outputs are stamped "spec not signed" and it is not released. A signed spec
+  lets a model be fitted on the pool; a release still needs gates G4 and G5 passed, every Flag signed, and the
+  independent review.
 
 | Step | Launcher | It asks for |
 | --- | --- | --- |

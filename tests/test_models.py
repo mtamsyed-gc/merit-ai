@@ -364,8 +364,14 @@ def refused(fn, word):
     return False
 
 
-# the spec as it stands: not signed
-ok(not models.signed("M1") and not models.signed("M2"), "the specs in the control file are not signed (0.3 waits for the owner)")
+# the specs as they stand: M1 and M2 signed by the owner on 25 Dec 2026, M3 a draft
+ok(models.signed("M1") and models.signed("M2") and not models.signed("M3") and models.stamp("M1") == MD["M1"]["spec_version"]
+   and models.stamp("M3").endswith("(spec not signed)"),
+   "in the control file the specs of M1 and M2 are signed by the owner and stamped plainly; M3's is a draft and stamped so")
+# a draft (in memory): what an unsigned spec does
+for m in models.MODELS:
+    MD[m]["signed_by"], MD[m]["signed_on"] = "", ""
+ok(not models.signed("M1") and not models.signed("M2"), "a spec with no signature is a draft")
 ok(refused(lambda: models.build(P, "M9", fitted_by="A"), "unknown model") and refused(lambda: models.build(P, "M1"), "name")
    and refused(lambda: models.build(P, "M3", fitted_by="A"), "fit M1")
    and refused(lambda: models.build(P, "M1", fitted_by="A", risk_rating="Severe"), "risk rating")

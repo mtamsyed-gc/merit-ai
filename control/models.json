@@ -1,10 +1,10 @@
 {
  "_note": "Model specs (SPEC Stream 4, step 1: one page per model, signed by the owner before the model is fitted on the pool). The owner's copy is the Claude Doc named under 'doc'; this file is what the code reads. Where SPEC decides a value its decision is named; where SPEC is silent the value is a reading of Claude's, marked proposed, written to every model manifest and listed for the owner in HANDOVER (P4). An unsigned spec lets a model be built and tested on synthetic data only: every output says so, and no version is released.",
- "version": "MD-1.11",
+ "version": "MD-1.12",
  "doc": "https://claude.ai/artifact/8FsjG9w7qXYG2YUizFHEYn",
  "unsigned": {
   "status": "proposed",
-  "rule": "A spec with no signed_by and signed_on is a draft. A model fitted under a draft is stamped 'spec not signed' in its manifest, its tables and its card, and release refuses it. SPEC: 'signed by the owner before any code'; the owner's instruction of 2026-12-24 12:08 was to build every phase on synthetic data and stop only where his input is needed, so the code is built and the signature gates the pool and the release. Versions 0.1 were accepted in words (sign_off); versions 0.2 carry the changes the build made since and wait for him.",
+  "rule": "A spec with no signed_by and signed_on is a draft. A model fitted under a draft is stamped 'spec not signed' in its manifest, its tables and its card, and release refuses it. SPEC: 'signed by the owner before any code'; the owner's instruction of 2026-12-24 12:08 was to build every phase on synthetic data and stop only where his input is needed, so the code is built and the signature gates the pool and the release. What the owner has signed, and in which words, is under sign_off. A spec that changes after its signature gets a new version and is a draft again until he signs it (tests/test_control.py holds signed_by to a record that names the version in force).",
   "stamp": "spec not signed"
  },
  "common": {
@@ -90,8 +90,8 @@
  },
  "M1": {
   "spec_version": "MS-M1 0.3",
-  "signed_by": "",
-  "signed_on": "",
+  "signed_by": "owner",
+  "signed_on": "2026-12-25",
   "name": "Trend and projection",
   "approved_use": "Market trend and projected cost per member per month, as a benchmark. It does not replace the 10% pricing default until M1 has passed G5 and the D-5 conditions hold.",
   "prohibited_use": "Any decision about an individual member. Any client figure that has not passed G6 and G7.",
@@ -197,8 +197,8 @@
  },
  "M2": {
   "spec_version": "MS-M2 0.5",
-  "signed_by": "",
-  "signed_on": "",
+  "signed_by": "owner",
+  "signed_on": "2026-12-25",
   "name": "Multivariate relativities",
   "approved_use": "Market relativities by rating factor, and the expected cost on a client's own mix once M3 and G6 are in place.",
   "prohibited_use": "Any decision about an individual member. A client figure without the credibility step of Stream 6.",
@@ -545,6 +545,16 @@
     "on": "2026-12-24 15:50 Dubai",
     "words": "Proceed as per your recommendations",
     "reading": "Answer to 'Sign off the model specs: accept or change the 21 choices'. Read as: version 0.1 accepted, every choice as proposed."
+   },
+   {
+    "specs": [
+     "MS-M1 0.3",
+     "MS-M2 0.5"
+    ],
+    "by": "owner",
+    "on": "2026-12-25 10:16 Dubai",
+    "words": "Proceed m1 and m2",
+    "reading": "Written in the build thread after he was told that seven specs wait for his signature in the spec document. Read as: his signature on the specs of M1 and M2 as they stand in that document (MS-M1 0.3, MS-M2 0.5), every choice as written; the other five specs are not signed. The rules marked proposed inside the two specs stay marked, and their owner questions stay open for him to change: a change makes a new spec version, which is a draft until he signs it. He was told of this reading in the same hour and can take it back in a word."
    }
   ],
   "changes_since": {

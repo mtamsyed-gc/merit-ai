@@ -21,6 +21,7 @@
   {"label": "Explain M3, credibility", "doc": "docs/explain/M3.md"},
   {"label": "Explain M4, reserve ranges", "doc": "docs/explain/M4.md"},
   {"label": "Explain M5, large claims", "doc": "docs/explain/M5.md"},
+  {"label": "Release notes 0.10.3", "doc": "docs/RELEASE_NOTES_0.10.3.md"},
   {"label": "Release notes 0.10.2", "doc": "docs/RELEASE_NOTES_0.10.2.md"},
   {"label": "Release notes 0.10.1", "doc": "docs/RELEASE_NOTES_0.10.1.md"},
   {"label": "Release notes 0.10.0", "doc": "docs/RELEASE_NOTES_0.10.0.md"},

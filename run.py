@@ -524,9 +524,11 @@ def cmd_model_demo(a):
             failed.append(f"{M}: before the review stopped at {stops}, after it G4 {mm['g4']}, G5 {mm['g5']}")
         say(f"    card: {out / models.CARD}")
         try:
-            models.release(pool_m, M, sid_m, gates.load_signoffs(so))
+            models.release(pool_m, M, sid_m, gates.load_signoffs(so), released="2026-01-01T00:00:00Z")
             if not models.signed(M):
                 failed.append(f"{M}: released although its spec is not signed")
+            else:
+                say(f"    release: recorded on this made-up pool. Spec {S['spec_version']} is signed by the owner.")
         except models.ModelError as e:
             say(f"    release: refused, as it must be. {e}")
     say(f"{N}/{N} Summary ...")
