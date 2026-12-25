@@ -57,6 +57,18 @@ def copy_run(pack_dir, code="C01"):
     return d / "04_Outputs"
 
 
+def page(pool_dir):
+    """What the Merit AI page is given of a pool after the base tables: (later, gate), read as the page's server reads
+    them (ui/meritai/meritai_plugin.py). gate(g) returns the subjects of gate g."""
+    for p in (ROOT / "ui" / "kit", ROOT / "ui" / "meritai"):
+        if str(p) not in sys.path:
+            sys.path.insert(0, str(p))
+    import serve
+    tool = serve.PageTool(ROOT / "ui" / "meritai" / "manifest.json", Path(pool_dir))
+    pl = tool.plugin()
+    return pl.later(tool), lambda g: pl.api_gate(tool, {"gate": g})["subjects"]
+
+
 # ---------------------------------------------------------------------------------------------- P2 helpers
 BASIS = {"premium_vat": "excluded", "premium_fees": "included", "claims_amount": "payer_share",
          "claims_pre_adjudication": "excluded", "fronted_business": "none"}
@@ -232,13 +244,13 @@ def variety_pool():
 
 
 # ---------------------------------------------------------------------------------------------- P3 helpers
-def sign_flags(runs, path, role):
+def sign_flags(runs, path, role, who="tester"):
     """Record a sign-off for every Flag of these gate runs (tests only: a person signs each one on a real pool)."""
     from meritai import gates
     for r in runs:
         for x in r.results:
             if x.status == "FLAG" and not x.signed:
-                gates.add_signoff(path, x.check_id, r.subject, x.fingerprint(), "tester", role, "synthetic test",
+                gates.add_signoff(path, x.check_id, r.subject, x.fingerprint(), who, role, "synthetic test",
                                   date="2026-01-01")
     return gates.load_signoffs(path)
 
@@ -281,3 +293,16 @@ def rehash_base(base_dir):
     man = json.loads(mf.read_text(encoding="utf-8"))
     man["files"] = {f: export.sha256_file(Path(base_dir) / f) for f in man["files"]}
     mf.write_text(json.dumps(man, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def draft_specs():
+    """Every model spec a draft, in memory only. The suites walk the unsigned road first and sign in memory where a
+    step needs a signed spec, so what they show does not depend on which specs the owner has signed in
+    control/models.json. Returns what the control file holds: {block: (signed_by, signed_on)}."""
+    from meritai import control
+    was = {}
+    for k, v in control.load("models").items():
+        if isinstance(v, dict) and "spec_version" in v:
+            was[k] = (str(v.get("signed_by", "")).strip(), str(v.get("signed_on", "")).strip())
+            v["signed_by"], v["signed_on"] = "", ""
+    return was

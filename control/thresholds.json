@@ -1,6 +1,6 @@
 {
  "_note": "Gate thresholds (SPEC gate tables; DECIDED values from SPEC 'Decisions needed' override proposed ones). Keyed by check id. Changing a value is a recorded decision: bump 'version' and log it in HANDOVER.md.",
- "version": "TH-1.6",
+ "version": "TH-1.7",
  "checks": {
   "G1.1": {
    "contract_version_missing_level": "Flag",
@@ -112,7 +112,10 @@
   },
   "G6.4": {
    "out_of_domain_share_max": 0.1,
-   "z_low": 0.3
+   "z_low": 0.3,
+   "_cost_not_in_result": "owner 2026-12-24 22:31 Dubai (Q84): the client's cost in benefit groups the models do not cover is a Flag for the client actuary above flag_above of the client's cost and a Stop above stop_above",
+   "cost_not_in_result_flag_above": 0.02,
+   "cost_not_in_result_stop_above": 0.1
   }
  },
  "credibility": {

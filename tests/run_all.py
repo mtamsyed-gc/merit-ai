@@ -23,6 +23,11 @@ def main():
         print(f"{status}  {s.stem:28s} {time.time() - t:6.1f} s")
         if r.returncode != 0:
             failed.append(s.stem)
+            # the checks that failed, whole, before the tail of the output (a long suite's tail can cut them off:
+            # laptop run of 0.8.0)
+            for ln in r.stdout.splitlines():
+                if ln.lstrip().startswith("FAIL"):
+                    print(ln)
             print(r.stdout[-4000:])
             print(r.stderr[-4000:])
     print(f"\n{len(suites) - len(failed)}/{len(suites)} suites passed in {time.time() - t0:.0f} s")

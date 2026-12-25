@@ -66,6 +66,12 @@ ok(all((ROOT / a["launcher"].replace("\\", "/")).exists() and f"card-{k}" == a["
 named = " ".join(f["how"] for f in fns) + html + " ".join(a["launcher"] for a in man["actions"].values()) + man["launcher"]
 ok(all(p.name in named for p in (ROOT / "launchers").glob("*.cmd")), "every launcher is on the page")
 ok(all((ROOT / d["doc"]).exists() for d in man["help_docs"]) and (ROOT / man["help_doc"]).exists(), "every guide exists")
+specs = {m: v["spec_version"] for m, v in control.load("models").items() if isinstance(v, dict) and re.fullmatch(r"M\d", m) and v.get("spec_version")}
+notes = {m: (ROOT / "docs" / "explain" / f"{m}.md") for m in specs}
+ok(sorted(specs) == ["M1", "M2", "M3", "M4", "M5"] and all(p.exists() and f"spec {specs[m]} " in p.read_text(encoding="utf-8") for m, p in notes.items())
+   and all(f"docs/explain/{m}.md" in {d["doc"] for d in man["help_docs"]} for m in specs)
+   and all(f"| {specs[m]} |" in (ROOT / "docs" / "explain" / "README.md").read_text(encoding="utf-8") for m in specs),
+   "each built model has its one-page note for a client talk, among the guides, written for the model's spec version in force")
 phases = {f["after"] for f in fns if f["group"] == "predict"}
 ok(phases == {"P3", "P4", "P5", "P6", "P7"} and {c["phase"] for c in control.checks().values()} <= phases | {"P1", "P2"}, "each later phase has its card")
 raw = (ROOT / "launchers" / "06_Merit_AI_page.cmd").read_bytes()
@@ -151,8 +157,25 @@ rules = base.rules_by_status()
 ok([x["name"] for x in c["rules"]["open"]] == rules["open"] and [x["name"] for x in c["rules"]["proposed"]] == rules["proposed"], "open and proposed rules are the control files'")
 ok(sum(x["built"] for x in c["checks"]) == len(__import__("meritai.gates", fromlist=["x"]).built()) and len(c["checks"]) == 48, "built checks are the registry's")
 
+# the steps after the base tables: this pool has none yet, and the page says so (pools that have them: test_selftest,
+# test_load and test_monitor read their own as the page does)
+L = call("/api/plugin/later")[1]
+ok(set(L["stages"].values()) == {"none"} and L["bench"] == [] and L["models"] == [] and L["clients"] == [] and L["published_now"] is None
+   and L["monitoring"] == {"runs": [], "tickets": [], "open": 0, "cycles": []} and set(P["later"].values()) == {0},
+   "nothing built after the base tables: every later state reads 'not run', and nothing is made up")
+ok(all(call(f"/api/plugin/gate?gate={g}")[1]["subjects"] == [] for g in ("G3", "G4", "G5", "G6", "G7"))
+   and call("/api/plugin/gate?gate=G8")[0] >= 400, "gates G3 to G7 have no subject yet; a gate that does not exist is refused")
+ok({f"card-g{n}" for n in range(1, 8)} | {"card-later"} <= {f["card"] for f in fns}
+   and all(f'"card-" + g.toLowerCase()' in html or f["card"] in html for f in fns if f["card"].startswith("card-g") or f["card"] == "card-later")
+   and all(g in html for g in ("G3:", "G4:", "G5:", "G6:", "G7:")),
+   "each gate and the card 'Where they stand' has its entry in the function map and its card on the page")
+import meritai_plugin  # noqa: E402
+ok(meritai_plugin._worst(["PASS", "FLAG"]) == "flag" and meritai_plugin._worst(["PASS", "STOP", "FLAG"]) == "stop"
+   and meritai_plugin._worst(["PASS", None]) == "none" and meritai_plugin._worst(["PASS", "PASS"]) == "ok" and meritai_plugin._worst([]) == "none",
+   "a state shown for several gate outcomes is the gravest of them, and an outcome that is not there counts as not run")
+
 names = [x["name"].lower() for x in truth["cedants"].values()]
-seen = json.dumps([call(p)[1] for p in ("/api/state", "/api/plugin/gate?gate=G1", "/api/plugin/gate?gate=G2", "/api/log")]).lower()
+seen = json.dumps([call(p)[1] for p in ("/api/state", "/api/plugin/gate?gate=G1", "/api/plugin/gate?gate=G2", "/api/plugin/later", "/api/log")]).lower()
 ok(not any(n in seen for n in names), "no cedant name in anything the page is given")
 ok({p.name for p in pl.iterdir()} <= {"submissions", "register", "gate_reports", "snapshots", "base", "staging"}, "the page leaves no file of its own in the pool")
 ok(any(serve.STATE.rglob("*.log")), "its logs are in its own folder")

@@ -106,6 +106,18 @@ ok(len(s1["submissions"]) == 3 and set(s1["current"]) == {"P001", "P002"} and no
    "snapshot: 3 live submissions, 2 cedants, gate G1 complete, each with its use")
 cur2 = next(s for s in s1["submissions"] if s["folder"] == s1["current"]["P002"])
 ok(cur2["valuation_date"] == "2026-06-30", "current = the latest valuation of the cedant")
+# the pool without one client (Stream 6 step 2): a snapshot of its own, never the pool's latest
+sw = pool.snapshot(pl, created="2026-02-03T00:00:00Z", without=["P002"])
+ok(sw["snapshot_id"] != s1["snapshot_id"] and set(sw["current"]) == {"P001"} and sw["without"] == ["P002"]
+   and all(s["pool_id"] == "P001" for s in sw["submissions"]) and pool.load_snapshot(pl, sw["snapshot_id"])["without"] == ["P002"]
+   and pool.load_snapshot(pl)["snapshot_id"] == s1["snapshot_id"] and pool.verify_snapshot(pl, sw) == [],
+   "a snapshot without one cedant lists none of its submissions, says so, and is not taken for the latest snapshot of the pool")
+for bad_ in (["P009"], ["P001", "P002"]):
+    try:
+        pool.snapshot(pl, without=bad_)
+        ok(False, f"a snapshot without {bad_} is refused")
+    except pool.PoolError as e:
+        ok("not a cedant" in str(e) or "no live submission" in str(e), f"a snapshot without {bad_} is refused, said plainly")
 con = pool.connect(pl, s1)
 n_all = con.execute("SELECT count(*) FROM sub_dim_life WHERE pool_id = 'P002'").fetchall()[0][0]
 n_cur = con.execute("SELECT count(*) FROM cur_dim_life WHERE pool_id = 'P002'").fetchall()[0][0]

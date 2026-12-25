@@ -18,7 +18,7 @@ import json
 from pathlib import Path
 
 from . import VERSION
-from . import bench, control, export, position
+from . import bench, client, control, export, models, position
 
 WORKBOOK = "Merit_AI_benchmark_pack_{pool_id}.xlsx"
 FIG_COLS = ["figure_id", "sheet", "cell", "label", "value", "shown", "table", "key", "column", "badge", "badge_cell",
@@ -44,6 +44,80 @@ def nice(text):
     return " x ".join(names.get(x, x) for x in str(text).split(" x "))
 
 
+def sheets(with_prediction):
+    """The sheets of the template, in order; a pack that carries a prediction has its sheet after the benchmarks."""
+    P = cfg()
+    out = list(P["sheets"])
+    if with_prediction:
+        out.insert(out.index(P["prediction"]["after"]) + 1, P["prediction"]["sheet"])
+    return out
+
+
+def prediction_dir(client_dir, scenario):
+    return Path(client_dir) / "prediction" / scenario
+
+
+def in_force(pman):
+    """Was this prediction made under the spec of the client run and the control files that are in force now?"""
+    return pman.get("spec_version") == client.spec()["spec_version"] \
+        and pman.get("control") == {n: control.load(n)["version"] for n in models.CONTROL}
+
+
+def prediction_notes(pman, rows):
+    """The lines under the figures of the Prediction sheet, in the words of control/pack.json (no amount among them)."""
+    Q = cfg()["prediction"]
+    N, f = Q["notes"], pman["form"]
+    level = f"{control.load('models')['common']['interval_level']:.0%}"
+    out = [N["models"].format(models="; ".join(v["model_version"] for _m, v in sorted(pman["models"].items())), by=f["prepared_by"]),
+           N["interval"].format(level=level),
+           N["trend_model"] if f.get("trend") is None else N["trend_typed"],
+           N["rate_typed"] if f.get("rate_change") else N["rate_none"]]
+    if f.get("target_start"):
+        out.append(N["target_typed"])
+    if f.get("as_of_typed"):
+        out.append(N["as_of_typed"].format(date=f["as_of"]))
+    for k in sorted(pman["not_included"]):
+        if k not in Q["not_included"]:
+            raise bench.BenchError(Q["refused"]["note"].format(item=k))
+        if Q["not_included"][k]:
+            out.append(Q["not_included"][k])
+    for x in rows:
+        seg = f"{x['market']} - {x['segment']}"
+        if x["status"] != "predicted":
+            out.append(N["not_predicted"].format(segment=seg))
+            continue
+        if x.get("projected_lr", "") == "":
+            out.append(N["no_premium"].format(segment=seg))
+        out.append(N["benefits_in"].format(segment=seg, inside=x["benefits_in_result"]))
+        if x.get("benefits_not_in_result", "") != "":
+            out.append(N["benefits_out"].format(segment=seg, names=x["benefits_not_in_result"]))
+    return out
+
+
+def _prediction(pool_id, cdir, snapshot_id, scenario):
+    """The prediction a pack may carry (pack.json prediction.rule), or a refusal. Returns (rows, manifest, folder)."""
+    R = cfg()["prediction"]["refused"]
+    d = prediction_dir(cdir, scenario)
+    if not client.signed():
+        raise bench.BenchError(R["unsigned"])
+    if not (d / client.MANIFEST).exists() or not (d / "prediction.csv").exists():
+        raise bench.BenchError(R["none"].format(pool_id=pool_id, scenario=scenario, snapshot=snapshot_id))
+    man = json.loads((d / client.MANIFEST).read_text(encoding="utf-8"))
+    if not man.get("spec_signed"):
+        raise bench.BenchError(R["unsigned"])
+    if man.get("client") != pool_id or man.get("client_snapshot") != snapshot_id or man.get("form", {}).get("scenario") != scenario:
+        raise bench.BenchError(R["other"].format(pool_id=pool_id, scenario=scenario, snapshot=snapshot_id))
+    if man.get("g6") != "PASS":
+        raise bench.BenchError(R["g6"].format(outcome=man.get("g6", "not run")))
+    if not in_force(man):
+        raise bench.BenchError(R["stale"].format(scenario=scenario))
+    rows = _read(d / "prediction.csv")
+    if not any(r["status"] == "predicted" for r in rows):
+        raise bench.BenchError(R["nothing"].format(scenario=scenario))
+    prediction_notes(man, rows)                # refuses here, before anything is written, when the template lacks an entry
+    return rows, man, d
+
+
 def _read(path):
     with open(path, newline="", encoding="utf-8") as f:
         return list(csv.DictReader(f))
@@ -54,14 +128,18 @@ def _addr(row, col):
     return xl_rowcol_to_cell(row, col)
 
 
-def build(pool_dir, pool_id, snapshot_id=None, prepared_by="", client_name=""):
-    """Build the pack of one client and run gate G7 on it. Returns (manifest, folder, GateRun)."""
+def build(pool_dir, pool_id, snapshot_id=None, prepared_by="", client_name="", scenario=None, signoffs=None, as_of=None):
+    """Build the pack of one client and run gate G7 on it. Returns (manifest, folder, GateRun).
+    scenario: the name of a prediction of this client (meritai/client.py) to carry as its own sheet; None for none.
+    signoffs: the sign-off rows, for the signed Flags of gate G6 on that prediction (gate G7 runs G6 again).
+    as_of: the day gate G7 holds the review dates of the prediction's models against; None for today."""
     import xlsxwriter
     from . import gates
     P = cfg()
     if not str(prepared_by).strip():
         raise bench.BenchError("a pack names who prepared it")
     pm, cdir = position.build(pool_dir, pool_id, snapshot_id)
+    pred = _prediction(pool_id, cdir, pm["snapshot_id"], str(scenario).strip()) if str(scenario or "").strip() else None
     out = cdir / "pack"
     out.mkdir(parents=True, exist_ok=True)
     for f in out.iterdir():
@@ -166,6 +244,35 @@ def build(pool_dir, pool_id, snapshot_id=None, prepared_by="", client_name=""):
         figure(ws, i, 3, float(b["pool_value"]), P["measure_format"][b["measure"]],
                L["benchmark_figure"].format(dimension=nice(b["dimension"]), value=b["value"], label=b["label"]),
                "client_benchmarks.csv", f"{b['cell_id']}|{b['measure']}", "pool_value", b["badge"], 4, b["basis"], 6)
+    if pred:
+        Q = P["prediction"]
+        prow, pman, _pd = pred
+        ws = wb.add_worksheet(Q["sheet"])
+        ws.set_column(0, 0, 52)
+        ws.set_column(1, 1, 18)
+        ws.set_column(2, 2, 12)
+        ws.set_column(3, 3, 110)
+        r = 0
+        level = f"{control.load('models')['common']['interval_level']:.0%}"
+        for x in prow:
+            if x["status"] != "predicted":
+                continue
+            key = f"{x['market']}|{x['segment']}"
+            ws.write_string(r, 0, Q["title"].format(segment=f"{x['market']} - {x['segment']}", start=x["target_from"],
+                                                    scenario=pman["form"]["scenario"]), bold)
+            ws.write_row(r + 1, 0, Q["head"], bold)
+            r += 2
+            for col, label, kind, basis in Q["rows"]:
+                if x.get(col, "") == "" or (col in Q["premium_rows"] and x.get("projected_premium", "") == ""):
+                    continue
+                label = label.format(level=level)
+                ws.write_string(r, 0, label)
+                figure(ws, r, 1, float(x[col]), kind, label, "prediction.csv", key, col, x["badge"], 2, basis.format(level=level), 3)
+                r += 1
+            r += 1
+        ws.write_string(r, 0, Q["notes_head"], bold)
+        for i, line in enumerate(prediction_notes(pman, prow), r + 1):
+            ws.write_string(i, 0, line)
     for sheet, head, lines in (("Limitations", L["limitations_head"], P["limitations"]),
                                ("Disclaimer", L["disclaimer_head"], P["disclaimer"])):
         ws = wb.add_worksheet(sheet)
@@ -195,12 +302,34 @@ def build(pool_dir, pool_id, snapshot_id=None, prepared_by="", client_name=""):
             lines.append(N["raw"].format(raw_ratio=by[(key, "raw_ratio")]))
         if (key, "a_e") in by and (key, "pool_a_e") in by:
             lines.append(N["balance"].format(pool_a_e=by[(key, "pool_a_e")]))
+    if pred:
+        Q = P["prediction"]
+        byp = {(x["key"], x["column"]): x["shown"] for x in figs if x["table"] == "prediction.csv"}
+        for x in pred[0]:
+            if x["status"] != "predicted":
+                continue
+            key = f"{x['market']}|{x['segment']}"
+            # with a large-loss load the figure is no capped cost, and the sentence must not call it one
+            said = Q["narrative_with_load"] if x.get("large_loss_per_ly", "") != "" else Q["narrative"]
+            lines.append(said.format(segment=x["segment"], result=byp[(key, "result")], result_lo=byp[(key, "result_lo")],
+                                     result_hi=byp[(key, "result_hi")], badge=x["badge"]))
+            if (key, "projected_lr") in byp:
+                lines.append(Q["narrative_lr"].format(projected_lr=byp[(key, "projected_lr")], lr_lo=byp[(key, "lr_lo")],
+                                                      lr_hi=byp[(key, "lr_hi")]))
     lines += [N["close"], ""]
     (out / "narrative.md").write_text("\n".join(lines), encoding="utf-8", newline="\n")
-    return _gate(pool_dir, pool_id, pm, cdir, out, prepared_by, built=True)
+    carried = None
+    if pred:
+        _rows, pman, pdir = pred
+        carried = {"scenario": pman["form"]["scenario"], "prior_snapshot": pman["prior_snapshot"],
+                   "prepared_by": pman["form"]["prepared_by"], "spec_version": pman["spec_version"],
+                   "manifest_sha256": export.sha256_file(pdir / client.MANIFEST), "files": pman["files"],
+                   "models": {m: v["model_version"] for m, v in sorted(pman["models"].items())},
+                   "spec": pman.get("spec", ""), "rule": P["prediction"]["rule"]}
+    return _gate(pool_dir, pool_id, pm, cdir, out, prepared_by, built=True, prediction=carried, signoffs=signoffs, as_of=as_of)
 
 
-def _gate(pool_dir, pool_id, pm, cdir, out, prepared_by=None, built=False):
+def _gate(pool_dir, pool_id, pm, cdir, out, prepared_by=None, built=False, prediction=None, signoffs=None, as_of=None):
     from . import gates
     name = WORKBOOK.format(pool_id=pool_id)
     mf = out / "pack_manifest.json"
@@ -212,10 +341,14 @@ def _gate(pool_dir, pool_id, pm, cdir, out, prepared_by=None, built=False):
            "meritai_version": VERSION, "workbook": name, "wording": cfg()["status"],
            "control": {**pm["control"], "pack": cfg()["version"]},
            "proposed_rules_in_use": pm["proposed_rules_in_use"] + (["pack.wording"] if cfg()["status"] == "proposed" else []),
-           "large_claim_cap": pm.get("large_claim_cap", {}), "files": now}
+           "large_claim_cap": pm.get("large_claim_cap", {}), "files": now,
+           "prediction": prediction if built else old.get("prediction")}       # set by the build only
+    if man["prediction"] and cfg()["prediction"]["status"] == "proposed":
+        man["proposed_rules_in_use"] = man["proposed_rules_in_use"] + ["pack.prediction"]
     mf.write_text(json.dumps(man, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     ctx = {"pool_dir": Path(pool_dir), "pool_id": pool_id, "client_dir": cdir, "pack_dir": out,
-           "bench_dir": Path(pool_dir) / "bench" / pm["snapshot_id"]}
+           "bench_dir": Path(pool_dir) / "bench" / pm["snapshot_id"], "signoffs": signoffs or [],
+           "as_of": as_of or dt.date.today().isoformat()}
     run = gates.run_gate("G7", ctx, f"{pool_id}@{pm['snapshot_id']}")
     man["g7"] = run.outcome
     mf.write_text(json.dumps(man, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
@@ -223,7 +356,7 @@ def _gate(pool_dir, pool_id, pm, cdir, out, prepared_by=None, built=False):
     return man, out, run
 
 
-def review(pool_dir, pool_id, reviewer, snapshot_id=None, date=None):
+def review(pool_dir, pool_id, reviewer, snapshot_id=None, date=None, signoffs=None):
     """Record the second actuary's review of the pack as it stands, then run gate G7 again."""
     reg, bm, _ = bench.published(pool_dir, snapshot_id)
     cdir = Path(pool_dir) / "client" / bm["snapshot_id"] / pool_id
@@ -238,6 +371,8 @@ def review(pool_dir, pool_id, reviewer, snapshot_id=None, date=None):
         raise bench.BenchError("the pack's manifest does not say which files the build wrote: build the pack again")
     if str(reviewer).strip().lower() == str(man.get("prepared_by", "")).strip().lower():
         raise bench.BenchError("the reviewer is a second actuary: not the person who prepared the pack")
+    if man.get("prediction") and str(reviewer).strip().lower() == str(man["prediction"].get("prepared_by", "")).strip().lower():
+        raise bench.BenchError(cfg()["prediction"]["refused"]["reviewer"])
     (out / REVIEW).write_text(json.dumps({"reviewer": reviewer.strip(), "role": control.load("gates")["gates"]["G7"]["signer"],
                                           "date": date or dt.date.today().isoformat(),
                                           "files": {f: export.sha256_file(out / f)
@@ -245,4 +380,4 @@ def review(pool_dir, pool_id, reviewer, snapshot_id=None, date=None):
                                          indent=1, sort_keys=True) + "\n",
                               encoding="utf-8", newline="\n")
     pm = json.loads((cdir / "position_manifest.json").read_text(encoding="utf-8"))
-    return _gate(pool_dir, pool_id, pm, cdir, out)
+    return _gate(pool_dir, pool_id, pm, cdir, out, signoffs=signoffs, as_of=date)

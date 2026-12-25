@@ -28,11 +28,39 @@ Commands
                                   (a workbook) and run gate G7
   review --pool DIR --pool-id P --reviewer NAME [--snapshot ID]
                                   record the second actuary's review of that pack and run gate G7 again
+  model MODEL --pool DIR --fitted-by NAME [--owner NAME] [--risk-rating High|Medium|Low] [--next-review YYYY-MM-DD]
+        [--target YYYY-MM] [--target-months N] [--snapshot ID] [--signoffs FILE]
+                                  fit model M1 (trend and projection), M2 (relativities), M3 (expected loss ratio by
+                                  policyholder), M4 (reserve ranges) or M5 (large loss and tail) on a snapshot's base
+                                  tables, write its tables,
+                                  its card and its inventory entry, and run gates G4 and G5
+  model-gate MODEL --pool DIR [--snapshot ID] [--signoffs FILE]
+                                  run gates G4 and G5 again on the model as fitted (after a Flag was signed); no fit
+  model-review MODEL --pool DIR --reviewer NAME [--snapshot ID] [--signoffs FILE]
+                                  the independent reviewer's sign-off: fits the model again, compares every file,
+                                  records the review and runs the gates again
+  model-release MODEL --pool DIR [--snapshot ID] [--signoffs FILE]
+                                  release the model version: spec signed, G4 and G5 passed, files as reviewed
+  model-withdraw MODEL --pool DIR --snapshot ID --reason TEXT
+                                  mark a model version withdrawn in the inventory; its files are kept
+  model-demo [--out DIR]          write the models' demonstration pool (planted effects, six made-up cedants), fit M1,
+                                  M2 and M3 on it, M4 on a second, smaller pool with planted reporting delays
+                                  (DIR_reserves) and M5 on a third with planted large claimants (DIR_large), sign
+                                  every Flag as a made-up person, review each model
+  monitor --pool DIR --run-by NAME [--snapshot ID] [--as-of YYYY-MM-DD]
+                                  monitoring of the released models (the champion) on a later snapshot: actual against
+                                  expected, factor mix, trend, new cedants; writes the readings, opens a review ticket
+                                  for each trigger and keeps the champion and challenger log. Fits nothing
+  ticket-close TICKET --pool DIR --closed-by NAME --resolution TEXT
+                                  close a review ticket of the monitoring, with what was done
+  window --pool DIR --decided-by NAME [--snapshot ID] [--as-of YYYY-MM-DD]
+                                  the quarterly publication window (D-10): new benchmark version, or the published
+                                  one carried forward. Records the decision; publishes nothing
   page [--pool DIR] [--port N] [--no-browser]
                                   open the Merit AI page in the browser on a pool folder (default: the self-test's
                                   demonstration pool); this computer only, stops when the window is closed
 
-Every check of gates G1, G2, G3 and G7 is built. --allow-incomplete is for a gate that still has a check to build: it lets a
+Every check of the seven gates is built. --allow-incomplete is kept for a gate that has a check still to build: it lets a
 run through as "PASS (incomplete)", and the register, the snapshot and the base manifest carry that label.
 A run whose claims match rate falls in the middle band of D-2 (thresholds.json G1.3) is loaded as "restricted"
 (check G1.3): the register, the snapshot and the base manifest carry it, and it feeds level benchmarks only.
@@ -58,7 +86,8 @@ if _missing:
     print("Install once in a normal PowerShell window:  py -m pip install --user -r requirements.txt")
     sys.exit(5)
 
-from meritai import VERSION, base, bench, contract, control, discover, export, gates, pool, synth  # noqa: E402
+from meritai import VERSION, base, bench, client, contract, control, discover, export, gates, modeldata, modeldemo, models, pool, synth  # noqa: E402
+from meritai import monitor, refresh  # noqa: E402
 from meritai import pack as client_pack  # noqa: E402
 from meritai.checks.g1 import match_band  # noqa: E402
 
@@ -76,12 +105,12 @@ def _show(g):
             say(f"             to sign: check {x.check_id}, subject {g.subject}, fingerprint {x.fingerprint()}")
 
 
-def _sign_all(runs, path, role):
+def _sign_all(runs, path, role, who="Self Test"):
     """Self-test only: sign every Flag of these gate runs as a made-up person, so the chain can be shown to its end."""
     for r in runs:
         for x in r.results:
             if x.status == "FLAG" and not x.signed:
-                gates.add_signoff(path, x.check_id, r.subject, x.fingerprint(), "Self Test", role,
+                gates.add_signoff(path, x.check_id, r.subject, x.fingerprint(), who, role,
                                   "self-test on made-up data", date="2026-01-01")
     return gates.load_signoffs(path)
 
@@ -189,6 +218,7 @@ def cmd_selftest(a):
                 + (f"{float(p['a_e']):.2f}" if p["a_e"] else "not given: on this small made-up pool one cedant holds more "
                    "than half of the claims, so no market rate by member attribute may be shown to a client")
                 + (f"; client / market before mix {float(p['raw_ratio']):.2f}" if p["raw_ratio"] else ""))
+    say("    Models M1 and M2 have their own demonstration, on a larger made-up pool: launchers\\19_Model_demonstration.cmd")
     say(f"SELF-TEST PASSED ({len(snap['current'])} cedants in the pool, {len(restricted)} of them restricted, {len(held)} "
         f"held back at G1 as planted; benchmarks published and one client pack released, every Flag signed by a "
         f"made-up person: on a real pool a person reviews each one)")
@@ -343,13 +373,16 @@ def cmd_withdraw(a):
 
 def cmd_pack(a):
     try:
-        man, out, run = client_pack.build(a.pool, a.pool_id, a.snapshot, prepared_by=a.prepared_by, client_name=a.client_name or "")
+        man, out, run = client_pack.build(a.pool, a.pool_id, a.snapshot, prepared_by=a.prepared_by, client_name=a.client_name or "",
+                                          scenario=a.scenario or None, signoffs=gates.load_signoffs(a.signoffs))
     except (bench.BenchError, pool.PoolError) as e:
         say(f"Not built: {e}")
         return 2
     say(f"  {run.subject}: {run.outcome}")
     _show(run)
     say(f"client pack: {out / man['workbook']}   G7 report: {out / 'G7.xlsx'}")
+    if man.get("prediction"):
+        say(f"  It carries the prediction of scenario {man['prediction']['scenario']} (prior snapshot {man['prediction']['prior_snapshot']}).")
     if man["wording"] != "decided":
         say("  The pack's wording is a draft that the owner has not approved; its cover says so.")
     return _outcome(run)
@@ -357,7 +390,7 @@ def cmd_pack(a):
 
 def cmd_review(a):
     try:
-        man, out, run = client_pack.review(a.pool, a.pool_id, a.reviewer, a.snapshot)
+        man, out, run = client_pack.review(a.pool, a.pool_id, a.reviewer, a.snapshot, signoffs=gates.load_signoffs(a.signoffs))
     except (bench.BenchError, pool.PoolError) as e:
         say(f"Not recorded: {e}")
         return 2
@@ -365,6 +398,240 @@ def cmd_review(a):
     _show(run)
     say(f"client pack: {out / man['workbook']}")
     return _outcome(run)
+
+
+def _model_exit(mm, runs):
+    got = [models.outcome(r, mm["model"]) for r in runs]
+    if "STOP" in got:
+        return 1
+    return 0 if all(x == "PASS" for x in got) else 3
+
+
+def _model_say(mm, out, runs):
+    for run in runs:
+        say(f"  gate {run.gate} for {run.subject}: {models.outcome(run, mm['model'])}")
+        _show(run)
+    if not mm["spec_signed"]:
+        say("  " + modeldata.spec()["texts"]["not_signed"].format(spec=mm["spec_version"]))
+    say(f"model {mm['model_version']}: {out}   card: {out / models.CARD}   reports: G4.xlsx, G5.xlsx")
+
+
+def cmd_model(a):
+    try:
+        tgt = (a.target, a.target_months or modeldata.spec("M1")["projection"]["default_target_months"]) if a.target else None
+        mm, out, runs = models.build_gated(a.pool, a.model, a.snapshot, fitted_by=a.fitted_by, target=tgt,
+                                           signoffs=gates.load_signoffs(a.signoffs), progress=lambda m: say("   " + m),
+                                           owner=a.owner or "", risk_rating=a.risk_rating or "", next_review=a.next_review or "")
+    except (models.ModelError, pool.PoolError, ValueError) as e:
+        say(f"Not fitted: {e}")
+        return 2
+    _model_say(mm, out, runs)
+    say("Next: the model owner signs the G4 Flags and the reviewer the G5 Flags (launcher 12; then launcher 15 runs the "
+        "gates again), then the independent review (launcher 16) and the release (launcher 17).")
+    return _model_exit(mm, runs)
+
+
+def cmd_model_gate(a):
+    try:
+        mm, out, runs = models.gate(a.pool, a.model, a.snapshot, gates.load_signoffs(a.signoffs))
+    except (models.ModelError, pool.PoolError) as e:
+        say(f"Not run: {e}")
+        return 2
+    _model_say(mm, out, runs)
+    if models.released(a.pool, a.model, mm["snapshot_id"]):
+        say("  this version is released and frozen: the gates were run again and nothing was written")
+    return _model_exit(mm, runs)
+
+
+def cmd_model_review(a):
+    try:
+        mm, out, runs = models.review(a.pool, a.model, a.reviewer, a.snapshot, gates.load_signoffs(a.signoffs),
+                                      progress=lambda m: say("   " + m))
+    except (models.ModelError, pool.PoolError) as e:
+        say(f"Not recorded: {e}")
+        return 2
+    say("  fitted again from the same snapshot: every file identical")
+    _model_say(mm, out, runs)
+    return _model_exit(mm, runs)
+
+
+def cmd_model_release(a):
+    try:
+        row = models.release(a.pool, a.model, a.snapshot, gates.load_signoffs(a.signoffs))
+    except (models.ModelError, pool.PoolError) as e:
+        say(f"Not released: {e}")
+        return 2
+    say(f"released: {row['version']} (owner {row['owner']}, risk rating {row['risk_rating']}, next review {row['next_review']})")
+    return 0
+
+
+def cmd_model_withdraw(a):
+    try:
+        row = models.withdraw(a.pool, a.model, a.reason, a.snapshot)
+    except (models.ModelError, pool.PoolError) as e:
+        say(f"Not withdrawn: {e}")
+        return 2
+    say(f"withdrawn: {row['version']}. Its files are kept under models/{row['snapshot_id']}/withdrawn; the model can be fitted again.")
+    return 0
+
+
+def cmd_model_demo(a):
+    """The exits of P4 and P5 on synthetic data: each model through gates G4 and G5 on a pool with planted effects."""
+    D = modeldata.spec()["demonstration"]
+    pl = Path(a.out) if a.out else OUT / "model_demo_pool"
+    say(f"Merit AI {VERSION} model demonstration; synthetic data only")
+    N = len(models.BUILT) + 2
+    R = D["reserves"]
+    pr = pl.parent / (pl.name + "_reserves")
+    pg = pl.parent / (pl.name + "_large")
+    say(f"1/{N} Demonstration pool: {D['life_years']:,} life-years, six made-up cedants, planted trend, seasons, relativities "
+        f"and a level of its own for each policyholder ...")
+    for d in (pl, pr, pg):
+        if d.exists() and any(d.iterdir()):
+            if not modeldemo.is_demo(d):
+                say(f"   {d} holds something that is not a demonstration pool: give an empty folder. Nothing was deleted.")
+                return 2
+            shutil.rmtree(d)
+    sid, truth = modeldemo.build(pl)
+    say(f"    snapshot {sid} in {pl}")
+    rsid, _t = modeldemo.build(pr, reserves=True)
+    say(f"    for M4, a second pool of {R['life_years']:,} life-years with planted reporting delays, two made-up TPAs: "
+        f"snapshot {rsid} in {pr}")
+    gsid, _t = modeldemo.build(pg, large=True)
+    LL = synth.load_plant()["large_loss"]
+    say(f"    for M5, a third pool of {D['large']['life_years']:,} life-years with made-up claimants: {LL['rate_per_1000_ly']} per "
+        f"1,000 life-years above AED {LL['threshold']:,} with a Pareto tail (alpha {LL['pareto_alpha']}): snapshot {gsid} in {pg}")
+    say(f"    planted: visits {truth['frequency_pa']:+.1%} a year, cost per visit {truth['severity_pa']:+.1%} a year, "
+        f"spread between policyholders {truth['policyholder_spread']:.1%}")
+    failed = []
+    for i, M in enumerate(models.BUILT, 2):
+        S = modeldata.spec(M)
+        pool_m, sid_m = {"M4": (pr, rsid), "M5": (pg, gsid)}.get(M, (pl, sid))
+        so = pool_m / "demo_signoffs.json"
+        say(f"{i}/{N} {M} {S['name']}: fit, gates G4 and G5, every Flag signed by a made-up person, independent review ...")
+        mm, out, runs = models.build_gated(pool_m, M, sid_m, fitted_by="Self Test", progress=lambda m: say("      " + m),
+                                           owner="Self Test Owner", risk_rating="Medium", next_review="2027-04-30")
+        stops = [x.check_id for r in runs for x in r.results if x.status == "STOP"]
+        _sign_all([runs[0]], so, control.load("gates")["gates"]["G4"]["signer"], "Self Test Owner")
+        _sign_all([runs[1]], so, control.load("gates")["gates"]["G5"]["signer"], "Self Test Reviewer")
+        mm, out, runs = models.review(pool_m, M, "Self Test Reviewer", sid_m, gates.load_signoffs(so), date="2026-01-01",
+                                      progress=lambda m: None)
+        say("    fitted again for the review: every file identical")
+        for run in runs:
+            say(f"    gate {run.gate}: {models.outcome(run, M)}")
+            _show(run)
+        if stops != ["G5.7"] or (mm["g4"], mm["g5"]) != ("PASS", "PASS"):
+            failed.append(f"{M}: before the review stopped at {stops}, after it G4 {mm['g4']}, G5 {mm['g5']}")
+        say(f"    card: {out / models.CARD}")
+        try:
+            models.release(pool_m, M, sid_m, gates.load_signoffs(so), released="2026-01-01T00:00:00Z")
+            if not models.signed(M):
+                failed.append(f"{M}: released although its spec is not signed")
+            else:
+                say(f"    release: recorded on this made-up pool. Spec {S['spec_version']} is signed by the owner.")
+        except models.ModelError as e:
+            say(f"    release: refused, as it must be. {e}")
+    say(f"{N}/{N} Summary ...")
+    if failed:
+        say("MODEL DEMONSTRATION FAILED: " + "; ".join(failed))
+        return 1
+    say("MODEL DEMONSTRATION PASSED (every model found the planted effects, passed gates G4 and G5 on the pool and came "
+        "out identical when fitted again; every Flag was signed by a made-up person: on a real pool the model owner and "
+        "the independent reviewer read each one)")
+    return 0
+
+
+def cmd_client_prior(a):
+    """The pool without one client: a snapshot that leaves it out, with its base tables and gate G2 (Stream 6 step 2)."""
+    try:
+        snap = pool.snapshot(a.pool, without=[a.pool_id])
+    except pool.PoolError as e:
+        say(f"Not taken: {e}")
+        return 2
+    say(f"snapshot {snap['snapshot_id']} without {a.pool_id}: {len(snap['submissions'])} submissions, {len(snap['current'])} cedants")
+    a.snapshot = snap["snapshot_id"]
+    rc = cmd_base(a)
+    say(f"Next: fit, review and release M1, M2 and M3 on snapshot {snap['snapshot_id']} (launchers 14 to 17, giving this snapshot ID), "
+        f"then the client prediction (launcher 21).")
+    return rc
+
+
+def cmd_client_predict(a):
+    try:
+        man, out, run = client.predict(a.pool, a.pool_id, a.prior_snapshot, a.client_snapshot, prepared_by=a.prepared_by,
+                                       scenario=a.scenario or "base", target_start=a.target or None, rate_change=a.rate_change or 0.0,
+                                       trend=a.trend, as_of=a.as_of, signoffs=gates.load_signoffs(a.signoffs),
+                                       progress=lambda m: say("   " + m))
+    except (client.ClientError, models.ModelError, pool.PoolError) as e:
+        say(f"Not predicted: {e}")
+        return 2
+    say(f"  gate G6 for {run.subject}: {run.outcome}")
+    _show(run)
+    say(f"prediction: {out / 'prediction.md'}   tables: prediction.csv, prediction_policyholders.csv   G6 report: {out / 'G6.xlsx'}")
+    say("  " + modeldata.spec()["client"]["large_loss"]["rule"])
+    return _outcome(run)
+
+
+def _not_later(as_of):
+    """A launcher's as-of date is today or earlier (a date ahead would let a run pick its quarter). '' when it is fine."""
+    import datetime as dt
+    today = dt.date.today().isoformat()
+    try:
+        late = bool(str(as_of or "").strip()) and dt.date.fromisoformat(str(as_of).strip()).isoformat() > today
+    except ValueError:
+        return ""                                  # not a date: the step itself says so
+    return monitor.spec()["texts"]["future"].format(as_of=str(as_of).strip(), today=today) if late else ""
+
+
+def cmd_monitor(a):
+    try:
+        if _not_later(a.as_of):
+            raise monitor.MonitorError(_not_later(a.as_of))
+        man, out = monitor.run(a.pool, a.snapshot, as_of=a.as_of, run_by=a.run_by, progress=say)
+    except (monitor.MonitorError, models.ModelError, pool.PoolError) as e:
+        say(f"Not monitored: {e}")
+        return 2
+    T = monitor.spec()["texts"]
+    say(f"monitoring of snapshot {man['snapshot_id']} against the champion of snapshot {man['champion_snapshot']}, as of {man['as_of']}")
+    for r in monitor._rows(out / "monitor_triggers.csv"):
+        seg = " / ".join(x for x in (r["market"], r["segment"]) if x)
+        say(f"  {r['status']:10s} {r['trigger']}{' ' + r['subject'] if r['subject'] else ''}{' (' + seg + ')' if seg else ''}: "
+            f"{r['reading'] or '-'} against {r['limit'] or '-'}" + (f". Action: {r['action']}" if r["action"] else "")
+            + (f". {r['note']}" if r["note"] else ""))
+    if man["tickets_opened"]:
+        say(f"review ticket(s) opened: {', '.join(man['tickets_opened'])} ({Path(a.pool) / 'monitoring' / 'tickets.csv'})")
+    say(f"champion and challenger: {man['challenger_note'] or T['cycle_written'].format(**man['cycle'])}")
+    if not man["triggers"]["fired"]:
+        say(T["none_fired"])
+    if man["not_tested"]:
+        say(T["some_not_tested"].format(n=man["not_tested"]))
+    if man["snapshots_not_monitored"]:
+        say(T["not_monitored"].format(snapshots=", ".join(man["snapshots_not_monitored"])))
+    say(f"report: {out / 'monitoring.md'}")
+    say("  " + T["prohibited"])
+    return 3 if man["triggers"]["fired"] else 0
+
+
+def cmd_ticket_close(a):
+    try:
+        row = monitor.close_ticket(a.pool, a.ticket, a.closed_by, a.resolution)
+    except monitor.MonitorError as e:
+        say(f"Not closed: {e}")
+        return 2
+    say(f"closed: {row['ticket']} ({row['trigger']}{' ' + row['subject'] if row['subject'] else ''}) by {row['closed_by']}: {row['resolution']}")
+    return 0
+
+
+def cmd_window(a):
+    try:
+        if _not_later(a.as_of):
+            raise refresh.RefreshError(_not_later(a.as_of))
+        row = refresh.window(a.pool, a.decided_by, as_of=a.as_of, snapshot_id=a.snapshot)
+    except (refresh.RefreshError, pool.PoolError) as e:
+        say(f"Not recorded: {e}")
+        return 2
+    say(refresh.words(row))
+    return 0
 
 
 def cmd_signoff(a):
@@ -449,11 +716,65 @@ def main(argv=None):
     s.add_argument("--prepared-by", required=True)
     s.add_argument("--client-name")
     s.add_argument("--snapshot")
+    s.add_argument("--scenario")
+    s.add_argument("--signoffs")
     s = sub.add_parser("review")
     s.add_argument("--pool", required=True)
     s.add_argument("--pool-id", required=True)
     s.add_argument("--reviewer", required=True)
     s.add_argument("--snapshot")
+    s.add_argument("--signoffs")
+    for name in ("model", "model-gate", "model-review", "model-release", "model-withdraw"):
+        s = sub.add_parser(name)
+        s.add_argument("model")
+        s.add_argument("--pool", required=True)
+        s.add_argument("--snapshot", required=name == "model-withdraw")
+        if name == "model-withdraw":
+            s.add_argument("--reason", required=True)
+        else:
+            s.add_argument("--signoffs")
+        if name == "model":
+            s.add_argument("--fitted-by", required=True)
+            s.add_argument("--owner")
+            s.add_argument("--risk-rating")
+            s.add_argument("--next-review")
+            s.add_argument("--target")
+            s.add_argument("--target-months", type=int)
+        if name == "model-review":
+            s.add_argument("--reviewer", required=True)
+    s = sub.add_parser("model-demo")
+    s.add_argument("--out")
+    s = sub.add_parser("client-prior")
+    s.add_argument("pool_id")
+    s.add_argument("--pool", required=True)
+    s.add_argument("--signoffs")
+    s = sub.add_parser("client-predict")
+    s.add_argument("pool_id")
+    s.add_argument("--pool", required=True)
+    s.add_argument("--prior-snapshot", required=True)
+    s.add_argument("--client-snapshot")
+    s.add_argument("--prepared-by", required=True)
+    s.add_argument("--scenario")
+    s.add_argument("--target")
+    s.add_argument("--rate-change", type=float)
+    s.add_argument("--trend", type=float)
+    s.add_argument("--as-of")
+    s.add_argument("--signoffs")
+    s = sub.add_parser("monitor")
+    s.add_argument("--pool", required=True)
+    s.add_argument("--run-by", required=True)
+    s.add_argument("--snapshot")
+    s.add_argument("--as-of")
+    s = sub.add_parser("ticket-close")
+    s.add_argument("ticket")
+    s.add_argument("--pool", required=True)
+    s.add_argument("--closed-by", required=True)
+    s.add_argument("--resolution", required=True)
+    s = sub.add_parser("window")
+    s.add_argument("--pool", required=True)
+    s.add_argument("--decided-by", required=True)
+    s.add_argument("--snapshot")
+    s.add_argument("--as-of")
     s = sub.add_parser("page")
     s.add_argument("--pool")
     s.add_argument("--port", type=int, default=None)
@@ -462,7 +783,10 @@ def main(argv=None):
     return {"selftest": cmd_selftest, "synth": cmd_synth, "contract": cmd_contract, "keys-init": cmd_keys_init,
             "keys-add": cmd_keys_add, "runs": cmd_runs, "check": cmd_check, "ingest": cmd_ingest, "snapshot": cmd_snapshot,
             "base": cmd_base, "signoff": cmd_signoff, "page": cmd_page, "bench": cmd_bench, "publish": cmd_publish, "withdraw": cmd_withdraw,
-            "pack": cmd_pack, "review": cmd_review}[a.cmd](a)
+            "pack": cmd_pack, "review": cmd_review, "model": cmd_model, "model-gate": cmd_model_gate,
+            "model-review": cmd_model_review, "model-release": cmd_model_release, "model-withdraw": cmd_model_withdraw,
+            "model-demo": cmd_model_demo, "client-prior": cmd_client_prior, "client-predict": cmd_client_predict,
+            "monitor": cmd_monitor, "ticket-close": cmd_ticket_close, "window": cmd_window}[a.cmd](a)
 
 
 if __name__ == "__main__":

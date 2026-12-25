@@ -81,4 +81,16 @@ for src in sorted(list((ROOT / "meritai").rglob("*.py")) + [ROOT / "run.py"] + l
         if "newline=" not in m.group(0):
             bare.append(f"{src.name}:{text.count(chr(10), 0, m.start()) + 1}")
 ok(not bare, f"every text file is written with LF line endings on any machine {bare}")
+
+# a model spec is signed only where a record of the owner's words names the version in force
+_md = control.load("models")
+_specs = {k: v for k, v in _md.items() if isinstance(v, dict) and "spec_version" in v}
+_named = {s for r in _md["sign_off"]["records"] if r.get("by") and r.get("on") and str(r.get("words", "")).strip() for s in r["specs"]}
+_half = [k for k, v in _specs.items() if bool(str(v.get("signed_by", "")).strip()) != bool(str(v.get("signed_on", "")).strip())]
+_loose = [k for k, v in _specs.items() if str(v.get("signed_by", "")).strip() and v["spec_version"] not in _named]
+ok(len(_specs) == 7 and not _half and not _loose,
+   f"every signed spec has both a signer and a date, and a record of the owner's words that names its version in force "
+   f"(half signed {_half}, no record {_loose})")
+ok(sorted(k for k, v in _specs.items() if str(v.get("signed_by", "")).strip()) == ["M1", "M2", "M3", "M4", "M5", "client", "monitoring"],
+   "signed today: all seven specs (owner, 25 Dec 2026: M1 and M2 at 10:16, the other five at 13:12)")
 done("test_control")

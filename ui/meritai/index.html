@@ -38,14 +38,15 @@ table.gate tr.sum > * { font-weight: 600; background: var(--card-2); }
   const themeQ = (location.search.match(/[?&]theme=(dark|light)/) || [])[1];
 
   // what must be there before a function can run (function_map.json, "after"): "" = it can run now
-  const phase = (p) => () => "Not built yet: phase " + p + " of the plan";
+  // built, and run from its launchers in their own windows (they ask for names and the sign-off file)
+  const launchers = () => "Built: run it with its launchers, which open their own windows";
   Object.assign(MeritMap.READY, {
     real: (P) => (P.pool.demo ? "For a real pool: close this window and start the page again with the pool's folder" : ""),
     tried: (P) => (P.attempts ? "" : P.pool.demo ? "Run the self-test first" : "Load a run first"),
     loaded: (P) => (P.live ? "" : P.pool.demo ? "Run the self-test first" : "Load a run first"),
     snapped: (P) => MeritMap.READY.loaded(P) || (P.snapshot && P.snapshot.current ? "" : "Take the snapshot first"),
     built: (P) => (P.base ? "" : MeritMap.READY.snapped(P) || "Build the base tables first"),
-    P3: phase("P3"), P4: phase("P4"), P5: phase("P5"), P6: phase("P6"), P7: phase("P7"),
+    P3: launchers, P4: launchers, P5: launchers, P6: launchers, P7: launchers,
   });
   const map = await MeritMap.load("/page/function_map.json");
   const why = (aid) => () => (S && S.plugin && map ? MeritMap.needs(aid, S.plugin) : "");
@@ -55,7 +56,7 @@ table.gate tr.sum > * { font-weight: 600; background: var(--card-2); }
     { id: "load", num: "1", title: "Submissions", sub: "register · check · load", group: "Run" },
     { id: "build", num: "2", title: "Base tables", sub: "snapshot → base tables", group: "Run" },
     { id: "checks", num: "3", title: "Checks", sub: "gates and comparability", group: "Run" },
-    { id: "predict", num: "4", title: "Benchmarks and models", sub: "benchmarks and client pack; models planned", group: "Next" },
+    { id: "predict", num: "4", title: "Benchmarks and models", sub: "benchmarks, client pack and models", group: "Next" },
     { id: "rules", num: "5", title: "Rules and versions", group: "Assist" },
     { id: "test", num: "6", title: "Self-test", sub: "made-up data only", group: "Assist" },
     { id: "help", num: "7", title: "Help", sub: "guides · glossary · index", group: "Assist" },
@@ -71,7 +72,7 @@ table.gate tr.sum > * { font-weight: 600; background: var(--card-2); }
   // =============================================================== 0. Overview
   add("overview", card({ id: "card-pool", title: "Pool and release", always: true, body: waiting() }));
   add("overview", card({ id: "card-checklist", title: "Where the pool stands", always: true, body: waiting() }));
-  add("overview", card({ id: "card-timeline", title: "The chain", sub: "Merit run → pool → benchmarks → models → client", always: true }));
+  add("overview", card({ id: "card-timeline", title: "The chain", sub: "Merit run → pool → benchmarks → models → client → monitoring", always: true }));
   const runCard = add("overview", card({ id: "card-run", title: "Current / last run", always: true }));
   const runLog = logView();
   runCard.setBody(el("div", { class: "gc-row" }, stopButton(), el("span", { id: "run-line", class: "muted small" })), runLog);
@@ -109,13 +110,18 @@ table.gate tr.sum > * { font-weight: 600; background: var(--card-2); }
   add("checks", card({ id: "card-g1", num: "G1", title: "Ingest", sub: "each cedant's latest run", open: true, body: waiting() }));
   add("checks", card({ id: "card-g2", num: "G2", title: "Comparability", sub: "the cedants in the base tables", open: true, body: waiting() }));
   const tablesCard = add("checks", card({ id: "card-tables", title: "Comparability tables", body: waiting() }));
+  // gates G3 to G7: the same grid, read from the report each step wrote (names from control/gates.json)
+  const LATER_GATES = { G3: ["bench", "the latest snapshot with benchmarks", "No benchmarks are built yet."], G4: ["models", "each model in the inventory", "No model is fitted yet."], G5: ["models", "each model in the inventory", "No model is fitted yet."],
+    G6: ["client", "each client prediction", "No client prediction is made yet."], G7: ["client", "each client pack", "No client pack is built yet."] };
+  for (const [g, [, sub]] of Object.entries(LATER_GATES)) add("checks", card({ id: "card-" + g.toLowerCase(), num: g, title: C.gates[g].name, sub, body: waiting() }));
   const nBuilt = C.checks.filter((c) => c.built).length;
   add("checks", card({ id: "card-gates", title: "Gate register", sub: nBuilt + " of " + C.checks.length + " checks built", body: [
     Object.entries(C.gates).map(([g, x]) => part(g + " " + x.name + " · " + x.between + " · signed by: " + x.signer,
       el("div", { class: "tbl-wrap" }, el("table", { class: "gate" }, el("tbody", {}, C.checks.filter((c) => c.gate === g).map((c) => el("tr", {},
         el("th", { scope: "row", style: "width:34%" }, el("span", { class: "mono" }, c.id), c.title), el("td", {}, c.plain), el("td", {}, c.on_fail), el("td", {}, c.built ? pill("ok", "built") : pill("none", "phase " + c.phase)))))))))] }));
 
-  // =============================================================== 4. Benchmarks and models (planned)
+  // =============================================================== 4. Benchmarks and models
+  const laterCard = add("predict", card({ id: "card-later", title: "Where they stand", sub: "benchmarks, models, client outputs and monitoring, as their registers have them", open: true, body: waiting() }));
   for (const f of ((map || {}).functions || []).filter((x) => x.group === "predict")) {
     const c = add("predict", card({ id: f.card, num: f.after, title: f.title }));
     const own = C.checks.filter((x) => x.phase === f.after);
@@ -125,6 +131,11 @@ table.gate tr.sum > * { font-weight: 600; background: var(--card-2); }
       own.length ? part(ls.length ? "Checks of this phase" : "Checks this phase builds", el("ul", { class: "steps" }, own.map((x) => el("li", {}, x.id + " " + x.title)))) : null);
     c.setStatus("none", ls.length ? "run by launcher" : "planned");
   }
+  // the state of each of these cards, from the outcomes the steps recorded (no rule of the page's own)
+  const LATER_CARDS = { "card-benchmarks": ["bench", { ok: "gate G3 passed", flag: "flags to review", stop: "stopped at G3", none: "not built" }],
+    "card-models": ["models", { ok: "gates G4 and G5 passed", flag: "flags to review", stop: "stopped at a gate", none: "not fitted" }],
+    "card-prediction": ["client", { ok: "gates passed", flag: "flags to review", stop: "stopped at a gate", none: "none yet" }],
+    "card-operate": ["monitoring", { ok: "no open ticket", flag: "review tickets open", info: "readings not tested", none: "not run" }] };
 
   // =============================================================== 5. Rules and versions
   const ruleList = (l) => l.map((r) => el("div", { class: "rule" }, el("code", {}, r.name), r.in_use ? el("span", { class: "muted small" }, "  in use: " + r.in_use) : null, r.text ? el("p", {}, r.text) : null));
@@ -158,7 +169,8 @@ table.gate tr.sum > * { font-weight: 600; background: var(--card-2); }
   indexCard.setBody(GC.indexSection());
 
   // =============================================================== state → page
-  const CHAIN = [["ingest", "Load · G1", "card-ingest"], ["snapshot", "Snapshot", "card-snapshot"], ["base", "Base tables · G2", "card-base"], ["", "Benchmarks · G3", "card-benchmarks"], ["", "Models · G4 G5", "card-models"], ["", "Prediction · G6 G7", "card-prediction"]];
+  const CHAIN = [["ingest", "Load · G1", "card-ingest"], ["snapshot", "Snapshot", "card-snapshot"], ["base", "Base tables · G2", "card-base"], ["bench", "Benchmarks · G3", "card-benchmarks"], ["models", "Models · G4 G5", "card-models"], ["client", "Prediction · G6 G7", "card-prediction"], ["monitoring", "Monitoring", "card-operate"]];
+  let LATER = null;                                 // /api/plugin/later, read again when a later step has written
   const seen = {};
   const changed = (k, v) => { const s = JSON.stringify(v); if (seen[k] === s) return false; seen[k] = s; return true; };      // a card is redrawn only when what it shows changed
   const ST = { PASS: "ok", STOP: "stop", FLAG: "flag", INFO: "info", AUTO: "info", NOT_BUILT: "none" };
@@ -168,7 +180,7 @@ table.gate tr.sum > * { font-weight: 600; background: var(--card-2); }
     let subs;
     try { subs = (await api("/api/plugin/gate?gate=" + g)).subjects; } catch (e) { delete seen[g]; c.setBody(banner("flag", "The gate reports could not be read: " + e.message)); return; }
     if (seen[g] !== JSON.stringify(sig)) return;          // a newer state is being drawn
-    if (!subs.length) { c.setBody(el("p", { class: "muted" }, g === "G1" ? "No run has been tried yet." : "The base tables are not built yet.")); c.setStatus("none", "not run"); return; }
+    if (!subs.length) { c.setBody(el("p", { class: "muted" }, g === "G1" ? "No run has been tried yet." : g === "G2" ? "The base tables are not built yet." : LATER_GATES[g][2])); c.setStatus("none", "not run"); return; }
     const ids = C.checks.filter((x) => x.gate === g), of = (s, id) => s.checks.find((x) => x.Check === id);
     const grid = el("div", { class: "tbl-wrap", style: "max-height:none" }, el("table", { class: "gate" },
       el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Check"), subs.map((s) => el("th", { scope: "col" }, s.id)))),
@@ -180,7 +192,7 @@ table.gate tr.sum > * { font-weight: 600; background: var(--card-2); }
     c.setBody(grid,
       bad.length || refused.length ? part("What to look at", refused.map((s) => el("div", { class: "finding" }, pill("stop", s.id), el("p", {}, s.reason || "The report is not in the pool folder."))),
         bad.map(([s, r]) => el("div", { class: "finding" }, el("div", { class: "gc-row" }, pill(ST[r.Status], s.id), el("b", {}, r.Check + " " + r.Title)), el("p", {}, r.Finding), el("p", { class: "muted" }, r["What to do"] + (r.Signer ? " Signer: " + r.Signer + "." : ""))))) : null,
-      part("Reports", el("div", { class: "gc-row" }, reports.map((s) => openBtn(s.report, g === "G1" ? "Open the report of " + s.id : "Open G2.xlsx")))));
+      part("Reports", el("div", { class: "gc-row" }, reports.map((s) => openBtn(s.report, g === "G2" ? "Open G2.xlsx" : "Open the report of " + s.id)))));
     const n = (k) => subs.filter((s) => s.status === k).length;
     c.setStatus(n("stop") || refused.length ? "stop" : n("flag") ? "flag" : "ok", n("stop") ? n("stop") + " stopped" : refused.length ? refused.length + " refused" : n("flag") ? n("flag") + " to review" : "passed");
   }
@@ -195,6 +207,31 @@ table.gate tr.sum > * { font-weight: 600; background: var(--card-2); }
       const t = await api("/api/table?path=" + encodeURIComponent(rel));
       if (rel === folder + "/" + tab) tablesCard.setBody(tabs, tableHead(tab, t.n_rows, openBtn(rel, "Open in Excel")), table(t.columns, t.rows), t.truncated ? note("The first " + t.rows.length + " rows. Open the file for all of them.") : null);
     } catch (e) { tablesCard.setBody(tabs, banner("flag", "The table could not be read: " + e.message)); }
+  }
+
+  const yes = (v) => (v ? "yes" : "");
+  async function drawLater(mark) {
+    let L;
+    try { L = await api("/api/plugin/later"); } catch (e) { delete seen.later; laterCard.setBody(banner("flag", "The registers of the later steps could not be read: " + e.message)); return; }
+    if (seen.later !== JSON.stringify(mark)) return;          // a newer state is being drawn
+    LATER = L;
+    const none = (t) => el("p", { class: "muted" }, t), pub = L.published_now, mon = L.monitoring, run = mon.runs[mon.runs.length - 1], open = mon.tickets.filter((t) => t.status === "open");
+    laterCard.setBody(
+      part("Benchmarks", pub ? note("Published now: " + (pub.label || "no label") + ", snapshot " + pub.snapshot_id + ", published " + GC.fmtWhen(pub.published) + ".") : none(L.bench.length ? "No version is published." : "No benchmarks are built yet."),
+        L.bench.length ? table(["Snapshot", "Gate G3", "Merit AI", "Published as", "Withdrawn"], L.bench.slice().reverse().map((b) => { const p = L.published.filter((x) => x.snapshot_id === b.snapshot).pop() || {}; return [b.snapshot, b.g3, b.meritai_version, p.label || "", p.withdrawn ? GC.fmtWhen(p.withdrawn) + ": " + p.reason : ""]; })) : null,
+        L.windows.length ? el("div", { style: "margin-top:8px" }, note("Publication windows, latest first"), table(["Quarter", "Snapshot", "Decision", "Label", "Reason", "Decided by"], L.windows.slice().reverse().map((w) => [w.quarter, w.snapshot_id, w.decision, w.label, w.reason, w.decided_by]))) : null),
+      part("Models", L.models.length ? [table(["Model", "Version", "Spec", "Status", "G4", "G5", "Released", "Next review", "Withdrawn"], L.models.slice().reverse().map((r) => [r.model, r.version, r.spec_version, r.status, r.g4, r.g5, r.released ? GC.fmtWhen(r.released) : "", r.next_review, r.withdrawn ? GC.fmtWhen(r.withdrawn) + ": " + r.reason : ""])),
+        el("div", { class: "gc-row", style: "margin-top:8px" }, L.models.slice().reverse().filter((r) => r.card && !r.withdrawn).slice(0, 8).map((r) => openBtn(r.card, "Model card of " + r.version)))] : none("No model is fitted yet.")),
+      part("Client outputs", L.clients.length ? table(["Pool ID", "Snapshot", "Benchmark version", "Pack · G7", "Wording", "Prediction in the pack", "Predictions · G6"], L.clients.slice().reverse().map((c) => [c.pool_id, c.snapshot, c.benchmark_label, c.pack ? c.pack.g7 : "no pack", c.pack ? c.pack.wording : "", c.pack ? yes(c.pack.with_prediction) : "", c.predictions.map((p) => p.scenario + ": " + p.g6).join("; ")])) : none("No client position, pack or prediction yet.")),
+      part("Monitoring", run ? [note("Latest snapshot monitored: " + run.snapshot + ", against the champion of snapshot " + run.champion_snapshot + ", as of " + run.as_of + " (" + run.spec + "). " + (run.fired || 0) + " trigger(s) fired, " + (run.not_tested || 0) + " reading(s) not tested, " + (run.left_out || 0) + " note(s) of what the readings leave out. " + run.challenger_note),
+        el("div", { class: "gc-row" }, run.report ? openBtn(run.report, "Open the monitoring report") : null, openBtn(run.folder, "Open its folder")),
+        open.length ? el("div", { style: "margin-top:8px" }, note("Open review tickets"), table(["Ticket", "Opened", "Trigger", "Segment", "Subject", "Reading", "Limit", "Action"], open.map((t) => [t.ticket, String(t.opened).slice(0, 10), t.trigger, [t.market, t.segment].filter(Boolean).join(" / "), t.subject, t.reading, t.limit, t.action]))) : note("No review ticket is open."),
+        mon.cycles.length ? el("div", { style: "margin-top:8px" }, note("Champion and challenger log, latest first"), table(Object.keys(mon.cycles[0]).filter((k) => !/_files$|_versions$/.test(k)), mon.cycles.slice().reverse().map((r) => Object.keys(mon.cycles[0]).filter((k) => !/_files$|_versions$/.test(k)).map((k) => r[k])))) : null] : none("Monitoring has not run on this pool.")));
+    const words = Object.values(L.stages);
+    laterCard.setStatus(GC.worst(words), words.every((w) => w === "none") ? "nothing yet" : open.length ? open.length + " ticket(s) open" : "see below");
+    for (const [id, [k, text]] of Object.entries(LATER_CARDS)) if (cards[id]) cards[id].setStatus(L.stages[k], text[L.stages[k]] || text.none);
+    sh.setNavStatus("predict", GC.worst(words) === "none" ? null : GC.worst(words));
+    if (S) { delete seen.chain; render(S); }
   }
 
   function status(id, word, text, ...lines) {
@@ -221,8 +258,11 @@ table.gate tr.sum > * { font-weight: 600; background: var(--card-2); }
     if (changed("checklist", P.checklist)) cards["card-checklist"].setBody(el("ul", { class: "checklist" }, P.checklist.map((i) => el("li", { class: i.state }, el("span", { class: "ic", "aria-label": i.state }, { ok: "✓", bad: "✕", todo: "○" }[i.state]), i.text))));
     const bad = P.checklist.some((i) => i.state === "bad"), all = P.checklist.every((i) => i.state === "ok");
     cards["card-checklist"].setStatus(bad ? "stop" : all ? "ok" : "info", bad ? "action needed" : all ? "ready" : "to do");
-    sh.setOverall(bad ? "stop" : all ? "ok" : "info", bad ? "action needed" : all ? "ready" : "to do");
-    if (changed("chain", P.stages)) cards["card-timeline"].setBody(el("div", { class: "timeline" }, CHAIN.map(([k, t, to]) => { const s = P.stages[k] || "none"; return el("a", { class: "step " + s, href: "#" + to, onclick: (e) => { e.preventDefault(); goCard(to); } }, el("span", { class: "ic", "aria-hidden": "true" }, GC.STATUS[s].ic), t, el("span", { class: "sr-only" }, k ? GC.STATUS[s].label : "planned")); })));
+    const lw = LATER ? GC.worst(Object.values(LATER.stages)) : "none";      // a Stop or a Flag of a later step shows at the top too
+    if (!bad && (lw === "stop" || lw === "flag")) sh.setOverall(lw, lw === "stop" ? "a later step stopped" : "to review");
+    else sh.setOverall(bad ? "stop" : all ? "ok" : "info", bad ? "action needed" : all ? "ready" : "to do");
+    const stages = { ...P.stages, ...(LATER ? LATER.stages : {}) };
+    if (changed("chain", stages)) cards["card-timeline"].setBody(el("div", { class: "timeline" }, CHAIN.map(([k, t, to]) => { const s = stages[k] || "none"; return el("a", { class: "step " + s, href: "#" + to, onclick: (e) => { e.preventDefault(); goCard(to); } }, el("span", { class: "ic", "aria-hidden": "true" }, GC.STATUS[s].ic), t, el("span", { class: "sr-only" }, GC.STATUS[s].label)); })));
 
     for (const id of ["add_cedant", "check", "ingest"]) { if (changed("need-" + id, P.pool.demo)) $("#need-" + id).replaceChildren(P.pool.demo ? banner("info", MeritMap.READY.real(P) + ".") : ""); }
     if (changed("register", P.register)) {
@@ -243,6 +283,8 @@ table.gate tr.sum > * { font-weight: 600; background: var(--card-2); }
     const g1 = P.register.length ? [P.attempts, P.register[P.register.length - 1].folder] : [], g2 = [P.snapshot && P.snapshot.id, B, (P.last.base || {}).when, (P.last.selftest || {}).when];
     if (changed("G1", g1)) drawGate("G1", g1);
     if (changed("G2", g2)) { drawGate("G2", g2); drawTables(B && B.folder); }
+    if (P.later && changed("later", P.later)) drawLater(P.later);
+    for (const [g, [k]] of Object.entries(LATER_GATES)) { const sig = [g, P.later && P.later[k]]; if (changed(g, sig)) drawGate(g, sig); }
     const word = (s) => (s === "none" ? null : s);
     sh.setNavStatus("load", word(P.stages.ingest)); sh.setNavStatus("build", word(P.stages.snapshot === "ok" ? P.stages.base : P.stages.snapshot));
     if (fmap) fmap.draw();

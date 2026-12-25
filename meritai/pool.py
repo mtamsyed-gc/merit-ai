@@ -196,11 +196,19 @@ def submission_path(pool_dir, row):
 
 
 # ---------------------------------------------------------------------------------------------------- snapshots
-def snapshot(pool_dir, created=None):
-    """Write (or find) the snapshot of the pool's live submissions. Returns the snapshot dict."""
+def snapshot(pool_dir, created=None, without=()):
+    """Write (or find) the snapshot of the pool's live submissions. Returns the snapshot dict.
+    without: pool IDs left out of it. Such a snapshot is the pool without a client (SPEC Stream 6 step 2: the prior
+    of a client is built without the client's own data); it is never taken as the pool's latest snapshot."""
     pool_dir = Path(pool_dir)
+    without = sorted({str(p).strip() for p in without if str(p).strip()})
+    known = {r["pool_id"] for r in live(pool_dir)}
+    if [p for p in without if p not in known]:
+        raise PoolError(f"{', '.join(p for p in without if p not in known)}: not a cedant with a live submission in this pool")
     subs = []
     for r in sorted(live(pool_dir), key=lambda x: (x["pool_id"], x["valuation_date"], x["folder"])):
+        if r["pool_id"] in without:
+            continue
         path = submission_path(pool_dir, r)
         h, files = export.folder_hash(path)
         if h != r["submission_hash"]:
@@ -220,6 +228,8 @@ def snapshot(pool_dir, created=None):
     body = {"submissions": subs, "current": {k: v[1] for k, v in sorted(current.items())}}
     sid = "S" + hashlib.sha256(json.dumps(body, sort_keys=True).encode("utf-8")).hexdigest()[:12]
     snap = {"snapshot_id": sid, "incomplete_gate": any(s["gate_outcome"] != "PASS" for s in subs), **body}
+    if without:
+        snap["without"] = without
     p = pool_dir / "snapshots" / f"{sid}.json"
     if not p.exists():
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -236,7 +246,14 @@ def load_snapshot(pool_dir, snapshot_id=None):
         if not p.exists():
             raise PoolError("the pool has no snapshot yet")
         with open(p, newline="", encoding="utf-8") as f:
-            snapshot_id = list(csv.DictReader(f))[-1]["snapshot_id"]
+            ids = [r["snapshot_id"] for r in csv.DictReader(f)]
+        for i in reversed(ids):               # the latest snapshot of the whole pool: one taken without a client is skipped
+            q = d / f"{i}.json"
+            if not q.exists() or not json.loads(q.read_text(encoding="utf-8")).get("without"):
+                snapshot_id = i
+                break
+        if snapshot_id is None:
+            raise PoolError("the pool has no snapshot of all its cedants yet")
     p = d / f"{snapshot_id}.json"
     if not p.exists():
         raise PoolError(f"snapshot {snapshot_id} not found")

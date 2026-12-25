@@ -3,6 +3,7 @@ The registry test at the end fails if a built check has no cases here (CLAUDE.md
 """
 import hashlib
 import json
+import math
 import hmac
 import shutil
 
@@ -1004,7 +1005,1540 @@ g7 = gates.run_gate("G7", ctx7, "P005")
 ok(g7.outcome == "STOP" and all(x.status != "NOT_BUILT" for x in g7.results) and [x.check_id for x in g7.results if x.status == "STOP"] == ["G7.5"],
    "gate G7 is complete: every check built; a new pack stops only for want of its review")
 
+# =====================================================================================================================
+# P4 and P5: gates G4 and G5 on the models fitted on the demonstration pool (meritai/modeldemo.py: planted effects).
+# A case = (label, model, change a copy of the model's folder or None, expect, extra context or None).
+# =====================================================================================================================
+from meritai import export, modeldata, modeldemo, models  # noqa: E402
+
+MD = control.load("models")
+import helpers as _helpers  # noqa: E402
+SIGNED_IN_FILE = _helpers.draft_specs()     # the suite starts from drafts, whatever the control file holds
+for _m in models.MODELS:                                      # quick: in memory only
+    MD[_m]["acceptance"]["G4.1"]["sample_policyholders"] = 40
+MD["M2"]["bootstrap"]["resamples"] = 20
+MPOOL = tmpdir("meritai_mpool_") / "pool"
+MSID, _ = modeldemo.build(MPOOL, life_years=300000, policyholders=100)
+MSNAP = pool.load_snapshot(MPOOL, MSID)
+MDIR, MRUN = {}, {}
+for _m in models.MODELS:
+    _mm, MDIR[_m], MRUN[_m] = models.build_gated(MPOOL, _m, fitted_by="Fitter One", owner="Owner One", risk_rating="Medium",
+                                                 next_review="2027-04-30")
+REV_ROLE = control.load("gates")["gates"]["G5"]["signer"]
+A2 = MD["M2"]["acceptance"]["G4.1"]
+
+
+def _mt(table, fn):
+    def change(d):
+        f = d / f"{table}.csv"
+        fn(pd.read_csv(f, dtype=str, keep_default_na=False)).to_csv(f, index=False, lineterminator="\n")
+    return change
+
+
+def _put(mask, **cols):
+    """Set columns on the rows a mask picks: a value, or a function of the row."""
+    def fn(x):
+        x = x.copy()
+        hit = mask(x)
+        assert hit.any(), "the case changes no row"
+        for c, v in cols.items():
+            x.loc[hit, c] = x[hit].apply(lambda r: repr(float(v(r))) if callable(v) else v, axis=1)
+        return x
+    return fn
+
+
+def _mrec(fn):
+    def change(d):
+        f = d / models.RECOVERY
+        r = json.loads(f.read_text(encoding="utf-8"))
+        fn(r)
+        f.write_text(json.dumps(r, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    return change
+
+
+def _items(pred, n=None, **cols):
+    def fn(r):
+        hit = [i for i in r["items"] if pred(i)][:n]
+        assert hit, "the case changes no item"
+        for i in hit:
+            for c, v in cols.items():
+                i[c] = v(i) if callable(v) else v
+    return fn
+
+
+def _mcells(model, sql):
+    return lambda d: edit_parquet(d / models.CELLS[model], sql)
+
+
+def _all(*fns):
+    return lambda d: [f(d) for f in fns]
+
+
+def _mreview(model, after=None, **over):
+    """The reviewer's record of the folder as it stands (what models.review writes once the second fit agrees)."""
+    def change(d):
+        man = json.loads((d / models.MANIFEST).read_text(encoding="utf-8"))
+        r = {"reviewer": "Reviewer Two", "role": REV_ROLE, "date": "2026-12-25", "model_version": man["model_version"],
+             "rerun": "identical", "files": {f: export.sha256_file(d / f) for f in models.reviewed(model) if (d / f).exists()}}
+        r.update(over)
+        (d / models.REVIEW).write_text(json.dumps(r, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+        if after:
+            after(d)
+    return change
+
+
+def _inventory(fn):
+    def extra():
+        pl = tmpdir("meritai_minv_") / "pool"
+        (pl / "models").mkdir(parents=True)
+        fn(pd.read_csv(MPOOL / "models" / models.INVENTORY, dtype=str, keep_default_na=False)).to_csv(
+            pl / "models" / models.INVENTORY, index=False, lineterminator="\n")
+        return {"pool_dir": pl}
+    return extra
+
+
+def _mbase(sql):
+    def extra():
+        b = tmpdir("meritai_mbase_") / MSID
+        shutil.copytree(MPOOL / "base" / MSID, b)
+        edit_parquet(b / "claims.parquet", sql)
+        return {"base_dir": b}
+    return extra
+
+
+def _card(fn):
+    return lambda d: (d / models.CARD).write_text(fn((d / models.CARD).read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
+
+
+_big = lambda i: i["kind"] == "relativity" and i["basis"] == "relative"                      # noqa: E731
+_thin = lambda i: i["kind"] == "relativity" and i["basis"] == "relative or interval"        # noqa: E731
+_oot = lambda x: (x["kind"] == "out_of_time")                                               # noqa: E731
+_ooc = lambda x: (x["kind"] == "out_of_cedant")                                             # noqa: E731
+_act = lambda k=1.0: (lambda r: float(r["actual"]) * k)                                     # noqa: E731
+_cost = lambda x: (x["part"] == "cost") & (x["status"] == "fitted")                         # noqa: E731
+_rel = lambda k: (lambda r: float(r["relativity"]) * k)                                     # noqa: E731
+_tight = _mt("m2_relativities", _put(_cost, lo=_rel(0.97), hi=_rel(1.03)))
+_first_cost = lambda x: x.index == x[_cost(x)].index[0]                                     # noqa: E731
+_lift_ok = _all(_mt("m2_lift", _put(lambda x: x["measure"] == "gini", model="0.30", one_way="0.25")),
+                _mt("m2_lift", _put(lambda x: x["measure"] == "double_lift", model=_act(), one_way=_act(1.1))))
+_m1_levels_ok = _mt("m1_holdout", _put(lambda x: _oot(x) & (x["group"] != "All"), expected=_act(), z="0.8"))
+_m2_levels_ok = _mt("m2_levels", _put(lambda x: x["factor"] != "", expected=_act(), z="0.8"))
+_m1_ooc_ok = _mt("m1_holdout", _put(lambda x: _ooc(x) & (x["group"] == "All"), expected=_act(), expected_no_trend=_act(1.1)))
+_m2_ooc_ok = _mt("m2_holdout", _put(_ooc, expected=_act(), expected_pool=_act(1.2), expected_one_way=_act(1.1)))
+
+CASES6 = {
+    "G4.1": [
+        ("M1 as fitted: every planted trend and seasonal factor found -> PASS", "M1", None, "PASS", None),
+        ("M2 as fitted: every planted relativity found -> PASS", "M2", None, "PASS", None),
+        ("M1: a trend two points from the planted one -> STOP", "M1",
+         _mrec(_items(lambda i: i["kind"] == "trend" and i["group"] == "All", 1, found=lambda i: i["found"] + 0.02)), "STOP", None),
+        ("M1: a month-of-year factor 5% off -> STOP", "M1",
+         _mrec(_items(lambda i: i["kind"] == "season", 1, found=lambda i: i["found"] * 1.05)), "STOP", None),
+        ("M2: a relativity of a large level 5% off -> STOP", "M2", _mrec(_items(_big, 1, found=lambda i: i["found"] * 1.05)), "STOP", None),
+        ("M2: a thin level 5% off but inside its 90% interval -> PASS", "M2",
+         _mrec(_items(_thin, 1, found=lambda i: i["planted"] * 1.05, lo=lambda i: i["planted"] * 0.9, hi=lambda i: i["planted"] * 1.2)),
+         "PASS", None),
+        ("M2: a thin level outside the tolerance and outside its interval -> STOP", "M2",
+         _mrec(_items(_thin, 1, found=lambda i: i["planted"] * 1.3, lo=lambda i: i["planted"] * 1.2, hi=lambda i: i["planted"] * 1.4)),
+         "STOP", None),
+        ("M2: a large level 5% off is not excused by a wide interval -> STOP", "M2",
+         _mrec(_items(_big, 1, found=lambda i: i["planted"] * 1.05, lo=lambda i: i["planted"] * 0.5, hi=lambda i: i["planted"] * 2)),
+         "STOP", None),
+        ("M2: the report's planted value is not the plant file's (found moved with it) -> STOP", "M2",
+         _mrec(_items(_big, 1, planted=lambda i: i["planted"] * 1.5, found=lambda i: i["found"] * 1.5)), "STOP", None),
+        ("M2: the lines of one planted effect are missing from the report -> STOP", "M2",
+         _mrec(lambda r: r.update(items=[i for i in r["items"] if not (i["group"] == "OP" and i.get("part") == "frequency"
+                                                                       and i.get("factor") == "age_band")])), "STOP", None),
+        ("M1: the report has no line for all benefits together -> STOP", "M1",
+         _mrec(lambda r: r.update(items=[i for i in r["items"] if i["group"] != "All"])), "STOP", None),
+        ("M2: a report made under another spec version -> STOP", "M2", _mrec(lambda r: r.update(spec_version="MS-M2 0.0")), "STOP", None),
+        ("M2: a sample smaller than the spec's minimum -> STOP", "M2",
+         _mrec(lambda r: r["sample"].update(life_years=A2["min_life_years"] - 1)), "STOP", None),
+        ("M2: a sample drawn from another plant file -> STOP", "M2", _mrec(lambda r: r["sample"].update(plant_version="X")), "STOP", None),
+        ("M2: a benefit group that could not be fitted on the sample -> STOP", "M2",
+         _mrec(lambda r: r.update(items=[i for i in r["items"] if i["group"] != "OP"]
+                                  + [{"group": "OP", "kind": "fit", "what": "fit", "planted": None, "found": None,
+                                      "basis": "fitted", "note": "did not converge"}])), "STOP", None),
+        ("M2: a level marked 'not compared' that was not merged -> STOP", "M2",
+         _mrec(_items(_big, 1, basis="not compared", planted=None, found=None)), "STOP", None),
+        ("M2: an empty report -> STOP", "M2", _mrec(lambda r: r.update(items=[])), "STOP", None),
+    ],
+    "G4.2": [
+        ("M1 as fitted -> PASS", "M1", None, "PASS", None),
+        ("M2 as fitted -> PASS", "M2", None, "PASS", None),
+        ("M1: a fit that did not converge -> STOP", "M1", _mt("m1_fit", _put(lambda x: x["group"] == "OP", converged="False")), "STOP", None),
+        ("M1: a group not fitted because its model did not converge -> STOP", "M1",
+         _mt("m1_fit", _put(lambda x: x["group"] == "OP", status="not fitted: the severity model did not converge", converged="False")),
+         "STOP", None),
+        ("M1: eleven months of the year in the data -> STOP", "M1", _mt("m1_fit", _put(lambda x: x["group"] == "OP", months_of_year="11")), "STOP", None),
+        ("M1: one benefit group under the spec's minimum of months is left out, the rest stand -> PASS", "M1",
+         _mt("m1_fit", _put(lambda x: x["group"] == "Optical", status="not fitted: 20 developed months, 24 needed (D-3)", converged="")),
+         "PASS", None),
+        ("M1: all benefits together not fitted -> STOP", "M1",
+         _mt("m1_fit", _put(lambda x: x["group"] == "All", status="not fitted: 20 developed months, 24 needed (D-3)", converged="")),
+         "STOP", None),
+        ("M1: nothing fitted at all -> STOP", "M1", _mt("m1_fit", _put(lambda x: x["group"] != "", status="not fitted: x", converged="")), "STOP", None),
+        ("M2: a level of the model under 1% of exposure -> STOP", "M2",
+         _mt("m2_relativities", _put(lambda x: (x["benefit"] == "OP") & (x["part"] == "frequency") & (x["factor"] == "age_band")
+                                     & (x["group"] == x[(x["benefit"] == "OP") & (x["part"] == "frequency") & (x["factor"] == "age_band")
+                                                        & (x["group"] != "")]["group"].iloc[-1]), exposure_share="0.002")), "STOP", None),
+        ("M2: newborns at 0.2% of exposure, kept apart by the owner's decision of 24 Dec -> PASS", "M2",
+         _mt("m2_relativities", _put(lambda x: (x["factor"] == "age_band") & (x["group"] == "00-01"), exposure_share="0.002")), "PASS", None),
+        ("M2: under the D-3 minimum nothing is fitted -> STOP", "M2",
+         _mt("m2_fit", lambda x: x.iloc[[0]].assign(benefit="All", status="not fitted: 1,000 life-years from 6 full-use cedant(s)", converged="")),
+         "STOP", None),
+        ("M2: a benefit group whose model did not converge -> STOP", "M2",
+         _mt("m2_fit", _put(lambda x: x["benefit"] == "OP", status="not fitted: the frequency model did not converge", converged="False")),
+         "STOP", None),
+    ],
+    "G4.3": [
+        ("M1 as fitted: visits balance and tie to the base tables -> PASS", "M1", None, "PASS", None),
+        ("M2 as fitted: visits and balanced cost equal actual -> PASS", "M2", None, "PASS", None),
+        ("M1: fitted visits 1% above actual -> STOP", "M1",
+         _mcells("M1", """SELECT * REPLACE (CASE WHEN "group" = 'OP' THEN fitted_visits * 1.01 ELSE fitted_visits END AS fitted_visits) FROM t"""),
+         "STOP", None),
+        ("M1: the fit table's visits are not the cells' -> STOP", "M1",
+         _mt("m1_fit", _put(lambda x: x["group"] == "OP", actual_visits=lambda r: float(r["actual_visits"]) * 1.01)), "STOP", None),
+        ("M1: fitted cost 2% from actual is shown, not stopped (the projection starts from actual cost) -> PASS", "M1",
+         _all(_mcells("M1", """SELECT * REPLACE (CASE WHEN "group" = 'OP' THEN fitted_cost * 1.02 ELSE fitted_cost END AS fitted_cost) FROM t"""),
+              _mt("m1_fit", _put(lambda x: x["group"] == "OP", fitted_cost=lambda r: float(r["fitted_cost"]) * 1.02))), "PASS", None),
+        ("M1: the cells of one month are missing -> STOP", "M1", _mcells("M1", "SELECT * FROM t WHERE midx <> (SELECT max(midx) FROM t)"), "STOP", None),
+        ("M1: the base tables hold a visit the cells do not -> STOP", "M1", None, "STOP",
+         _mbase("SELECT * REPLACE (ultimate_count + CASE WHEN claim_no = 1 THEN 5 ELSE 0 END AS ultimate_count) "
+                "FROM (SELECT *, row_number() OVER (ORDER BY pool_id, \"LifeID\", incurred_month, benefit) AS claim_no FROM t)")),
+        ("M2: fitted cost 1% from actual after the balancing factor -> STOP", "M2",
+         _mcells("M2", "SELECT * REPLACE (CASE WHEN benefit = 'OP' THEN fitted_cost * 1.01 ELSE fitted_cost END AS fitted_cost) FROM t"), "STOP", None),
+        ("M2: fitted visits 1% from actual -> STOP", "M2",
+         _mcells("M2", "SELECT * REPLACE (CASE WHEN benefit = 'OP' THEN fitted_visits * 1.01 ELSE fitted_visits END AS fitted_visits) FROM t"), "STOP", None),
+        ("M2: a balancing factor of 1.02, outside the band -> STOP", "M2",
+         _mt("m2_fit", _put(lambda x: x["benefit"] == "OP", balance_factor="1.02", fitted_cost_unbalanced=lambda r: float(r["actual_cost"]) / 1.02)),
+         "STOP", None),
+        ("M2: the recorded factor does not bring the cost to actual -> STOP", "M2",
+         _mt("m2_fit", _put(lambda x: x["benefit"] == "OP", balance_factor="1.005")), "STOP", None),
+        ("M2: the base tables hold cost the cells do not -> STOP", "M2", None, "STOP",
+         _mbase("SELECT * REPLACE (ultimate_amount * 1.01 AS ultimate_amount) FROM t")),
+    ],
+    "G4.4": [
+        ("M1: the owner reads the trends and the seasonal pattern -> FLAG", "M1", None, "FLAG", None),
+        ("M2: the owner reads the relativities and their groupings -> FLAG", "M2", None, "FLAG", None),
+        ("M1: nothing fitted, nothing to review -> STOP", "M1", _mt("m1_fit", _put(lambda x: x["group"] != "", status="not fitted: x", converged="")), "STOP", None),
+    ],
+    "G4.5": [
+        ("M1 has no one-way table: not applicable -> PASS", "M1", None, "PASS", None),
+        ("M2: every relativity at its one-way value -> PASS", "M2", _mt("m2_relativities", lambda x: x.assign(one_way=x["relativity"])), "PASS", None),
+        ("M2: one relativity 30% from its one-way value -> FLAG", "M2",
+         _all(_mt("m2_relativities", lambda x: x.assign(one_way=x["relativity"])),
+              _mt("m2_relativities", _put(_first_cost, one_way=_rel(1 / 1.3)))), "FLAG", None),
+        ("M2: a gap of 10% is inside the limit -> PASS", "M2",
+         _all(_mt("m2_relativities", lambda x: x.assign(one_way=x["relativity"])),
+              _mt("m2_relativities", _put(_first_cost, one_way=_rel(1 / 1.1)))), "PASS", None),
+    ],
+    "G4.6": [
+        ("M1: the trend's interval one point wide -> PASS", "M1", _mt("m1_trend", _put(lambda x: x["component"] == "pmpm", width_pts="1.0")), "PASS", None),
+        ("M1: the trend's interval five points wide -> FLAG", "M1",
+         _mt("m1_trend", _put(lambda x: (x["component"] == "pmpm") & (x["group"] == "All"), width_pts="5.0")), "FLAG", None),
+        ("M1: a wide interval on one benefit group only is shown, not flagged (D-5 is about the market trend) -> PASS", "M1",
+         _all(_mt("m1_trend", _put(lambda x: x["component"] == "pmpm", width_pts="1.0")),
+              _mt("m1_trend", _put(lambda x: (x["component"] == "pmpm") & (x["group"] == "OP"), width_pts="9.0"))), "PASS", None),
+        ("M1: no interval on the market trend -> FLAG", "M1",
+         _mt("m1_trend", _put(lambda x: (x["component"] == "pmpm") & (x["group"] == "All"), width_pts="")), "FLAG", None),
+        ("M2: every interval 6% of its estimate -> PASS", "M2", _tight, "PASS", None),
+        ("M2: one interval 40% of its estimate -> FLAG", "M2",
+         _all(_tight, _mt("m2_relativities", _put(_first_cost, lo=_rel(0.8), hi=_rel(1.2)))), "FLAG", None),
+        ("M2: a relativity of the model with no interval -> FLAG", "M2",
+         _all(_tight, _mt("m2_relativities", _put(_first_cost, lo="", hi=""))), "FLAG", None),
+    ],
+    "G5.1": [
+        ("M1: the held-out year at actual / expected 1.00 -> PASS", "M1",
+         _mt("m1_holdout", _put(lambda x: _oot(x) & (x["group"] == "All"), expected=_act())), "PASS", None),
+        ("M2: the held-out year at 1.00 -> PASS", "M2", _mt("m2_holdout", _put(lambda x: _oot(x) & (x["benefit"] == "All"), expected=_act())), "PASS", None),
+        ("M1: the held-out year at 1.06 -> STOP", "M1",
+         _mt("m1_holdout", _put(lambda x: _oot(x) & (x["group"] == "All"), expected=_act(1 / 1.06))), "STOP", None),
+        ("M2: the held-out year at 0.94 -> STOP", "M2",
+         _mt("m2_holdout", _put(lambda x: _oot(x) & (x["benefit"] == "All"), expected=_act(1 / 0.94))), "STOP", None),
+        ("M1: the held-out year could not be scored -> STOP", "M1",
+         _mt("m1_holdout", _put(lambda x: _oot(x) & (x["group"] == "All"), expected="")), "STOP", None),
+        ("M2: no out-of-time holdout in the table -> STOP", "M2", _mt("m2_holdout", lambda x: x[~_oot(x)]), "STOP", None),
+        ("M1: a benefit group off by 20% does not decide the whole holdout -> PASS", "M1",
+         _all(_mt("m1_holdout", _put(lambda x: _oot(x) & (x["group"] == "All"), expected=_act())),
+              _mt("m1_holdout", _put(lambda x: _oot(x) & (x["group"] == "OP"), expected=_act(1 / 1.2)))), "PASS", None),
+    ],
+    "G5.2": [
+        ("M1: every credible benefit group at 1.00 -> PASS", "M1", _m1_levels_ok, "PASS", None),
+        ("M1: a credible benefit group at 1.20 -> FLAG", "M1",
+         _all(_m1_levels_ok, _mt("m1_holdout", _put(lambda x: _oot(x) & (x["group"] == "OP"), expected=_act(1 / 1.2)))), "FLAG", None),
+        ("M1: a group at 1.20 with Z of 0.3 is not held against the band -> PASS", "M1",
+         _all(_m1_levels_ok, _mt("m1_holdout", _put(lambda x: _oot(x) & (x["group"] == "OP"), expected=_act(1 / 1.2), z="0.3"))), "PASS", None),
+        ("M2: every credible level at 1.00 -> PASS", "M2", _m2_levels_ok, "PASS", None),
+        ("M2: a credible level at 0.85 -> FLAG", "M2",
+         _all(_m2_levels_ok, _mt("m2_levels", _put(lambda x: x.index == 0, expected=_act(1 / 0.85)))), "FLAG", None),
+        ("M2: a credible level that could not be scored -> FLAG", "M2",
+         _all(_m2_levels_ok, _mt("m2_levels", _put(lambda x: x.index == 0, expected=""))), "FLAG", None),
+        ("M2: a level at 0.85 with Z of 0.49 -> PASS", "M2",
+         _all(_m2_levels_ok, _mt("m2_levels", _put(lambda x: x.index == 0, expected=_act(1 / 0.85), z="0.49"))), "PASS", None),
+        ("M2: the table of levels on the held-out year is empty -> STOP", "M2", _mt("m2_levels", lambda x: x.iloc[0:0]), "STOP", None),
+        ("M1: no benefit group on the held-out year -> STOP", "M1", _mt("m1_holdout", lambda x: x[~(_oot(x) & (x["group"] != "All"))]), "STOP", None),
+    ],
+    "G5.3": [
+        ("M1: closer than no trend for the cedants left out -> PASS", "M1", _m1_ooc_ok, "PASS", None),
+        ("M1: as far off as no trend is not worse -> PASS", "M1",
+         _mt("m1_holdout", _put(lambda x: _ooc(x) & (x["group"] == "All"), expected=_act(1.1), expected_no_trend=_act(1.1))), "PASS", None),
+        ("M1: further off than no trend -> STOP", "M1",
+         _mt("m1_holdout", _put(lambda x: _ooc(x) & (x["group"] == "All"), expected=_act(1.2), expected_no_trend=_act(1.1))), "STOP", None),
+        ("M1: no cedant could be scored -> STOP", "M1", _mt("m1_holdout", _put(lambda x: _ooc(x) & (x["group"] == "All"), expected="")), "STOP", None),
+        ("M2: closer than the pool average -> PASS", "M2", _m2_ooc_ok, "PASS", None),
+        ("M2: further off than the pool average -> STOP", "M2", _mt("m2_holdout", _put(_ooc, expected=_act(1.5), expected_pool=_act(1.2))), "STOP", None),
+        ("M2: no cedant was left out -> STOP", "M2", _mt("m2_holdout", lambda x: x[~_ooc(x)]), "STOP", None),
+        ("M2: as far off as the pool average is not worse -> PASS", "M2",
+         _mt("m2_holdout", _put(_ooc, expected=_act(1.2), expected_pool=_act(1.2), expected_one_way=_act(1.1))), "PASS", None),
+        ("M2: closer than the pool average, further off than the one-way tables: shown, not judged (ranking is G5.4's) -> PASS", "M2",
+         _mt("m2_holdout", _put(_ooc, expected=_act(1.1), expected_pool=_act(1.2), expected_one_way=_act(1.05))), "PASS", None),
+    ],
+    "G5.4": [
+        ("M1: a smaller error than no trend and than the pricing default -> PASS", "M1",
+         _mt("m1_holdout", _put(lambda x: _oot(x) & (x["group"] == "All"), expected=_act(), expected_no_trend=_act(0.9), expected_default=_act(1.02))),
+         "PASS", None),
+        ("M1: the same error as the pricing default is not strictly better -> STOP", "M1",
+         _mt("m1_holdout", _put(lambda x: _oot(x) & (x["group"] == "All"), expected=_act(1.02), expected_no_trend=_act(0.9), expected_default=_act(1.02))),
+         "STOP", None),
+        ("M1: better than the default, worse than no trend -> STOP", "M1",
+         _mt("m1_holdout", _put(lambda x: _oot(x) & (x["group"] == "All"), expected=_act(1.03), expected_no_trend=_act(0.99), expected_default=_act(1.1))),
+         "STOP", None),
+        ("M2: higher Gini and a smaller error by tenth than the one-way tables -> PASS", "M2", _lift_ok, "PASS", None),
+        ("M2: the same Gini is not strictly better -> STOP", "M2",
+         _all(_lift_ok, _mt("m2_lift", _put(lambda x: x["measure"] == "gini", model="0.25"))), "STOP", None),
+        ("M2: higher Gini but a larger error by tenth -> STOP", "M2",
+         _all(_lift_ok, _mt("m2_lift", _put(lambda x: x["measure"] == "double_lift", model=_act(1.2)))), "STOP", None),
+        ("M2: no lift table -> STOP", "M2", _mt("m2_lift", lambda x: x.iloc[0:0]), "STOP", None),
+        ("M2: better on the held-out year, the same Gini on the cedants left out -> STOP", "M2",
+         _all(_lift_ok, _mt("m2_lift", _put(lambda x: (x["measure"] == "gini") & (x["holdout"] == "out_of_cedant"), model="0.25"))), "STOP", None),
+        ("M2: better on the cedants left out, a larger error by tenth on the held-out year -> STOP", "M2",
+         _all(_lift_ok, _mt("m2_lift", _put(lambda x: (x["measure"] == "double_lift") & (x["holdout"] == "out_of_time"), model=_act(1.2)))), "STOP", None),
+        ("M2: no lift table for the cedants left out -> STOP", "M2",
+         _all(_lift_ok, _mt("m2_lift", lambda x: x[x["holdout"] != "out_of_cedant"])), "STOP", None),
+        ("M2: only one part of the double-lift table could be scored -> STOP", "M2",
+         _all(_lift_ok, _mt("m2_lift", _put(lambda x: (x["measure"] == "double_lift") & (x["part"].astype(str) != "1"), actual=""))), "STOP", None),
+    ],
+    "G5.7": [
+        ("M1 as fitted: no review yet -> STOP", "M1", None, "STOP", None),
+        ("M1: card, inventory entry and the reviewer's sign-off of these files -> PASS", "M1", _mreview("M1"), "PASS", None),
+        ("M2: the same -> PASS", "M2", _mreview("M2"), "PASS", None),
+        ("M1: reviewed by the person who fitted it -> STOP", "M1", _mreview("M1", reviewer="fitter ONE"), "STOP", None),
+        ("M1: reviewed by the model's owner -> STOP", "M1", _mreview("M1", reviewer="owner  one"), "STOP", None),
+        ("M1: a review that does not record an identical second fit -> STOP", "M1", _mreview("M1", rerun=None), "STOP", None),
+        ("M1: a sign-off in another role -> STOP", "M1", _mreview("M1", role="Lead actuary"), "STOP", None),
+        ("M1: a sign-off with no date -> STOP", "M1", _mreview("M1", date=""), "STOP", None),
+        ("M1: a sign-off of another model version -> STOP", "M1", _mreview("M1", model_version="M1-S000000000000-0.1"), "STOP", None),
+        ("M2: a table changed after the reviewer signed -> STOP", "M2",
+         _mreview("M2", after=lambda d: (d / "m2_relativities.csv").write_text((d / "m2_relativities.csv").read_text(encoding="utf-8") + "\n",
+                                                                               encoding="utf-8", newline="\n")), "STOP", None),
+        ("M1: the card changed after the reviewer signed -> STOP", "M1", _mreview("M1", after=_card(lambda s: s + "\nA line added.\n")), "STOP", None),
+        ("M1: a card without its limitations -> STOP", "M1",
+         _all(_card(lambda s: s.replace("## Limitations", "## Notes")), _mreview("M1")), "STOP", None),
+        ("M1: no card -> STOP", "M1", _all(lambda d: (d / models.CARD).unlink(), _mreview("M1")), "STOP", None),
+        ("M1: the inventory entry names no owner -> STOP", "M1", _mreview("M1"), "STOP", _inventory(lambda x: x.assign(owner=""))),
+        ("M1: the inventory entry has no next review date -> STOP", "M1", _mreview("M1"), "STOP", _inventory(lambda x: x.assign(next_review=""))),
+        ("M1: no inventory entry for this version -> STOP", "M1", _mreview("M1"), "STOP", _inventory(lambda x: x[x["model"] != "M1"])),
+        ("M1: its inventory entry is withdrawn -> STOP", "M1", _mreview("M1"), "STOP",
+         _inventory(lambda x: x.assign(withdrawn="2026-12-30T00:00:00Z", reason="spec changed"))),
+    ],
+}
+
+
+MHOME = {}                                                    # a model shown on a pool of its own: (pool, snapshot, snapshot id)
+
+
+def _mctx(M, d=None):
+    pl, snap, sid = MHOME.get(M, (MPOOL, MSNAP, MSID))
+    return {"pool_dir": pl, "snapshot": snap, "base_dir": pl / "base" / sid, "model": M, "model_dir": d or MDIR[M]}
+
+
+# ---- P5: the same gates on M3 (read from M1 and M2 of the same snapshot), and its own check G5.5
+def _mreads(dep, table, fn):
+    """A pool folder whose copy of M1 and M2 has one table changed after M3 was fitted."""
+    def extra():
+        pl = tmpdir("meritai_mreads_") / "pool"
+        for m in ("M1", "M2"):
+            shutil.copytree(MPOOL / "models" / MSID / m, pl / "models" / MSID / m)
+        _mt(table, fn)(pl / "models" / MSID / dep)
+        return {"pool_dir": pl}
+    return extra
+
+
+def _mman(fn):
+    def change(d):
+        m = json.loads((d / models.MANIFEST).read_text(encoding="utf-8"))
+        fn(m)
+        (d / models.MANIFEST).write_text(json.dumps(m, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    return change
+
+
+_any = lambda x: x["market"] != ""                                                          # noqa: E731
+_spread = lambda i: i["kind"] == "spread"                                                   # noqa: E731
+_m3_k = _mt("m3_fit", _put(_any, status="fitted", k="100.0", k_lo="90.0", k_hi="112.0", policyholders_in_k="150",
+                           z_at_median="0.8", z_at_median_lo="0.78", z_at_median_hi="0.82"))
+_m3_oot = lambda **c: _mt("m3_holdout", _put(_oot, **c))                                    # noqa: E731
+_m3_ooc = lambda **c: _mt("m3_holdout", _put(_ooc, **c))                                    # noqa: E731
+
+
+def _m3_sc(mask, b, p_, o, ly=1000.0, z=None):
+    """The holdout rows the mask picks, each scored on one made-up policyholder whose three errors are b, p_ and o (actual
+    ratio 1 + p_, own ratio 1 + p_ + o, Z so that the blend misses by b): table and scored rows agree, so the check
+    judges the errors themselves."""
+    key = ["market", "segment", "kind", "subject"]
+
+    def change(d):
+        h = pd.read_csv(d / "m3_holdout.csv", dtype=str, keep_default_na=False)
+        s = pd.read_csv(d / "m3_scored.csv", dtype=str, keep_default_na=False)
+        hit = mask(h)
+        assert hit.any(), "the case changes no row"
+        picked = {tuple(r) for r in h.loc[hit, key].itertuples(index=False)}
+        keep = s[[tuple(r) not in picked for r in s[key].itertuples(index=False)]]
+        new = h.loc[hit, [c for c in s.columns if c in h.columns]].copy()
+        new["pool_id"], new["policyholder_token"], new["ly"] = "P001", "made-up", repr(float(ly))
+        new["actual_ratio"], new["own_ratio"] = repr(1 + p_), repr(1 + p_ + o)
+        new["z"] = repr((p_ - b) / (p_ + o) if z is None else float(z))
+        pd.concat([keep, new[list(s.columns)]], ignore_index=True).to_csv(d / "m3_scored.csv", index=False, lineterminator="\n")
+        for c, v in (("error_blend", b), ("error_pool", p_), ("error_own", o), ("ly", ly)):
+            h.loc[hit, c] = repr(float(v))
+        h.loc[hit, "policyholders"], h.loc[hit, "note"] = "1", ""
+        h.to_csv(d / "m3_holdout.csv", index=False, lineterminator="\n")
+    return change
+
+
+M3CASES = {
+    "G4.1": [
+        ("M3: the planted spread between policyholders found exactly -> PASS", "M3", _mrec(_items(_spread, 1, found=lambda i: i["planted"])), "PASS", None),
+        ("M3: found one point away, inside the spec's tolerance -> PASS", "M3", _mrec(_items(_spread, 1, found=lambda i: i["planted"] + 0.01)), "PASS", None),
+        ("M3: found two points away -> STOP", "M3", _mrec(_items(_spread, 1, found=lambda i: i["planted"] + 0.02)), "STOP", None),
+        ("M3: the report's planted spread is not the plant file's (found moved with it) -> STOP", "M3",
+         _mrec(_items(_spread, 1, planted=lambda i: i["planted"] + 0.05, found=lambda i: i["planted"] + 0.05)), "STOP", None),
+        ("M3: the sample could not be fitted -> STOP", "M3",
+         _mrec(lambda r: r.update(items=[{"group": "All", "kind": "fit", "what": "fit", "planted": None, "found": None, "basis": "fitted",
+                                          "note": "not fitted: no variance between policyholders was found, so no K"}])), "STOP", None),
+        ("M3: an empty report -> STOP", "M3", _mrec(lambda r: r.update(items=[])), "STOP", None),
+        ("M3: a sample of another size than the spec names -> STOP", "M3",
+         _all(_mrec(_items(_spread, 1, found=lambda i: i["planted"])), _mrec(lambda r: r["sample"].update(policyholders=5))), "STOP", None),
+    ],
+    "G4.2": [
+        ("M3: a K from 150 policyholders -> PASS", "M3", _m3_k, "PASS", None),
+        ("M3: no variance between policyholders was found, so no K -> STOP", "M3",
+         _mt("m3_fit", _put(_any, status="not fitted: no variance between policyholders was found, so no K", k="")), "STOP", None),
+        ("M3: K rests on 12 policyholders -> STOP", "M3", _all(_m3_k, _mt("m3_fit", _put(_any, policyholders_in_k="12"))), "STOP", None),
+        ("M3: a fit row with no K -> STOP", "M3", _all(_m3_k, _mt("m3_fit", _put(_any, k=""))), "STOP", None),
+    ],
+    "G4.3": [
+        ("M3 as fitted: expectation equals cost per benefit group, ties to the base tables, reads as recorded -> PASS", "M3", None, "PASS", None),
+        ("M3: the expectation of one benefit group 0.5% above its cost -> STOP", "M3",
+         _mcells("M3", "SELECT * REPLACE (CASE WHEN benefit = 'OP' THEN expected * 1.005 ELSE expected END AS expected) FROM t"), "STOP", None),
+        ("M3: the table of base rates and the policyholder-years disagree -> STOP", "M3",
+         _mt("m3_bases", _put(lambda x: x["benefit"] == "OP", actual=_act(1.01))), "STOP", None),
+        ("M3: the policyholder-years of one UW year are missing -> STOP", "M3",
+         _mcells("M3", "SELECT * FROM t WHERE uwy <> (SELECT max(uwy) FROM t)"), "STOP", None),
+        ("M3: a claim line left out of the base tables' own total -> STOP", "M3", None, "STOP",
+         _mbase("SELECT * FROM t WHERE NOT (benefit = 'OP' AND \"LifeID\" = (SELECT min(\"LifeID\") FROM t WHERE benefit = 'OP'))")),
+        ("M3: M2's relativities changed after M3 was read from them -> STOP", "M3", None, "STOP",
+         _mreads("M2", "m2_relativities", _put(lambda x: x.index == 0, relativity="1.5"))),
+        ("M3: M1's trend table changed after M3 was read from it -> STOP", "M3", None, "STOP",
+         _mreads("M1", "m1_trend", _put(lambda x: x.index == 0, annual_rate="0.5"))),
+        ("M3: the manifest does not say what it was read from -> STOP", "M3", _mman(lambda m: m.pop("reads")), "STOP", None),
+    ],
+    "G4.4": [
+        ("M3: K and the credibility it gives wait for the owner -> FLAG", "M3", _m3_k, "FLAG", None),
+    ],
+    "G4.5": [
+        ("M3: not applicable (no one-way table) -> PASS", "M3", None, "PASS", None),
+    ],
+    "G4.6": [
+        ("M3: Z at the median size 0.80 (0.78 to 0.82) -> PASS", "M3", _m3_k, "PASS", None),
+        ("M3: Z at the median size 0.50 (0.40 to 0.60) -> FLAG", "M3",
+         _all(_m3_k, _mt("m3_fit", _put(_any, z_at_median="0.5", z_at_median_lo="0.4", z_at_median_hi="0.6"))), "FLAG", None),
+        ("M3: no bootstrap interval for K -> FLAG", "M3", _all(_m3_k, _mt("m3_fit", _put(_any, z_at_median_lo="", z_at_median_hi=""))), "FLAG", None),
+    ],
+    "G5.1": [
+        ("M3: the blend's expected cost equals actual on the held-out year -> PASS", "M3", _all(_m3_k, _m3_oot(expected_blend=_act())), "PASS", None),
+        ("M3: actual / blended expectation 1.08 -> STOP", "M3", _all(_m3_k, _m3_oot(expected_blend=_act(1 / 1.08))), "STOP", None),
+        ("M3: the held-out year was not scored -> STOP", "M3", _all(_m3_k, _m3_oot(expected_blend="", actual="")), "STOP", None),
+        ("M3: no out-of-time row -> STOP", "M3", _all(_m3_k, _mt("m3_holdout", lambda x: x[x["kind"] != "out_of_time"])), "STOP", None),
+    ],
+    "G5.2": [
+        ("M3: every credible group-size band within the band -> PASS", "M3", _all(_m3_k, _mt("m3_levels", _put(_any, expected=_act(), z="0.8"))), "PASS", None),
+        ("M3: one credible band at 1.15 -> FLAG", "M3",
+         _all(_m3_k, _mt("m3_levels", _put(_any, expected=_act(), z="0.8")), _mt("m3_levels", _put(lambda x: x.index == 0, expected=_act(1 / 1.15)))), "FLAG", None),
+        ("M3: a band at 1.15 with Z 0.2 is not held against the band -> PASS", "M3",
+         _all(_m3_k, _mt("m3_levels", _put(_any, expected=_act(), z="0.8")), _mt("m3_levels", _put(lambda x: x.index == 0, expected=_act(1 / 1.15), z="0.2"))), "PASS", None),
+        ("M3: the table by band is empty -> STOP", "M3", _all(_m3_k, _mt("m3_levels", lambda x: x.iloc[0:0])), "STOP", None),
+    ],
+    "G5.3": [
+        ("M3: on the cedants left out the blend errs less than the pool expectation alone -> PASS", "M3",
+         _all(_m3_k, _m3_sc(_ooc, 0.10, 0.20, 0.11)), "PASS", None),
+        ("M3: the blend errs more than the pool expectation alone -> STOP", "M3", _all(_m3_k, _m3_sc(_ooc, 0.21, 0.20, 0.30)), "STOP", None),
+        ("M3: worse in one small cedant, better over all of them -> PASS", "M3",
+         _all(_m3_k, _m3_sc(_ooc, 0.10, 0.20, 0.11),
+              _m3_sc(lambda x: _ooc(x) & (x["subject"] == "P001"), 0.25, 0.20, 0.11, ly=100.0)), "PASS", None),
+        ("M3: one of the cedants left out could not be scored -> STOP", "M3",
+         _all(_m3_k, _m3_sc(_ooc, 0.10, 0.20, 0.11),
+              _mt("m3_holdout", _put(lambda x: _ooc(x) & (x["subject"] == "P001"), error_blend="", error_pool="", error_own="",
+                                     policyholders="0")),
+              _mt("m3_scored", lambda x: x[~(_ooc(x) & (x["subject"] == "P001"))])), "STOP", None),
+        ("M3: the table's error is not the one the scored policyholders give -> STOP", "M3",
+         _all(_m3_k, _m3_sc(_ooc, 0.10, 0.20, 0.11),
+              _mt("m3_holdout", _put(lambda x: _ooc(x) & (x["subject"] == "P001"), error_blend="0.05"))), "STOP", None),
+        ("M3: no cedant left out could be scored -> STOP", "M3", _all(_m3_k, _m3_ooc(error_blend="", error_pool="")), "STOP", None),
+        ("M3: no cedant was left out -> STOP", "M3", _all(_m3_k, _mt("m3_holdout", lambda x: x[x["kind"] != "out_of_cedant"])), "STOP", None),
+    ],
+    "G5.4": [
+        ("M3: not applicable (its measure is G5.5) -> PASS", "M3", None, "PASS", None),
+    ],
+    "G5.5": [
+        ("M1: not applicable, the check is of the blend -> PASS", "M1", None, "PASS", None),
+        ("M2: not applicable -> PASS", "M2", None, "PASS", None),
+        ("M3: the blend errs less than the pool expectation alone and than own experience alone -> PASS", "M3",
+         _all(_m3_k, _m3_sc(_oot, 0.10, 0.20, 0.11)), "PASS", None),
+        ("M3: as fitted, the errors worked out again from the scored policyholders are the table's -> PASS", "M3", None, "PASS", None),
+        ("M3: the same error as own experience alone (Z = 1) is not strictly better -> STOP", "M3",
+         _all(_m3_k, _m3_sc(_oot, 0.11, 0.20, 0.11, z=1.0)), "STOP", None),
+        ("M3: better than own experience alone, worse than the pool expectation alone -> STOP", "M3",
+         _all(_m3_k, _m3_sc(_oot, 0.21, 0.20, 0.30)), "STOP", None),
+        ("M3: the table says the blend wins, the scored policyholders say it does not -> STOP", "M3",
+         _all(_m3_k, _m3_sc(_oot, 0.21, 0.20, 0.30), _mt("m3_holdout", _put(_oot, error_blend="0.10"))), "STOP", None),
+        ("M3: a scored policyholder was taken out of the list -> STOP", "M3",
+         _mt("m3_scored", lambda x: x.drop(index=x[_oot(x)].index[0])), "STOP", None),
+        ("M3: a scored policyholder's own ratio was changed -> STOP", "M3",
+         _mt("m3_scored", _put(lambda x: x.index == x[_oot(x)].index[0], own_ratio=lambda r: float(r["own_ratio"]) + 0.5)), "STOP", None),
+        ("M3: the held-out year scored no policyholder -> STOP", "M3",
+         _all(_m3_k, _m3_oot(error_blend="", error_pool="", error_own="", policyholders="0", note="not run: 2 UW year(s), 3 needed")), "STOP", None),
+        ("M3: no out-of-time row -> STOP", "M3", _all(_m3_k, _mt("m3_holdout", lambda x: x[x["kind"] != "out_of_time"])), "STOP", None),
+        ("M3: nothing fitted -> STOP", "M3", _mt("m3_fit", _put(_any, status="not fitted: x", k="")), "STOP", None),
+    ],
+    "G5.7": [
+        ("M3: card, inventory entry and the reviewer's sign-off of these files -> PASS", "M3", _mreview("M3"), "PASS", None),
+        ("M3: a card without its limitations -> STOP", "M3",
+         _all(_card(lambda s: s.replace("## Limitations", "## Notes")), _mreview("M3")), "STOP", None),
+    ],
+}
+for _cid, _cs in M3CASES.items():
+    CASES6.setdefault(_cid, []).extend(_cs)
+
+# ---- P6: the same gates on M4 (reserve ranges; fitted on the reserves demonstration pool), and its own check G5.6
+MD["M4"]["acceptance"]["G4.1"]["sample_life_years"] = 60000   # quick: in memory only
+MD["M4"]["acceptance"]["G4.1"]["sample_policyholders"] = 60
+RPOOL = tmpdir("meritai_rpool_") / "pool"
+RSID, _ = modeldemo.build(RPOOL, life_years=60000, policyholders=60, reserves=True)
+MHOME["M4"] = (RPOOL, pool.load_snapshot(RPOOL, RSID), RSID)
+_mm, MDIR["M4"], MRUN["M4"] = models.build_gated(RPOOL, "M4", fitted_by="Fitter One", owner="Owner One", risk_rating="Medium",
+                                                 next_review="2027-04-30")
+_comp = lambda i: i["kind"] == "completion" and i["lag"] == 1                                # noqa: E731
+_first_fit = lambda x: x.index == x[x["status"] == "fitted"].index[0]                       # noqa: E731
+_pool_all = lambda x: (x["level"] == "pool") & (x["benefit"] == "All")                      # noqa: E731
+_pred = lambda k=1.0: (lambda r: float(r["predicted"]) * k)                                 # noqa: E731
+
+
+def _rbase(sql):
+    def extra():
+        b = tmpdir("meritai_rbase_") / RSID
+        shutil.copytree(RPOOL / "base" / RSID, b)
+        edit_parquet(b / "claims.parquet", sql)
+        return {"base_dir": b}
+    return extra
+
+
+def _cover(count, lie=0, keep=None):
+    """Back-test rows rewritten so that count(n) of the n ranges hold their actual run-off; the first `lie` rows say the
+    opposite of their own figures; with keep, only that many rows keep a range."""
+    def fn(x):
+        x = x.copy()
+        idx = [i for i in x.index[(x["kind"] == "out_of_time") & (x["lo"] != "")]
+               if (float(x.at[i, "lo"]), float(x.at[i, "hi"])) != (0.0, 0.0)]      # a range of nil to nil is no test of a range
+        for i in idx[keep:] if keep is not None else []:
+            x.loc[i, ["lo", "hi", "inside"]] = ""
+        idx = idx[:keep] if keep is not None else idx
+        k = count(len(idx))
+        for n_, i in enumerate(idx):
+            lo, hi = float(x.at[i, "lo"]), float(x.at[i, "hi"])
+            x.at[i, "actual"] = repr((lo + hi) / 2 if n_ < k else hi * 2 + 1)
+            x.at[i, "inside"] = str((n_ < k) != (n_ < lie))
+        return x
+    return _mt("m4_backtest", fn)
+
+
+def _nil_rows(k):
+    """k back-test rows added with nothing expected and nothing reported since: 'inside' a range of nil to nil."""
+    def fn(x):
+        import pandas as pd
+        add = x[(x["kind"] == "out_of_time") & (x["lo"] != "")].head(k).copy()
+        for col in ("predicted", "lo", "hi", "actual"):
+            add[col] = "0.0"
+        add["inside"] = "True"
+        return pd.concat([x, add], ignore_index=True)
+    return _mt("m4_backtest", fn)
+
+
+_m4_benefits_ok = _mt("m4_backtest", _put(lambda x: _oot(x) & (x["level"] == "pool") & (x["benefit"] != "All") & (x["predicted"] != ""),
+                                         actual=_pred(), z="0.8"))
+_one_benefit = lambda x: _oot(x) & (x["level"] == "pool") & (x["benefit"] == "IP") & (x["tpa"] == x["tpa"].min())   # noqa: E731
+M4CASES = {
+    "G4.1": [
+        ("M4: the planted reporting pattern of every TPA found on the synthetic sample -> PASS", "M4", None, "PASS", None),
+        ("M4: the share reported by lag 1 found three points off -> STOP", "M4",
+         _mrec(_items(_comp, 1, found=lambda i: i["found"] + 0.03)), "STOP", None),
+        ("M4: the report's planted share is not the plant file's -> STOP", "M4",
+         _mrec(_items(_comp, 1, planted=lambda i: i["planted"] - 0.05, found=lambda i: i["found"] - 0.05)), "STOP", None),
+        ("M4: the line of one lag is missing from the report -> STOP", "M4", _mrec(lambda r: r["items"].pop(3)), "STOP", None),
+        ("M4: the sample is not the size the spec names -> STOP", "M4", _mrec(lambda r: r["sample"].update(life_years=1000)), "STOP", None),
+    ],
+    "G4.2": [
+        ("M4: every triangle with its months, its link ratios and its range -> PASS", "M4", None, "PASS", None),
+        ("M4: a fitted triangle with a link ratio that was not observed -> STOP", "M4",
+         _mt("m4_development", _put(lambda x: _pool_all(x) & (x["lag"] == "3"), link_ratio="")), "STOP", None),
+        ("M4: a fitted triangle with no range although the bootstrap ran -> STOP", "M4",
+         _mt("m4_fit", _put(_first_fit, lo="", hi="")), "STOP", None),
+        ("M4: a range that does not hold its own reserve -> STOP", "M4",
+         _mt("m4_fit", _put(_first_fit, lo=lambda r: float(r["reserve"]) * 1.01, hi=lambda r: float(r["reserve"]) * 1.2)), "STOP", None),
+        ("M4: the pooled triangle of all benefits of one TPA was not fitted -> STOP", "M4",
+         _mt("m4_fit", _put(lambda x: _pool_all(x) & (x["tpa"] == x["tpa"].min()), status="not fitted: test")), "STOP", None),
+        ("M4: a fitted triangle whose cells hold five months, twelve needed -> STOP", "M4",
+         _mcells("M4", "SELECT * FROM t WHERE NOT (level = 'pool' AND benefit = 'All' AND month >= '2023-06')"), "STOP", None),
+    ],
+    "G4.3": [
+        ("M4: the triangles add up to the base tables, the months' reserves to the reserve -> PASS", "M4", None, "PASS", None),
+        ("M4: one cell of the cedant triangles is 1% higher than the base tables -> STOP", "M4",
+         _mcells("M4", "SELECT * REPLACE (CASE WHEN level = 'cedant' AND lag = 0 AND month = '2024-03' THEN incremental * 1.01 "
+                       "ELSE incremental END AS incremental) FROM t"), "STOP", None),
+        ("M4: a claim line added to the base tables after the fit -> STOP", "M4", None, "STOP",
+         _rbase("SELECT * FROM t UNION ALL SELECT * FROM (SELECT * FROM t WHERE in_experience = 1 LIMIT 1)")),
+        ("M4: a reserve 1% higher than reported and ultimate allow -> STOP", "M4",
+         _mt("m4_fit", _put(_first_fit, reserve=lambda r: float(r["reserve"]) * 1.01)), "STOP", None),
+        ("M4: the months' reserves do not add up to the triangle's reserve -> STOP", "M4",
+         _mt("m4_cohorts", _put(lambda x: x.index == x.index[-1], reserve=lambda r: float(r["reserve"]) * 3 + 1e6)), "STOP", None),
+        ("M4: a pooled triangle that holds more than its cedants' triangles -> STOP", "M4",
+         _mcells("M4", "SELECT * REPLACE (CASE WHEN level = 'pool' THEN incremental * 1.5 ELSE incremental END AS incremental) FROM t"),
+         "STOP", None),
+    ],
+    "G4.4": [
+        ("M4: the reporting pattern and the reserve wait for the owner -> FLAG", "M4", None, "FLAG", None),
+    ],
+    "G4.5": [
+        ("M4: not applicable, it has no one-way table -> PASS", "M4", None, "PASS", None),
+    ],
+    "G4.6": [
+        ("M4: not applicable, the width of the range is what G5.6 tests -> PASS", "M4", None, "PASS", None),
+    ],
+    "G5.1": [
+        ("M4: actual / predicted run-off of the pooled triangles within the band -> PASS", "M4", None, "PASS", None),
+        ("M4: the actual run-off 20% above the predicted one -> STOP", "M4",
+         _mt("m4_backtest", _put(lambda x: _oot(x) & _pool_all(x), actual=_pred(1.2))), "STOP", None),
+        ("M4: a pooled triangle that could not be fitted at one cut -> STOP", "M4",
+         _mt("m4_backtest", _put(lambda x: _oot(x) & _pool_all(x) & (x.index == x[_oot(x) & _pool_all(x)].index[0]), predicted="",
+                                 note="not fitted: test")), "STOP", None),
+        ("M4: no back-test on a pooled triangle of all benefits -> STOP", "M4",
+         _mt("m4_backtest", lambda x: x[~(_oot(x) & _pool_all(x))]), "STOP", None),
+    ],
+    "G5.2": [
+        ("M4: every pooled benefit triangle with Z of 0.5 or more within 0.90 to 1.10 -> PASS", "M4", _m4_benefits_ok, "PASS", None),
+        ("M4: one benefit's run-off 15% above the predicted one, Z 0.8 -> FLAG", "M4",
+         _all(_m4_benefits_ok, _mt("m4_backtest", _put(_one_benefit, actual=_pred(1.15)))), "FLAG", None),
+        ("M4: the same with Z under 0.5 is not judged -> PASS", "M4",
+         _all(_m4_benefits_ok, _mt("m4_backtest", _put(_one_benefit, actual=_pred(1.15), z="0.3"))), "PASS", None),
+        ("M4: no benefit triangle with Z of 0.5 or more: nothing to test, and the result says so -> PASS", "M4",
+         _mt("m4_backtest", _put(lambda x: _oot(x) & (x["level"] == "pool") & (x["benefit"] != "All"), actual=_pred(1.5), z="0.1")), "PASS", None),
+    ],
+    "G5.3": [
+        ("M4: a cedant's run-off predicted from the other cedants is not worse than no run-off at all -> PASS", "M4", None, "PASS", None),
+        ("M4: predicted at three times the actual run-off -> STOP", "M4",
+         _mt("m4_backtest", _put(lambda x: _ooc(x) & (x["benefit"] == "All"), predicted=_act(3.0))), "STOP", None),
+        ("M4: no cedant could be left out -> STOP", "M4", _mt("m4_backtest", lambda x: x[~_ooc(x)]), "STOP", None),
+    ],
+    "G5.4": [
+        ("M4: not applicable, its measure is the coverage of the range -> PASS", "M4", None, "PASS", None),
+    ],
+    "G5.5": [
+        ("M4: not applicable -> PASS", "M4", None, "PASS", None),
+    ],
+    "G5.6": [
+        ("M1: not applicable, the check is of the reserve range -> PASS", "M1", None, "PASS", None),
+        ("M2: not applicable -> PASS", "M2", None, "PASS", None),
+        ("M3: not applicable -> PASS", "M3", None, "PASS", None),
+        ("M4: just 80% of the past run-offs inside the range -> PASS", "M4", _cover(lambda n: math.ceil(0.8 * n)), "PASS", None),
+        ("M4: one fewer than 80% -> FLAG", "M4", _cover(lambda n: math.ceil(0.8 * n) - 1), "FLAG", None),
+        ("M4: the same with forty back-tests of nothing to run off added, which are not counted as hits -> FLAG", "M4",
+         _all(_cover(lambda n: math.ceil(0.8 * n) - 1), _nil_rows(40)), "FLAG", None),
+        ("M4: just under 97% inside -> PASS", "M4", _cover(lambda n: math.floor(0.97 * n)), "PASS", None),
+        ("M4: every run-off inside, a range that is too wide -> FLAG", "M4", _cover(lambda n: n), "FLAG", None),
+        ("M4: a row that says 'inside' against its own figures -> FLAG", "M4", _cover(lambda n: math.ceil(0.9 * n), lie=1), "FLAG", None),
+        ("M4: ten back-tests with a range, twenty needed -> FLAG", "M4", _cover(lambda n: n - 1, keep=10), "FLAG", None),
+    ],
+    "G5.7": [
+        ("M4: card, inventory entry and the reviewer's sign-off of these files -> PASS", "M4", _mreview("M4"), "PASS", None),
+    ],
+}
+for _cid, _cs in M4CASES.items():
+    CASES6.setdefault(_cid, []).extend(_cs)
+
+
+# ---- P6: the same gates on M5 (large loss and tail; fitted on the claimants demonstration pool)
+GPOOL = tmpdir("meritai_gpool_") / "pool"
+GSID, _ = modeldemo.build(GPOOL, life_years=600000, policyholders=60, large=True)
+MHOME["M5"] = (GPOOL, pool.load_snapshot(GPOOL, GSID), GSID)
+_mm, MDIR["M5"], MRUN["M5"] = models.build_gated(GPOOL, "M5", fitted_by="Fitter One", owner="Owner One", risk_rating="Medium",
+                                                 next_review="2027-04-30")
+_kind = lambda k: (lambda i: i["kind"] == k)                                                # noqa: E731
+_fq = lambda kind: (lambda x: x["kind"] == kind)                                            # noqa: E731
+_times = lambda col, k: (lambda r: float(r[col]) * k)                                       # noqa: E731
+_G_ONE = """(SELECT * FROM t WHERE "UWY" = 2024 AND pool_id = 'P001' AND claimant_token IS NOT NULL ORDER BY claimant_token LIMIT 1)"""
+_TOP = "SELECT * EXCLUDE (rn) FROM (SELECT *, row_number() OVER (PARTITION BY {part} ORDER BY cost DESC) AS rn FROM t) WHERE {keep}"
+
+
+def _gbase(table, sql):
+    def extra():
+        b = tmpdir("meritai_gbase_") / GSID
+        shutil.copytree(GPOOL / "base" / GSID, b)
+        edit_parquet(b / f"{table}.parquet", sql)
+        return {"base_dir": b}
+    return extra
+
+
+def _m5_refit(d):
+    """Every table of the folder worked out again from its claimant-years and life-years as they now stand (no
+    bootstrap): a model version that is what the model gives on other data."""
+    import duckdb
+    from meritai import m5
+    tail = [pd.read_csv(d / "m5_fit.csv", dtype=str, keep_default_na=False).iloc[0][c] for c in models.TAIL]
+    con = duckdb.connect()
+    try:
+        cells = con.execute("SELECT market, segment, pool_id, uwy, in_fit, cost FROM read_parquet(?) ORDER BY ALL",
+                            [str(d / models.CELLS["M5"])]).fetchall()
+    finally:
+        con.close()
+    ex = pd.read_csv(d / "m5_exposure.csv", dtype=str, keep_default_na=False)
+    rows = {t: [] for t in m5.TABLES}
+    for mk in sorted(set(ex["market"])):
+        C = [(s_, p_, int(w), bool(c), float(x)) for m_, s_, p_, w, c, x in cells if m_ == mk]
+        L = [(r["segment"], r["pool_id"], int(r["uwy"]), r["in_fit"] == "1", float(r["life_years"])) for _i, r in ex[ex["market"] == mk].iterrows()]
+        out = m5.fit_market(mk, C, L, with_bootstrap=False)
+        for t in m5.TABLES:
+            rows[t] += out[t]
+    for t, cols in m5.TABLES.items():
+        models._csv(d, t, cols, rows[t], tail)
+    _mman(lambda m: m.update(bootstrap=False))(d)
+
+
+def _seg_rows(fn):
+    """The life-years table with its segments renamed row by row."""
+    def change(x):
+        x = x.copy()
+        x["segment"] = [fn(r) for _i, r in x.iterrows()]
+        return x.groupby(["market", "segment", "pool_id", "uwy", "in_fit"] + models.TAIL, as_index=False, sort=True).agg(
+            life_years=("life_years", lambda v: repr(sum(float(a) for a in v))))[list(x.columns)]
+    return _mt("m5_exposure", change)
+
+
+def _add_segment(x):
+    seg = x[x["kind"] == "segment"].iloc[[0]].copy()
+    seg["level"], seg["life_years"], seg["claimants"] = "Tiny", repr(float(seg["life_years"].iloc[0]) * 0.005), "1"
+    return pd.concat([x, seg], ignore_index=True)
+
+
+_m5_tight = _all(_mt("m5_fit", _put(_any, cost_lo=_times("cost_per_ly", 0.95), cost_hi=_times("cost_per_ly", 1.05))),
+                 _mt("m5_frequency", _put(_fq("segment"), lo=_times("rate_per_1000", 0.95), hi=_times("rate_per_1000", 1.05))))
+_big_ced = lambda x: (x["kind"] == "cedant") & (x["level"] == "P006")                      # noqa: E731
+_one_year = lambda x: (x["kind"] == "year") & (x["level"] == "2024")                       # noqa: E731
+
+
+def _m5_year(tn, tc):
+    """The held-out year reshaped so that its claimants above the threshold stand at tn times the expected and their
+    cost above it at tc times: its life-years scaled, each of its costs above the threshold scaled around the
+    threshold, and every table worked out again from the cells."""
+    def change(d):
+        for _pass in range(6):                 # the rule may move the threshold once the year is reshaped: reshape until it holds
+            h = pd.read_csv(d / "m5_holdout.csv", dtype=str, keep_default_na=False)
+            r = h[h["kind"] == "out_of_time"].iloc[0]
+            u = float(pd.read_csv(d / "m5_fit.csv", dtype=str, keep_default_na=False).iloc[0]["threshold"])
+            s = float(r["actual_claimants"]) / float(r["expected_claimants"]) / tn
+            k = tc * s / (float(r["actual_cost"]) / float(r["expected_cost"]))
+            if abs(s - 1) < 1e-9 and abs(k - 1) < 1e-9:
+                return
+            _mcells("M5", f"""SELECT * REPLACE (CASE WHEN uwy = {int(r['level'])} AND in_fit = 1 AND cost > {u!r}
+                                                  THEN {u!r} + (cost - {u!r}) * {k!r} ELSE cost END AS cost) FROM t""")(d)
+            _mt("m5_exposure", _put(lambda x: (x["uwy"] == r["level"]) & (x["in_fit"] == "1"), life_years=_times("life_years", s)))(d)
+            _m5_refit(d)
+        raise AssertionError("the held-out year could not be reshaped")
+    return change
+M5CASES = {
+    "G4.1": [
+        ("M5: the planted threshold, shape and cost above each retention found on the synthetic sample -> PASS", "M5", None, "PASS", None),
+        ("M5: the shape found 0.04 off -> STOP", "M5", _mrec(_items(_kind("shape"), 1, found=lambda i: i["found"] + 0.04)), "STOP", None),
+        ("M5: the tail fitted from another candidate than the planted threshold -> STOP", "M5",
+         _mrec(_items(_kind("threshold"), 1, found=300000.0)), "STOP", None),
+        ("M5: the cost above one retention 6% off -> STOP", "M5",
+         _mrec(_items(_kind("cost"), 1, found=lambda i: i["found"] * 1.06)), "STOP", None),
+        ("M5: the report's planted shape is not the plant file's (found moved with it) -> STOP", "M5",
+         _mrec(_items(_kind("shape"), 1, planted=lambda i: i["planted"] + 0.1, found=lambda i: i["planted"])), "STOP", None),
+        ("M5: one retention is missing from the report -> STOP", "M5", _mrec(lambda r: r["items"].pop()), "STOP", None),
+        ("M5: the sample is not the one the spec names -> STOP", "M5", _mrec(lambda r: r["sample"].update(life_years=1000)), "STOP", None),
+        ("M5: the sample could not be fitted -> STOP", "M5",
+         _mrec(lambda r: r.update(items=[{"group": "All", "kind": "fit", "what": "fit", "planted": None, "found": None, "basis": "fitted",
+                                          "note": "no candidate threshold gives a usable tail"}])), "STOP", None),
+    ],
+    "G4.2": [
+        ("M5: likelihood at its top, shape usable, the minimum of claimant-years, the rule's threshold, a range -> PASS", "M5", None, "PASS", None),
+        ("M5: a shape of 1.2, a tail with no mean -> STOP", "M5", _mt("m5_fit", _put(_any, xi="1.2")), "STOP", None),
+        ("M5: a scale 5% off the top of the likelihood -> STOP", "M5", _mt("m5_fit", _put(_any, sigma=_times("sigma", 1.05))), "STOP", None),
+        ("M5: claimant-years above AED 1m taken out of the cells after the fit -> STOP", "M5",
+         _mcells("M5", "SELECT * FROM t WHERE NOT (in_fit = 1 AND cost > 1000000)"), "STOP", None),
+        ("M5: forty claimant-years in the cells, fifty needed -> STOP", "M5",
+         _mcells("M5", _TOP.format(part="in_fit", keep="in_fit = 0 OR rn <= 40")), "STOP", None),
+        ("M5: a lower candidate that the table shows in line, against what the cells give -> STOP", "M5",
+         _mt("m5_mean_excess", _put(lambda x: x["threshold"] == "200000.0", out_of_line="")), "STOP", None),
+        ("M5: the table marks another candidate as chosen than the rule gives on the cells -> STOP", "M5",
+         _all(_mt("m5_mean_excess", _put(lambda x: x["chosen"] == "1", chosen="0")),
+              _mt("m5_mean_excess", _put(lambda x: x["threshold"] == "300000.0", chosen="1"))), "STOP", None),
+        ("M5: the costs between the planted threshold and AED 300,000 taken out, so the rule gives another threshold -> STOP", "M5",
+         _mcells("M5", "SELECT * FROM t WHERE NOT (in_fit = 1 AND cost > 250000 AND cost <= 300000)"), "STOP", None),
+        ("M5: the mean-excess table counts five claimant-years more than the cells -> STOP", "M5",
+         _mt("m5_mean_excess", _put(lambda x: x["threshold"] == "400000.0", claimants=lambda r: int(r["claimants"]) + 5)), "STOP", None),
+        ("M5: no range although the bootstrap ran -> STOP", "M5", _mt("m5_fit", _put(_any, cost_lo="", cost_hi="")), "STOP", None),
+        ("M5: a segment with half a percent of the life-years keeps a rate of its own -> STOP", "M5",
+         _mt("m5_frequency", _add_segment), "STOP", None),
+    ],
+    "G4.3": [
+        ("M5: claimant-years and life-years as in the base tables, every rate gives back its claimants -> PASS", "M5", None, "PASS", None),
+        ("M5: a large claimant added to the base tables after the fit -> STOP", "M5", None, "STOP",
+         _gbase("claims", f"SELECT * FROM t UNION ALL SELECT * REPLACE ('T-1' AS claimant_token, 900000.0 AS ultimate_amount) FROM {_G_ONE}")),
+        ("M5: the life-years of one cedant doubled in the base tables after the fit -> STOP", "M5", None, "STOP",
+         _gbase("exposure", """SELECT * REPLACE (CASE WHEN pool_id = 'P001' THEN "EarnedLY_Gross" * 2 ELSE "EarnedLY_Gross" END AS "EarnedLY_Gross") FROM t""")),
+        ("M5: the life-years of the table 1% above the base tables -> STOP", "M5",
+         _mt("m5_fit", _put(_any, life_years=_times("life_years", 1.01))), "STOP", None),
+        ("M5: a rate that does not give back its claimants -> STOP", "M5",
+         _mt("m5_frequency", _put(_fq("segment"), rate_per_1000=_times("rate_per_1000", 1.01))), "STOP", None),
+        ("M5: the segments hold three claimants fewer than the market -> STOP", "M5",
+         _mt("m5_frequency", _put(_fq("segment"), claimants=lambda r: int(r["claimants"]) - 3)), "STOP", None),
+        ("M5: a fitted mean cost above the threshold half as high again as the actual one, outside its sampling range -> STOP", "M5",
+         _mt("m5_fit", _put(_any, mean_excess_fitted=_times("mean_excess_actual", 1.5))), "STOP", None),
+        ("M5: the table's actual mean cost above the threshold is not what the cells give -> STOP", "M5",
+         _mt("m5_fit", _put(_any, mean_excess_actual=_times("mean_excess_actual", 1.01))), "STOP", None),
+    ],
+    "G4.4": [
+        ("M5: the mean-excess table, the threshold and the tail wait for the owner -> FLAG", "M5", None, "FLAG", None),
+    ],
+    "G4.5": [
+        ("M5: not applicable, a tail has no one-way table -> PASS", "M5", None, "PASS", None),
+    ],
+    "G4.6": [
+        ("M5: the cost above the threshold and the segment's rate within 10% of themselves -> PASS", "M5", _m5_tight, "PASS", None),
+        ("M5: the cost above the threshold moves over 30% of itself -> FLAG", "M5",
+         _all(_m5_tight, _mt("m5_fit", _put(_any, cost_lo=_times("cost_per_ly", 0.85), cost_hi=_times("cost_per_ly", 1.15)))), "FLAG", None),
+        ("M5: a segment's own rate moves over 30% of itself -> FLAG", "M5",
+         _all(_m5_tight, _mt("m5_frequency", _put(_fq("segment"), lo=_times("rate_per_1000", 0.85), hi=_times("rate_per_1000", 1.15)))),
+         "FLAG", None),
+        ("M5: no range was worked out -> FLAG", "M5", _all(_m5_tight, _mt("m5_fit", _put(_any, cost_lo="", cost_hi=""))), "FLAG", None),
+        ("M5: a segment with a rate of its own and no claimant above the threshold -> FLAG", "M5",
+         _all(_m5_tight, _mt("m5_frequency", _put(_fq("segment"), claimants="0", rate_per_1000="0.0", lo="0.0", hi="0.1"))), "FLAG", None),
+    ],
+    "G5.1": [
+        ("M5: the held-out year of the made-up pool, outside the band and inside the range drawn for it -> FLAG", "M5", None, "FLAG", None),
+        ("M5: a held-out year with the claimants and the cost the years before it give -> PASS", "M5", _m5_year(1.0, 1.0), "PASS", None),
+        ("M5: 4% more claimants and 4% less cost than expected, both inside the band -> PASS", "M5", _m5_year(1.04, 0.96), "PASS", None),
+        ("M5: 8% more claimants than expected, inside the range drawn for the year -> FLAG", "M5", _m5_year(1.08, 1.0), "FLAG", None),
+        ("M5: half as many claimants again as expected, outside the range too -> STOP", "M5", _m5_year(1.5, 1.5), "STOP", None),
+        ("M5: the claimants inside the band, the cost three times the expected -> STOP", "M5", _m5_year(1.0, 3.0), "STOP", None),
+        ("M5: the table's range for the year is not the one the recorded seeds give -> STOP", "M5",
+         _mt("m5_holdout", _put(_oot, n_lo="0", n_hi="10000", cost_lo="0.0", cost_hi="1e12")), "STOP", None),
+        ("M5: the table's held-out claimants are not what the cells give -> STOP", "M5",
+         _mt("m5_holdout", _put(_oot, actual_claimants="1")), "STOP", None),
+        ("M5: one closed UW year only, nothing to hold out -> STOP", "M5",
+         _all(_mcells("M5", "SELECT * REPLACE (CASE WHEN uwy > 2023 THEN 0 ELSE in_fit END AS in_fit) FROM t"),
+              _mt("m5_exposure", _put(lambda x: x["uwy"] != "2023", in_fit="0")), _m5_refit), "STOP", None),
+    ],
+    "G5.2": [
+        ("M5: the mean cost above every credible candidate and every credible cedant within 0.90 to 1.10 -> PASS", "M5", None, "PASS", None),
+        ("M5: a cedant with Z of 0.5 or more, 15% more claimants than the rates give -> FLAG", "M5",
+         _mt("m5_frequency", _put(_big_ced, claimants="115", expected="100.0")), "FLAG", None),
+        ("M5: the same on forty claimants, Z under 0.5, is not judged -> PASS", "M5",
+         _mt("m5_frequency", _put(_big_ced, claimants="46", expected="40.0")), "PASS", None),
+        ("M5: a scale 30% too high, so the fitted mean cost above each candidate is too -> FLAG", "M5",
+         _mt("m5_fit", _put(_any, sigma=_times("sigma", 1.3))), "FLAG", None),
+        ("M5: a closed UW year with Z of 0.5 or more, 15% more claimants than the rates give (as a cost trend does) -> FLAG", "M5",
+         _mt("m5_frequency", _put(_one_year, claimants="115", expected="100.0")), "FLAG", None),
+        ("M5: the same year on forty claimants, Z under 0.5, is not judged -> PASS", "M5",
+         _mt("m5_frequency", _put(_one_year, claimants="46", expected="40.0")), "PASS", None),
+        ("M5: a tail far lighter than the claimant-years, the fitted quantiles outside the range of the actual ones -> FLAG", "M5",
+         _mt("m5_fit", _put(_any, xi="0.05")), "FLAG", None),
+        ("M5: two claimant-years above the threshold and ten claimants in every cedant and year: nothing can be held against the tail -> FLAG", "M5",
+         _all(_mcells("M5", _TOP.format(part="in_fit", keep="in_fit = 0 OR rn <= 2")),
+              _mt("m5_frequency", _put(lambda x: x["kind"].isin(["cedant", "year"]), claimants="10", expected="10.0"))), "FLAG", None),
+    ],
+    "G5.3": [
+        ("M5: one segment, so a cedant left out is predicted by the pool average itself -> PASS", "M5", None, "PASS", None),
+        ("M5: rates by segment that predict a cedant left out worse than the pool average -> STOP", "M5",
+         _all(_mcells("M5", "SELECT * REPLACE (CASE WHEN pool_id = 'P001' THEN 'A' ELSE 'B' END AS segment) FROM t"),
+              _seg_rows(lambda r: "A" if r["pool_id"] == "P001" or r["uwy"] == "2023" else "B"), _m5_refit), "STOP", None),
+        ("M5: one cedant only, none can be left out -> STOP", "M5",
+         _all(_mcells("M5", "SELECT * FROM t WHERE pool_id = 'P006'"), _mt("m5_exposure", lambda x: x[x["pool_id"] == "P006"]), _m5_refit),
+         "STOP", None),
+        ("M5: the others hold too few claimants to predict the largest cedant -> STOP", "M5",
+         _all(_mcells("M5", _TOP.format(part="(pool_id = 'P006')", keep="pool_id = 'P006' OR rn <= 40")), _m5_refit), "STOP", None),
+        ("M5: the table's pool average is not what the cells give -> STOP", "M5",
+         _mt("m5_holdout", _put(_ooc, pool_claimants="1.0")), "STOP", None),
+        ("M5: the table's burning cost of the years before is not what the cells give -> STOP", "M5",
+         _mt("m5_holdout", _put(lambda x: x["kind"] == "out_of_time_above", baseline_cost="1.0")), "STOP", None),
+    ],
+    "G5.4": [
+        ("M5: not applicable, a tail ranks no risks -> PASS", "M5", None, "PASS", None),
+    ],
+    "G5.5": [
+        ("M5: not applicable -> PASS", "M5", None, "PASS", None),
+    ],
+    "G5.6": [
+        ("M5: not applicable -> PASS", "M5", None, "PASS", None),
+    ],
+    "G5.7": [
+        ("M5: card, inventory entry and the reviewer's sign-off of these files -> PASS", "M5", _mreview("M5"), "PASS", None),
+    ],
+}
+for _cid, _cs in M5CASES.items():
+    CASES6.setdefault(_cid, []).extend(_cs)
+
+
+for cid, cases in CASES6.items():
+    for label, M, change, expect, extra in cases:
+        d = MDIR[M]
+        if change:
+            d = tmpdir("meritai_model_") / M
+            shutil.copytree(MDIR[M], d)
+            change(d)
+        mctx = _mctx(M, d)
+        if extra:
+            mctx.update(extra())
+        res = gates.REGISTRY[cid](mctx)
+        ok(res.status == expect, f"{cid}: {label}  (got {res.status}: {res.message[:140]})")
+for cid in CASES6:
+    res = gates.REGISTRY[cid]({"pool_dir": MPOOL})
+    ok(res.status == "STOP" and "not given" in res.message, f"{cid}: run without a fitted model -> STOP, said plainly")
+    res = gates.REGISTRY[cid]({**_mctx("M1"), "model": "M9"})
+    ok(res.status == "STOP" and "not built" in res.message, f"{cid}: a model this release does not build -> STOP")
+    res = gates.REGISTRY[cid]({**_mctx("M1"), "model_dir": tmpdir("meritai_nomodel_")})
+    ok(res.status == "STOP" and "missing" in res.message, f"{cid}: a folder that holds no model -> STOP")
+f1 = gates.REGISTRY["G4.4"](_mctx("M1")).fingerprint()
+d = tmpdir("meritai_model_") / "M1"
+shutil.copytree(MDIR["M1"], d)
+_mt("m1_trend", _put(lambda x: (x["component"] == "frequency") & (x["group"] == "All"), annual_rate="-0.02"))(d)
+r44 = gates.REGISTRY["G4.4"](_mctx("M1", d))
+ok(r44.fingerprint() != f1 and "1 trend(s) are negative" in r44.message,
+   "G4.4: the owner's sign-off holds for the figures he saw: a changed trend makes a new Flag, and a negative trend is named")
+d = tmpdir("meritai_model_") / "M2"
+shutil.copytree(MDIR["M2"], d)
+_all(_m2_levels_ok, _mt("m2_levels", _put(lambda x: x.index < 14, expected=_act(1 / 0.85))))(d)
+r52 = gates.REGISTRY["G5.2"](_mctx("M2", d))
+_mt("m2_levels", _put(lambda x: x.index == 13, expected=_act(1 / 0.8)))(d)
+r52b = gates.REGISTRY["G5.2"](_mctx("M2", d))
+ok(r52.status == "FLAG" and r52.value == 14 and r52b.value == 14 and r52.fingerprint() != r52b.fingerprint(),
+   "G5.2: a sign-off covers every level listed, not only the twelve shown: a change in the fourteenth makes a new Flag")
+g4, g5 = MRUN["M1"]
+ok(all(x.status != "NOT_BUILT" for x in g4.results + g5.results) and [x.status for x in g5.results if x.check_id == "G5.6"] == ["PASS"]
+   and not models.passed(g5, "M1") and models.outcome(g4, "M1") == "FLAG",
+   "gates G4 and G5 are complete: every check built; the check written for M4 answers 'not applicable' for M1, and a Stop "
+   "of its own still stops M1")
+r56 = gates.REGISTRY["G5.6"](_mctx("M4"))
+ok(r56.status in ("PASS", "FLAG") and "past run-offs" in r56.message and "Mack's range held" in r56.message,
+   f"G5.6 on M4 as fitted: {r56.message[:120]}")
+_lvl = MD["M4"]["range"]["level"]
+MD["M4"]["range"]["level"] = 0.8
+try:
+    ok(gates.REGISTRY["G5.6"](_mctx("M4")).status == "FLAG", "G5.6: a model whose range is not the 90% the gate is written for -> FLAG")
+finally:
+    MD["M4"]["range"]["level"] = _lvl
+f1 = gates.REGISTRY["G4.4"](_mctx("M4")).fingerprint()
+d = tmpdir("meritai_model_") / "M4"
+shutil.copytree(MDIR["M4"], d)
+_mt("m4_fit", _put(_first_fit, reserve=lambda r: float(r["reserve"]) * 1.1))(d)
+ok(gates.REGISTRY["G4.4"](_mctx("M4", d)).fingerprint() != f1,
+   "G4.4 for M4: the owner's sign-off holds for the reserves he saw: a changed reserve makes a new Flag")
+f1 = gates.REGISTRY["G4.4"](_mctx("M5")).fingerprint()
+d = tmpdir("meritai_model_") / "M5"
+shutil.copytree(MDIR["M5"], d)
+_mt("m5_mean_excess", _put(lambda x: x["chosen"] == "1", mean_excess=_times("mean_excess", 1.1)))(d)
+ok(gates.REGISTRY["G4.4"](_mctx("M5", d)).fingerprint() != f1,
+   "G4.4 for M5: the owner's sign-off holds for the mean-excess table he saw: a changed line makes a new Flag")
+MD["M5"]["threshold"]["override_aed"] = {"Synthetic": 400000}
+try:
+    r42 = gates.REGISTRY["G4.2"](_mctx("M5"))
+    d = tmpdir("meritai_model_") / "M5"
+    shutil.copytree(MDIR["M5"], d)
+    _m5_refit(d)
+    r42b = gates.REGISTRY["G4.2"](_mctx("M5", d))
+finally:
+    MD["M5"]["threshold"]["override_aed"] = {}
+ok(r42.status == "STOP" and "not the one the owner set" in r42.message and r42b.status == "PASS"
+   and pd.read_csv(d / "m5_fit.csv", dtype=str).iloc[0]["threshold"] == "400000.0",
+   "G4.2 for M5: where the owner sets the threshold, a tail fitted from another one stops, and one fitted from the owner's passes")
+f1 = gates.REGISTRY["G4.4"](_mctx("M3")).fingerprint()
+d = tmpdir("meritai_model_") / "M3"
+shutil.copytree(MDIR["M3"], d)
+_m3_k(d)
+ok(gates.REGISTRY["G4.4"](_mctx("M3", d)).fingerprint() != f1 and "Z is 0.33 at 50" in gates.REGISTRY["G4.4"](_mctx("M3", d)).message,
+   "G4.4 for M3: the owner's sign-off holds for the K he saw (a changed K makes a new Flag), and Z is shown at the spec's sizes")
+
+# =====================================================================================================================
+# P5: gate G6 on a client prediction. The client is P003 of the demonstration pool; its prior is the pool without it:
+# a snapshot of its own, with M1, M2 and M3 fitted, reviewed and released there (specs signed in memory for the test).
+# A case = (label, change a copy of the prediction folder or None, expect, change the pool for one check or None).
+# =====================================================================================================================
+from meritai import client  # noqa: E402
+from meritai.checks import g7 as checks_g7  # noqa: E402
+
+for _m in models.MODELS:
+    MD[_m]["signed_by"], MD[_m]["signed_on"] = "Owner One", "2026-12-24"
+CLI = "P003"
+CPRIOR = modeldemo.leave_out(MPOOL, MSID, CLI)
+CSO = MPOOL / "client_signoffs.json"
+OWNER_ROLE = control.load("gates")["gates"]["G4"]["signer"]
+for _m in models.MODELS:
+    _mm, _out, _runs = models.build_gated(MPOOL, _m, CPRIOR, fitted_by="Fitter One", owner="Owner One", risk_rating="Medium",
+                                          next_review="2027-04-30", with_bootstrap=_m != "M2")
+    sign_flags([_runs[0]], CSO, OWNER_ROLE, "Owner One")
+    _so = sign_flags([_runs[1]], CSO, REV_ROLE, "Reviewer Two")
+    _mm, _out, _runs = models.review(MPOOL, _m, "Reviewer Two", CPRIOR, _so, date="2026-12-25")
+    _so = sign_flags([_runs[1]], CSO, REV_ROLE, "Reviewer Two")
+    _so = sign_flags([_runs[0]], CSO, OWNER_ROLE, "Owner One")
+    models.release(MPOOL, _m, CPRIOR, _so, released="2026-12-26T00:00:00Z")
+CMAN, CDIR, CRUN = client.predict(MPOOL, CLI, CPRIOR, MSID, prepared_by="Actuary One", as_of="2027-01-15", when="2027-01-15T00:00:00Z")
+c6 = {x.check_id: x.status for x in CRUN.results}
+ok(all(c6[k] == "PASS" for k in ("G6.1", "G6.2", "G6.3", "G6.5", "G6.7", "G6.8")) and c6["G6.4"] in ("PASS", "FLAG") and c6["G6.6"] == "FLAG"
+   and CMAN["prior_snapshot"] == CPRIOR and CMAN["client_snapshot"] == MSID,
+   f"a client run on a prior without the client, models released: no check stops; Z above 0.9 waits for the client actuary (got {c6})")
+G6_ROLE = control.load("gates")["gates"]["G6"]["signer"]
+_so6 = sign_flags([CRUN], MPOOL / "g6_signoffs.json", G6_ROLE, "Client Actuary One")
+_m6, _d6, CRUN2 = client.predict(MPOOL, CLI, CPRIOR, MSID, prepared_by="Actuary One", as_of="2027-01-15", signoffs=_so6, when="2027-01-15T00:00:00Z")
+ok(CRUN2.outcome == "PASS" and _m6["g6"] == "PASS", "... and with its Flags signed by the client actuary, gate G6 passes")
+K3 = float(pd.read_csv(MPOOL / "models" / CPRIOR / "M3" / "m3_fit.csv")["k"][0])
+
+
+def _ct(table, fn):
+    def change(d):
+        f = d / f"{table}.csv"
+        fn(pd.read_csv(f, dtype=str, keep_default_na=False)).to_csv(f, index=False, lineterminator="\n")
+    return change
+
+
+def _cost_out(share):
+    """The prediction with this share of the client's cost moved out of the result: the two amounts still add up to the
+    client's cost in its base tables, so only the owner's limits (Q84) speak."""
+    def fn(x):
+        x = x.copy()
+        ok = x["status"] == "predicted"
+        whole = x.loc[ok, "actual"].astype(float) + x.loc[ok, "cost_not_in_result"].astype(float)
+        x.loc[ok, "cost_not_in_result"] = [repr(float(w) * float(share)) for w in whole]
+        x.loc[ok, "actual"] = [repr(float(w) * (1.0 - float(share))) for w in whole]
+        x.loc[ok, "cost_not_in_result_share"] = share
+        x.loc[ok, "benefits_not_in_result"] = "Other"
+        return x
+    return _ct("prediction", fn)
+
+
+def _cman(fn):
+    def change(d):
+        m = json.loads((d / client.MANIFEST).read_text(encoding="utf-8"))
+        fn(m)
+        (d / client.MANIFEST).write_text(json.dumps(m, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    return change
+
+
+def _cmd(fn, rehash=True):
+    """Change the printed result; with rehash the manifest follows, so that only what is printed is tested."""
+    def change(d):
+        f = d / "prediction.md"
+        f.write_text(fn(f.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
+        if rehash:
+            _cman(lambda m: m["files"].update({"prediction.md": export.sha256_file(f)}))(d)
+    return change
+
+
+def _pfile(path, fn):
+    """Change one file of the pool for the length of one check; returns the function that puts it back."""
+    def pre():
+        keep = path.read_bytes()
+        fn(path)
+        return lambda: path.write_bytes(keep)
+    return pre
+
+
+def _pjson(path, fn):
+    def edit(p_):
+        j = json.loads(p_.read_text(encoding="utf-8"))
+        fn(j)
+        p_.write_text(json.dumps(j, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    return _pfile(path, edit)
+
+
+def _pcsv(path, fn):
+    return _pfile(path, lambda p_: fn(pd.read_csv(p_, dtype=str, keep_default_na=False)).to_csv(p_, index=False, lineterminator="\n"))
+
+
+def _snap_flag():
+    """The client's run as if gate G1 had left it with a Flag (the snapshot itself cannot be edited: its ID is its content)."""
+    real = pool.load_snapshot
+
+    def fake(pool_dir, snapshot_id=None):
+        s = json.loads(json.dumps(real(pool_dir, snapshot_id)))
+        for x in s["submissions"]:
+            if x["pool_id"] == CLI:
+                x["gate_outcome"] = "FLAG"
+        return s
+    pool.load_snapshot = fake
+    return lambda: setattr(pool, "load_snapshot", real)
+
+
+_pred = lambda x: x["status"] == "predicted"                                                # noqa: E731
+# G6.4 holds the table by level against M2's released tables, so a case changes both: M2's Z by level (for the length of
+# the check) and the prediction's table, in step.
+LEVF = MPOOL / "models" / CPRIOR / "M2" / "m2_levels.csv"
+_lv0 = pd.read_csv(LEVF, dtype=str, keep_default_na=False)
+LEVSET = {(f, lv) for f, l in zip(_lv0["factor"], _lv0["level"]) for lv in l.split(models.m3.JOIN)}
+_dm0 = pd.read_csv(CDIR / "prediction_domain.csv", dtype=str, keep_default_na=False)
+AGE0 = _dm0[_dm0["factor"] == "age_band"]["level"].iloc[0]
+GRP0 = {lv for f, l in zip(_lv0["factor"], _lv0["level"]) if f == "age_band" and AGE0 in l.split(models.m3.JOIN) for lv in l.split(models.m3.JOIN)} | {AGE0}
+PRED0 = pd.read_csv(CDIR / "prediction.csv", dtype=str, keep_default_na=False).iloc[0].to_dict()
+
+
+def _levels(low):
+    """M2's Z by level for one check: 0.9 everywhere, and 0.1 on the first age band of the client's mix when low."""
+    return _pcsv(LEVF, lambda x: x.assign(z=["0.1" if low and f == "age_band" and set(l.split(models.m3.JOIN)) & GRP0 else "0.9"
+                                             for f, l in zip(x["factor"], x["level"])]))
+
+
+def _dom(low=False, lie=False, share=None):
+    """The prediction's table by level in step with _levels(low); the recorded share follows unless one is given."""
+    def change(d):
+        f = d / "prediction_domain.csv"
+        x = pd.read_csv(f, dtype=str, keep_default_na=False)
+        x["z"] = [("0.1" if low and fa == "age_band" and lv in GRP0 else "0.9") if (fa, lv) in LEVSET else ""
+                  for fa, lv in zip(x["factor"], x["level"])]
+        x["inside"] = ["yes" if it == "yes" and zz == "0.9" else "no" for it, zz in zip(x["in_table"], x["z"])]
+        first = (x["factor"] == "age_band") & (x["level"] == AGE0)
+        if low:
+            x.loc[first, "window_ly"] = "1000000000000.0"
+        if lie:
+            x.loc[first, "inside"] = "yes"
+        x.to_csv(f, index=False, lineterminator="\n")
+        worst = 0.0
+        for fa in sorted(set(x["factor"])):
+            g = x[x["factor"] == fa]
+            w = g["window_ly"].astype(float)
+            worst = max(worst, float(w[g["inside"] != "yes"].sum()) / float(w.sum()))
+        _ct("prediction", _put(_pred, outside_domain_share=repr(worst) if share is None else share))(d)
+    return change
+
+
+def _unknown_level(in_table):
+    """One more row in the table by level: an age band M2's table does not hold, one life-year of the window."""
+    def fn(x):
+        r = x[x["factor"] == "age_band"].iloc[[0]].copy()
+        r["level"], r["window_ly"], r["in_table"], r["z"], r["inside"] = "99-99", "1.0", in_table, "", "no"
+        return pd.concat([x, r], ignore_index=True)
+    return _ct("prediction_domain", fn)
+
+
+RELF = MPOOL / "models" / CPRIOR / "M2" / "m2_relativities.csv"
+INVF, BMAN = MPOOL / "models" / models.INVENTORY, MPOOL / "base" / MSID / "base_manifest.json"
+CASES7 = {
+    "G6.1": [
+        ("the client's run passed G1 and its base tables G2 -> PASS", None, "PASS", None),
+        ("gate G2 of the client's base tables is a Flag not yet signed -> STOP", None, "STOP", _pjson(BMAN, lambda j: j["g2"].update({CLI: "FLAG"}))),
+        ("gate G1 of the client's run left a Flag -> STOP", None, "STOP", _snap_flag),
+        ("the base tables changed since the prediction was made -> STOP", _cman(lambda m: m["client_base_files"].update({"claims.parquet": "0" * 64})), "STOP", None),
+        ("the client's snapshot was changed after it was written -> STOP", None, "STOP",
+         _pjson(MPOOL / "snapshots" / f"{MSID}.json", lambda j: j["current"].pop("P001"))),
+    ],
+    "G6.2": [
+        ("M1, M2 and M3 released and inside their review date -> PASS", None, "PASS", None),
+        ("one model is fitted, not released -> STOP", None, "STOP",
+         _pcsv(INVF, _put(lambda x: (x["model"] == "M2") & (x["snapshot_id"] == CPRIOR), status="fitted"))),
+        ("a model past its review date on the day of the run -> STOP", _cman(lambda m: m["form"].update(as_of="2027-05-01")), "STOP", None),
+        ("a released model's table changed after the release -> STOP", None, "STOP",
+         _pfile(RELF, lambda p_: p_.write_bytes(p_.read_bytes() + b"\n"))),
+        ("a released model's table changed before the prediction read it (the prediction names the changed file) -> STOP",
+         _cman(lambda m: m["models"]["M2"]["files"].update({"m2_relativities.csv": hashlib.sha256(RELF.read_bytes() + b"\n").hexdigest()})),
+         "STOP", _pfile(RELF, lambda p_: p_.write_bytes(p_.read_bytes() + b"\n"))),
+        ("a released model with no review date -> STOP", None, "STOP",
+         _pcsv(INVF, _put(lambda x: (x["model"] == "M1") & (x["snapshot_id"] == CPRIOR), next_review=""))),
+        ("a review date that is not a date -> STOP", None, "STOP",
+         _pcsv(INVF, _put(lambda x: (x["model"] == "M1") & (x["snapshot_id"] == CPRIOR), next_review="next spring"))),
+        ("the client's experience capped at another level than the models were fitted at -> STOP",
+         _cman(lambda m: m.update(large_claim_cap_aed=1.0)), "STOP", None),
+        ("the prediction does not say which M3 it used -> STOP", _cman(lambda m: m["models"].pop("M3")), "STOP", None),
+        ("the prediction used another version than the released one -> STOP",
+         _cman(lambda m: m["models"]["M1"].update(model_version="M1-S000000000000-0.1")), "STOP", None),
+    ],
+    "G6.3": [
+        ("the prior snapshot lists no submission of the client -> PASS", None, "PASS", None),
+        ("the prior is the whole pool, which holds the client -> STOP", _cman(lambda m: m.update(prior_snapshot=MSID)), "STOP", None),
+        ("a model of the prior says it was fitted on the client's data -> STOP", None, "STOP",
+         _pjson(MPOOL / "models" / CPRIOR / "M1" / models.MANIFEST, lambda j: j["data_use"].update({CLI: "full"}))),
+        ("a prior snapshot that does not exist -> STOP", _cman(lambda m: m.update(prior_snapshot="S000000000000")), "STOP", None),
+    ],
+    "G6.4": [
+        ("1.5% of the client's cost not in the result -> PASS (the owner's limits, Q84)", _cost_out("0.015"), "PASS", None),
+        ("exactly 2% of the client's cost not in the result -> PASS (a Flag above 2%)", _cost_out("0.02"), "PASS", None),
+        ("3% of the client's cost not in the result -> FLAG for the client actuary", _cost_out("0.03"), "FLAG", None),
+        ("exactly 10% of the client's cost not in the result -> FLAG (a Stop above 10%)", _cost_out("0.1"), "FLAG", None),
+        ("15% of the client's cost not in the result -> STOP", _cost_out("0.15"), "STOP", None),
+        ("the recorded share of cost not in the result does not agree with the amount beside it -> STOP",
+         _ct("prediction", lambda x: x.assign(cost_not_in_result_share="0.5")), "STOP", None),
+        ("a cost not in the result of less than nil -> STOP", _cost_out("-0.01"), "STOP", None),
+        ("share and amounts agree with each other, but do not add up to the client's cost in its base tables -> STOP",
+         _ct("prediction", lambda x: x.assign(cost_not_in_result=[str(float(v) * 0.015 / (1 - 0.015)) for v in x["actual"]],
+                                              cost_not_in_result_share="0.015", benefits_not_in_result="Other")), "STOP", None),
+        ("every level of the client's mix is in M2's table with Z of 0.3 or more -> PASS", _dom(), "PASS", _levels(False)),
+        ("most of the window on an age band with Z 0.1 -> FLAG", _dom(low=True), "FLAG", _levels(True)),
+        ("a level M2's table does not hold, one life-year of the window -> PASS", _all(_unknown_level("no"), _dom()), "PASS", _levels(False)),
+        ("the recorded share does not agree with the table by level -> STOP", _dom(low=True, share="0.01"), "STOP", _levels(True)),
+        ("a level marked inside although its Z is 0.1 -> STOP", _dom(low=True, lie=True), "STOP", _levels(True)),
+        ("a level said to be in M2's table that the released table does not hold -> STOP", _unknown_level("yes"), "STOP", None),
+        ("a Z by level that is not the released M2's -> STOP",
+         _ct("prediction_domain", _put(lambda x: x.index == 0, z="0.123456")), "STOP", None),
+    ],
+    "G6.5": [
+        ("pool expectation x client adjustment + load = result, exactly -> PASS", None, "PASS", None),
+        ("a result one dirham off -> STOP", _ct("prediction", _put(_pred, result=lambda r: float(r["result"]) + 1.0)), "STOP", None),
+        ("a client adjustment that is not Z x own + 1 - Z -> STOP",
+         _ct("prediction", _put(_pred, client_adjustment="1.0", result=lambda r: float(r["pool_expectation"]))), "STOP", None),
+        ("a large-loss load not carried into the result -> STOP", _ct("prediction", _put(_pred, large_loss_load="1000.0")), "STOP", None),
+        ("a loss ratio that is not the result over the premium -> STOP",
+         _ct("prediction", _put(_pred, projected_lr=lambda r: float(r["projected_lr"]) + 0.01)), "STOP", None),
+        ("a result outside its own range -> STOP", _ct("prediction", _put(_pred, result_hi=lambda r: float(r["result"]) * 0.99)), "STOP", None),
+        ("nothing predicted -> STOP", _ct("prediction", _put(_pred, status="not predicted: 6 developed month(s)")), "STOP", None),
+    ],
+    "G6.6": [
+        ("as run: Z above 0.9, to be read against the client's size -> FLAG", None, "FLAG", None),
+        ("a client of exactly K life-years has Z 0.5 -> PASS", _ct("prediction", _put(_pred, ly=repr(K3), z="0.5")), "PASS", None),
+        ("Z 0.5 written for a client many times K -> STOP", _ct("prediction", _put(_pred, z="0.5")), "STOP", None),
+        ("Z above 1 -> STOP", _ct("prediction", _put(_pred, z="1.2")), "STOP", None),
+        ("a K that is not the released M3's -> STOP", _ct("prediction", _put(_pred, k=repr(K3 * 2), ly=repr(K3 * 2), z="0.5")), "STOP", None),
+    ],
+    "G6.7": [
+        ("no other cedant named, the prior meets the disclosure class -> PASS", None, "PASS", None),
+        ("the printed result names another cedant -> STOP", _cmd(lambda s: s + "\nFor comparison: P001.\n"), "STOP", None),
+        ("the list of policyholders holds one of another cedant -> STOP",
+         _ct("prediction_policyholders", _put(lambda x: x.index == 0, pool_id="P009")), "STOP", None),
+        ("one cedant is most of the prior -> STOP", None, "STOP",
+         _pfile(MPOOL / "models" / CPRIOR / "M3" / models.CELLS["M3"],
+                lambda p_: edit_parquet(p_, "SELECT * REPLACE (CASE WHEN pool_id = 'P001' THEN ly * 100 ELSE ly END AS ly) FROM t"))),
+        ("the prior rests on two cedants -> STOP", None, "STOP",
+         _pfile(MPOOL / "models" / CPRIOR / "M3" / models.CELLS["M3"],
+                lambda p_: edit_parquet(p_, "SELECT * FROM t WHERE pool_id IN ('P001', 'P002')"))),
+    ],
+    "G6.8": [
+        ("range, snapshots, model versions, what was typed and what is not included are printed -> PASS", None, "PASS", None),
+        ("the section on what is not in the result is missing -> STOP", _cmd(lambda s: s.replace("## What is not in it", "## Notes")), "STOP", None),
+        ("the statement on the large-loss load is missing -> STOP",
+         _cmd(lambda s: s.replace(MD["client"]["large_loss"]["rule"], "")), "STOP", None),
+        ("the version of M2 is not printed -> STOP", _cmd(lambda s: s.replace(f"M2-{CPRIOR}", "M2-")), "STOP", None),
+        ("the prior snapshot is not printed -> STOP", _cmd(lambda s: s.replace(CPRIOR, "the prior")), "STOP", None),
+        ("a trend was typed into the run and is not printed -> STOP", _cman(lambda m: m["form"].update(trend=0.05)), "STOP", None),
+        ("the printed result changed after the run wrote it -> STOP", _cmd(lambda s: s + "\nA line added.\n", rehash=False), "STOP", None),
+        ("the upper end of the range is not printed -> STOP", _cmd(lambda s: s.replace(client._money(PRED0["result_hi"]), "a figure")), "STOP", None),
+        ("what of the client's cost is not in the result is not printed -> STOP",
+         _cmd(lambda s: s.replace(client.left_out_line(PRED0), "")), "STOP", None),
+        ("the spec of the client run is not signed and the output does not say so -> STOP",
+         _cmd(lambda s: s.replace(MD["client"]["texts"]["unsigned"].format(spec=MD["client"]["spec_version"]), "")), "STOP", None),
+        ("the typed as-of date is not printed with the overrides -> STOP",
+         _cmd(lambda s: s.replace(MD["client"]["texts"]["as_of"].format(date="2027-01-15"), "")), "STOP", None),
+        ("the person who prepared it is not printed -> STOP", _cmd(lambda s: s.replace("Actuary One", "")), "STOP", None),
+    ],
+}
+for cid, cases in CASES7.items():
+    for label, change, expect, pre in cases:
+        d = CDIR
+        if change:
+            d = tmpdir("meritai_pred_") / "base"
+            shutil.copytree(CDIR, d)
+            change(d)
+        undo = pre() if pre else None
+        try:
+            res = gates.REGISTRY[cid]({"pool_dir": MPOOL, "pool_id": CLI, "prediction_dir": d})
+        finally:
+            if undo:
+                undo()
+        ok(res.status == expect, f"{cid}: {label}  (got {res.status}: {res.message[:140]})")
+for cid in CASES7:
+    res = gates.REGISTRY[cid]({"pool_dir": MPOOL})
+    ok(res.status == "STOP" and "not given" in res.message, f"{cid}: run without a prediction -> STOP, said plainly")
+    res = gates.REGISTRY[cid]({"pool_dir": MPOOL, "pool_id": CLI, "prediction_dir": tmpdir("meritai_nopred_")})
+    ok(res.status == "STOP" and "missing" in res.message, f"{cid}: a folder that holds no prediction -> STOP")
+    res = gates.REGISTRY[cid]({"pool_dir": MPOOL, "pool_id": "P001", "prediction_dir": CDIR})
+    ok(res.status == "STOP" and "another client" in res.message, f"{cid}: another client's prediction -> STOP")
+again = client.predict(MPOOL, CLI, CPRIOR, MSID, prepared_by="Actuary One", as_of="2027-01-15", signoffs=_so6, when="2027-01-15T00:00:00Z")[2]
+ok(again.outcome == "PASS", "after every case the pool is as it was: the same run passes gate G6 again")
+
+# =====================================================================================================================
+# P5: gate G7 on a client pack that carries a prediction (control/pack.json prediction.rule). The demonstration pool
+# gets its benchmark and a published version; the prediction of P003 is the one above, made again under a signed spec.
+# A case = (check, label, change a copy of the client folder or None, expect, words the finding holds, change the pool or None).
+# =====================================================================================================================
+_, _, _g3m = bench.build_gated(MPOOL, MSID)
+_, _, _g3m = bench.build_gated(MPOOL, MSID, signoffs=sign_flags([_g3m], MPOOL / "g3_signoffs.json", "Lead actuary"))
+ok(_g3m.outcome == "PASS", f"the demonstration pool takes the benchmark step: gate G3 passes once its Flags are signed (got {_g3m.outcome})")
+bench.publish(MPOOL, MSID, label="demo", published="2027-01-10T00:00:00Z")
+
+
+def _refused(words, **kw):
+    try:
+        pack.build(MPOOL, CLI, MSID, prepared_by="Preparer One", **kw)
+    except bench.BenchError as e:
+        return words in str(e)
+    return False
+
+
+ok(_refused("not signed", scenario="base", signoffs=_so6), "a pack takes in no prediction while the spec of the client run is a draft")
+PK0, PD0, _ = pack.build(MPOOL, CLI, MSID, prepared_by="Preparer One")
+ok(PK0["prediction"] is None and "Prediction" not in load_workbook(PD0 / PK0["workbook"], read_only=True).sheetnames
+   and "pack.prediction" not in PK0["proposed_rules_in_use"], "a pack built without a scenario carries no prediction and no sheet for one")
+MD["client"]["signed_by"], MD["client"]["signed_on"] = "Owner One", "2026-12-27"
+ok(_refused("not signed", scenario="base", signoffs=_so6),
+   "... nor one that was made under the draft, after the spec is signed: it is made again first")
+_kw6 = dict(prepared_by="Actuary One", as_of="2027-01-15", when="2027-01-15T00:00:00Z")
+_mf, _df, _rf = client.predict(MPOOL, CLI, CPRIOR, MSID, **_kw6)
+ok(_rf.outcome == "FLAG" and _refused("G6 of the prediction is FLAG", scenario="base"),
+   "a prediction whose gate G6 holds an unsigned Flag is not taken into a pack")
+ok(_refused("no prediction named other", scenario="other"), "a scenario that was never run is refused by name")
+_so6p = sign_flags([_rf], MPOOL / "g6_signoffs.json", G6_ROLE, "Client Actuary One")
+_mp, PDIR, _rp = client.predict(MPOOL, CLI, CPRIOR, MSID, signoffs=_so6p, **_kw6)
+ok(_rp.outcome == "PASS" and _mp["spec_signed"], "the prediction made again under the signed spec, its Flag signed: gate G6 passes")
+PMF = PDIR / client.MANIFEST
+for _words, _edit in (("is not P003's prediction of that name", _pjson(PMF, lambda j: j.update(client="P001"))),
+                      ("is not P003's prediction of that name", _pjson(PMF, lambda j: j["form"].update(scenario="high"))),
+                      ("another spec or other control files", _pjson(PMF, lambda j: j.update(spec_version="CA 0.0"))),
+                      ("another spec or other control files", _pjson(PMF, lambda j: j["control"].update(thresholds="TH-0"))),
+                      ("has no entry for it", _pjson(PMF, lambda j: j["not_included"].update(something_new="A new rule."))),
+                      ("predicts no segment", _pcsv(PDIR / "prediction.csv", lambda x: x.assign(status="not predicted: a test")))):
+    _undo = _edit()
+    try:
+        ok(_refused(_words, scenario="base", signoffs=_so6p), f"a pack is not built on a prediction that {_words.split(':')[0]} (refused in those words)")
+    finally:
+        _undo()
+DAY = "2027-01-16"
+PKM, PKD, G7P = pack.build(MPOOL, CLI, MSID, prepared_by="Preparer One", scenario="base", signoffs=_so6p, as_of=DAY)
+p7 = {x.check_id: x.status for x in G7P.results}
+PWB = PKM["workbook"]
+PFIG = pd.read_csv(PKD / "figures.csv", dtype=str, keep_default_na=False)
+PPRED = pd.read_csv(PDIR / "prediction.csv", dtype=str, keep_default_na=False)
+PF = PFIG[PFIG["table"] == "prediction.csv"]
+PKC = control.load("pack")
+ok(all(p7[k] == "PASS" for k in ("G7.1", "G7.2", "G7.3", "G7.4")) and p7["G7.5"] == "STOP",
+   f"the pack that carries the prediction passes every check of gate G7 but the review still to come (got {p7})")
+ok(load_workbook(PKD / PWB, read_only=True).sheetnames == pack.sheets(True) and pack.sheets(True).index("Prediction") == pack.sheets(True).index("Benchmarks") + 1
+   and pack.sheets(False) == PKC["sheets"], "its workbook has the Prediction sheet after the benchmarks; without a prediction the sheets are the old ones")
+_shown = {r[0] for r in PKC["prediction"]["rows"] if PPRED.loc[0, r[0]] != ""}
+ok(len(PF) == len(_shown) >= 14 and set(PF["column"]) == _shown and {"z", "trend_factor", "rate_change", "outside_domain_share"} <= _shown
+   and all("90%" in x for x in PF[PF["column"].isin(["result_lo", "result_hi", "lr_lo", "lr_hi"])]["label"])
+   and all(abs(float(v) - float(PPRED.loc[0, c])) <= 1e-9 * max(abs(float(v)), 1) for v, c in zip(PF["value"], PF["column"]))
+   and set(PF["badge"]) == {PPRED.loc[0, "badge"]}, "every figure of the sheet is a figure of prediction.csv with the client's badge")
+ok(PKM["prediction"]["scenario"] == "base" and PKM["prediction"]["prior_snapshot"] == CPRIOR
+   and PKM["prediction"]["manifest_sha256"] == export.sha256_file(PDIR / client.MANIFEST) and PKM["prediction"]["files"] == _mp["files"]
+   and "pack.prediction" in PKM["proposed_rules_in_use"] and sorted(PKM["prediction"]["models"]) == list(models.MODELS)
+   and PKM["prediction"]["prepared_by"] == "Actuary One" and PKM["prediction"]["spec_version"] == _mp["spec_version"],
+   "the pack's manifest names the prediction: scenario, prior, models, the hash of its manifest and files; the rule is listed as proposed")
+_nar = (PKD / "narrative.md").read_text(encoding="utf-8")
+ok(PF.iloc[0]["shown"] in _nar and "loss ratio of" in _nar, "the narrative gives the predicted claims and the loss ratio as the workbook shows them")
+_notes = [str(v) for v in checks_g7._cells(PKD / PWB).values() if isinstance(v, str)]
+_want = pack.prediction_notes(_mp, PPRED.to_dict("records"))
+_sheet = [str(v) for (sh, _a), v in checks_g7._cells(PKD / PWB).items() if sh == "Prediction" and isinstance(v, str)]
+ok(all(t in _sheet for t in _want) and any("90% range" in t for t in _want) and PKC["prediction"]["notes"]["rate_none"] in _want
+   and PKC["prediction"]["notes"]["trend_model"] in _want and PKC["prediction"]["not_included"]["large_loss"] in _want
+   and any(t.startswith("Synthetic - Sample: the result holds these benefit groups") for t in _want),
+   "the sheet says what the prediction rests on and what is not in it: the 90% level, the trend and rate used, the large-loss load, the benefit groups")
+ok(not any(w in t for t in _sheet for w in ("D-6", "PNLR", "G5", "M5", "AED 1", "AED 2")) and set(_mp["not_included"]) <= set(PKC["prediction"]["not_included"]),
+   "its notes are the pack's own wording: no rule number, no internal tool, no amount written in a sentence")
+_typed = pack.prediction_notes({**_mp, "form": {**_mp["form"], "trend": 0.08, "rate_change": 0.05, "target_start": "2027-03", "as_of_typed": True}},
+                               [{**PPRED.iloc[0].to_dict(), "projected_lr": ""}, {**PPRED.iloc[0].to_dict(), "segment": "Other", "status": "not predicted: a test"}])
+_N = PKC["prediction"]["notes"]
+ok(all(t in _typed for t in (_N["trend_typed"], _N["rate_typed"], _N["target_typed"], _N["as_of_typed"].format(date=_mp["form"]["as_of"]),
+                             _N["no_premium"].format(segment="Synthetic - Sample"), _N["not_predicted"].format(segment="Synthetic - Other"))),
+   "a typed trend, rate change, start month and as-of date, a segment without premium and one not predicted are each said on the sheet")
+PCLIENT = PKD.parent
+
+
+def _pwb(fn):
+    def change(c):
+        wb = load_workbook(c / "pack" / PWB)
+        fn(wb)
+        wb.save(c / "pack" / PWB)
+    return change
+
+
+def _pman(fn):
+    def change(c):
+        f = c / "pack" / "pack_manifest.json"
+        j = json.loads(f.read_text(encoding="utf-8"))
+        fn(j, c)
+        f.write_text(json.dumps(j, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    return change
+
+
+def _ppred(fn):
+    """Change a file of the prediction inside the copied client folder."""
+    return lambda c: fn(c / "prediction" / "base")
+
+
+def _both(*fs):
+    def change(c):
+        for f in fs:
+            f(c)
+    return change
+
+
+def _resign(c):
+    """The pack's manifest as if the pack had been built on the prediction as it now stands."""
+    d = c / "prediction" / "base"
+    _cman(lambda m: m["files"].update({f: export.sha256_file(d / f) for f in client.FILES}))(d)
+    _pman(lambda j, c_: j["prediction"].update(manifest_sha256=export.sha256_file(d / client.MANIFEST),
+                                               files=json.loads((d / client.MANIFEST).read_text(encoding="utf-8"))["files"]))(c)
+
+
+def _pfigs(fn):
+    def change(c):
+        x = pd.read_csv(c / "pack" / "figures.csv", dtype=str, keep_default_na=False)
+        fn(x).to_csv(c / "pack" / "figures.csv", index=False, lineterminator="\n")
+    return change
+
+
+def _badge_low(x):
+    x.loc[x["table"] == "prediction.csv", "badge"] = "Low"
+    return x
+
+
+def _rebuilt(c):
+    """The pack's manifest as if the build had written the workbook as it now stands (so only the checks of the content speak)."""
+    _pman(lambda j, c_: j["built"].update({PWB: export.sha256_file(c_ / "pack" / PWB)}))(c)
+
+
+def _review_by(who):
+    def change(c):
+        d = c / "pack"
+        (d / "peer_review.json").write_text(json.dumps({"reviewer": who, "role": control.load("gates")["gates"]["G7"]["signer"], "date": DAY,
+                                                        "files": {f: export.sha256_file(d / f) for f in (PWB, "figures.csv", "narrative.md")}}),
+                                            encoding="utf-8", newline="\n")
+    return change
+
+
+F0 = PF.iloc[0]
+OTHER = sorted(set(json.loads((MPOOL / "bench" / MSID / "bench_manifest.json").read_text(encoding="utf-8"))["cedants"]) - {CLI})[0]
+CASES5P = [
+    ("G7.1", "as built, the sign-offs of gate G6 given -> PASS", None, "PASS", "gate G6 passes on it again", None, True),
+    ("G7.1", "the sign-offs of gate G6 not given: its Flag is unsigned again -> STOP", None, "STOP", "G6.6", None, False),
+    ("G7.1", "a figure of prediction.csv changed after the pack was built -> STOP",
+     _ppred(_ct("prediction", lambda x: x.assign(result="1"))), "STOP", "changed since it was made", None, True),
+    ("G7.1", "the prediction was made again after the pack was built (its manifest is another) -> STOP",
+     _ppred(_cman(lambda m: m["form"].update(prepared_by="Someone Else"))), "STOP", "build the pack again", None, True),
+    ("G7.1", "a prediction made under a draft spec, the pack's manifest naming it as it stands -> STOP",
+     _both(_ppred(_cman(lambda m: m.update(spec_signed=False))), _resign), "STOP", "draft spec", None, True),
+    ("G7.1", "a prediction on another prior than the one the pack names -> STOP",
+     _pman(lambda j, c: j["prediction"].update(prior_snapshot=MSID)), "STOP", "not the one its manifest names", None, True),
+    ("G7.1", "a figure changed in prediction.csv and the pack's manifest brought in line: gate G6 run again stops it -> STOP",
+     _both(_ppred(_ct("prediction", lambda x: x.assign(result="1"))), _resign), "STOP", "G6.5", None, True),
+    ("G7.1", "a model behind the prediction is no longer released -> STOP", None, "STOP", "G6.2",
+     _pcsv(INVF, _put(lambda x: (x["model"] == "M2") & (x["snapshot_id"] == CPRIOR), status="fitted")), True),
+    ("G7.1", "a released model's table changed after the pack was built -> STOP", None, "STOP", "G6.2",
+     _pfile(RELF, lambda p_: p_.write_bytes(p_.read_bytes() + b"\n")), True),
+    ("G7.1", "the Prediction sheet taken out of the workbook -> STOP", _pwb(lambda wb: wb.remove(wb["Prediction"])), "STOP",
+     "figure(s) of the pack do not tie", None, True),
+    ("G7.1", "... and the manifest saying the build wrote that workbook: the sheets are not the template's -> STOP",
+     _both(_pwb(lambda wb: wb.remove(wb["Prediction"])), _rebuilt), "STOP", "the sheets of the workbook are not the template's", None, True),
+    ("G7.1", "a figure of the Prediction sheet typed over -> STOP", _pwb(lambda wb: wb["Prediction"].__setitem__(F0["cell"], 1.0)), "STOP",
+     "figure(s) of the pack do not tie", None, True),
+    ("G7.1", "... and the manifest saying the build wrote that workbook: the figure differs from prediction.csv -> STOP",
+     _both(_pwb(lambda wb: wb["Prediction"].__setitem__(F0["cell"], 1.0)), _rebuilt), "STOP", "differs from the output table", None, True),
+    ("G7.1", "the trend factor changed in prediction.csv, both manifests brought in line: only the tie to the table is left -> STOP",
+     _both(_ppred(_ct("prediction", lambda x: x.assign(trend_factor="1.5"))), _resign), "STOP", "differs from the output table", None, True),
+    ("G7.1", "a model behind the prediction is past its review date on the day of the gate -> STOP", None, "STOP",
+     "past the review date on 2027-05-01", None, {"as_of": "2027-05-01"}),
+    ("G7.1", "a model behind the prediction has no review date any more -> STOP", None, "STOP", "G6.2",
+     _pcsv(INVF, _put(lambda x: (x["model"] == "M3") & (x["snapshot_id"] == CPRIOR), next_review="")), True),
+    ("G7.1", "the prediction in the folder is another client's, the pack's manifest in line with it -> STOP",
+     _both(_ppred(_cman(lambda m: m.update(client="P001"))), _resign), "STOP", "not the one its manifest names", None, True),
+    ("G7.1", "the prediction was prepared by another person than the pack's manifest names -> STOP",
+     _pman(lambda j, c: j["prediction"].update(prepared_by="Reviewer Two")), "STOP", "not the one its manifest names", None, True),
+    ("G7.1", "made under another spec than the one in force, the pack's manifest in line with it -> STOP",
+     _both(_ppred(_cman(lambda m: m.update(spec_version="CA 0.0"))), _resign), "STOP", "another spec or other control files", None, True),
+    ("G7.1", "the pack's manifest lists other files of the prediction than the prediction does -> STOP",
+     _pman(lambda j, c: j["prediction"]["files"].pop("prediction.md")), "STOP", "changed since it was made", None, True),
+    ("G7.5", "reviewed by the person who prepared the prediction -> STOP", _review_by("actuary one"), "STOP", "prepared the prediction", None, True),
+    ("G7.5", "reviewed by a third person -> PASS", _review_by("Reviewer Two"), "PASS", "reviewed by a second actuary", None, True),
+    ("G7.1", "the pack's manifest says it carries no prediction, the sheet still there -> STOP",
+     _pman(lambda j, c: j.update(prediction=None)), "STOP", "figure(s) of the pack do not tie", None, True),
+    ("G7.2", "as built: the prediction's figures carry the client's badge and a basis -> PASS", None, "PASS", "", None, True),
+    ("G7.2", "the badge of the prediction's figures written lower than the prediction gives -> STOP",
+     _both(_pfigs(_badge_low), _pwb(lambda wb: [wb["Prediction"].__setitem__(c_, "Low") for c_ in PF["badge_cell"]])), "STOP",
+     "without a badge or a basis", None, True),
+    ("G7.2", "the badge in prediction.csv is not the one its Z gives -> STOP",
+     _ppred(_ct("prediction", lambda x: x.assign(z="0.01"))), "STOP", "without a badge or a basis", None, True),
+    ("G7.2", "the basis beside a figure of the prediction wiped -> STOP",
+     _pwb(lambda wb: wb["Prediction"].__setitem__(F0["basis_cell"], None)), "STOP", "without a badge or a basis", None, True),
+    ("G7.3", "as built: the numbers of the prediction's sentences are figures of the pack -> PASS", None, "PASS", "", None, True),
+    ("G7.3", "the predicted claims changed in the narrative -> STOP",
+     lambda c: (c / "pack" / "narrative.md").write_text((c / "pack" / "narrative.md").read_text(encoding="utf-8").replace(F0["shown"], "123,456,789"),
+                                                         encoding="utf-8", newline="\n"), "STOP", "not figures of the pack", None, True),
+    ("G7.4", "as built: the prior behind the prediction meets its disclosure class -> PASS", None, "PASS", "figures of the prediction rest on a prior", None, True),
+    ("G7.4", "another cedant named in a file of the prediction -> STOP",
+     _ppred(lambda d: (d / "prediction.md").write_text((d / "prediction.md").read_text(encoding="utf-8") + f"\nAs for {OTHER}.\n", encoding="utf-8",
+                                                       newline="\n")),
+     "STOP", "finding(s) when the disclosure rule was applied again", None, True),
+    ("G7.4", "another cedant named on the Prediction sheet -> STOP",
+     _pwb(lambda wb: wb["Prediction"].__setitem__("A40", f"Compared with {OTHER}")), "STOP", "finding(s) when the disclosure rule", None, True),
+    ("G7.4", "figures of a prediction in a pack whose manifest says it carries none -> STOP",
+     _pman(lambda j, c: j.update(prediction=None)), "STOP", "finding(s) when the disclosure rule", None, True),
+]
+for cid, label, change, expect, words, pre, signed in CASES5P:
+    c = PCLIENT
+    if change:
+        c = tmpdir("meritai_pclient_") / "c"
+        shutil.copytree(PCLIENT, c)
+        change(c)
+    undo = pre() if pre else None
+    try:
+        res = gates.REGISTRY[cid]({"pool_dir": MPOOL, "pool_id": CLI, "client_dir": c, "pack_dir": c / "pack", "as_of": DAY,
+                                   "bench_dir": MPOOL / "bench" / MSID, "signoffs": _so6p if signed else [],
+                                   **(signed if isinstance(signed, dict) else {})})
+    finally:
+        if undo:
+            undo()
+    ok(res.status == expect and (words in res.message or words in json.dumps(res.details)),
+       f"{cid} with a prediction: {label}  (got {res.status}: {res.message[:140]})")
+_g71 = gates.REGISTRY["G7.1"]({"pool_dir": MPOOL, "pool_id": CLI, "client_dir": PCLIENT, "pack_dir": PKD, "as_of": DAY,
+                               "bench_dir": MPOOL / "bench" / MSID, "signoffs": _so6p})
+ok({x["check"]: x["run_again"] for x in _g71.details}.get("G6.6") == "FLAG" and len(_g71.details) == 8
+   and {x["check"]: x["signed_by"] for x in _g71.details}["G6.6"] == "Client Actuary One",
+   "G7.1 records what gate G6 said when it was run again, and who had signed its Flag")
+try:
+    pack.review(MPOOL, CLI, "Actuary One", MSID, signoffs=_so6p)
+    ok(False, "the person who prepared the prediction cannot review the pack that carries it")
+except bench.BenchError as e:
+    ok("prepared the prediction" in str(e), "the person who prepared the prediction cannot review the pack that carries it")
+try:
+    pack.review(MPOOL, CLI, "preparer one", MSID, signoffs=_so6p)
+    ok(False, "the preparer cannot review the pack that carries the prediction")
+except bench.BenchError:
+    ok(True, "the preparer cannot review the pack that carries the prediction")
+_, _, G7R0 = pack.review(MPOOL, CLI, "Reviewer Two", MSID, date=DAY)
+ok(G7R0.outcome == "STOP" and [x.check_id for x in G7R0.results if x.status == "STOP"] == ["G7.1"],
+   "a review recorded without the sign-offs of gate G6 does not release the pack")
+PKR, _, G7R = pack.review(MPOOL, CLI, "Reviewer Two", MSID, date=DAY, signoffs=_so6p)
+ok(G7R.outcome == "PASS" and PKR["prediction"] == PKM["prediction"] and PKR["g7"] == "PASS",
+   "reviewed by a second actuary with the sign-offs given, the pack that carries the prediction is released")
+_, _, G7L = pack.review(MPOOL, CLI, "Reviewer Two", MSID, date="2027-05-01", signoffs=_so6p)
+ok(G7L.outcome == "STOP" and "past the review date" in [x for x in G7L.results if x.check_id == "G7.1"][0].message,
+   "a review on a day when a model behind the prediction is past its review date does not release the pack")
+import run as RUN  # noqa: E402
+ok(RUN.main(["pack", "--pool", str(MPOOL), "--pool-id", CLI, "--prepared-by", "Preparer One", "--snapshot", MSID, "--scenario", "base",
+             "--signoffs", str(MPOOL / "g6_signoffs.json")]) == 1
+   and json.loads((PKD / "pack_manifest.json").read_text(encoding="utf-8"))["prediction"]["scenario"] == "base",
+   "run.py pack --scenario builds the same pack from the command line (exit 1: its review is still to come)")
+ok({f: export.sha256_file(PKD / f) for f in (PWB, "figures.csv", "narrative.md")} == PKM["built"],
+   "built twice from the same prediction, the workbook, the figure list and the narrative are byte-identical")
+MD["client"]["signed_by"], MD["client"]["signed_on"] = "", ""
+
 built = set(gates.built())
-ok(built == set(CASES) | set(CASES2) | set(CASES3) | set(CASES4) | set(CASES5),
+ok(built == set(CASES) | set(CASES2) | set(CASES3) | set(CASES4) | set(CASES5) | set(CASES6) | set(CASES7),
    f"every built check has fail-on-purpose cases (built: {sorted(built)})")
 done("test_gate_cases")

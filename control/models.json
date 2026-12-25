@@ -1,10 +1,10 @@
 {
  "_note": "Model specs (SPEC Stream 4, step 1: one page per model, signed by the owner before the model is fitted on the pool). The owner's copy is the Claude Doc named under 'doc'; this file is what the code reads. Where SPEC decides a value its decision is named; where SPEC is silent the value is a reading of Claude's, marked proposed, written to every model manifest and listed for the owner in HANDOVER (P4). An unsigned spec lets a model be built and tested on synthetic data only: every output says so, and no version is released.",
- "version": "MD-1.2",
+ "version": "MD-1.13",
  "doc": "https://claude.ai/artifact/8FsjG9w7qXYG2YUizFHEYn",
  "unsigned": {
   "status": "proposed",
-  "rule": "A spec with no signed_by and signed_on is a draft. A model fitted under a draft is stamped 'spec not signed' in its manifest, its tables and its card, and release refuses it. SPEC: 'signed by the owner before any code'; the owner's instruction of 2026-12-24 12:08 was to build every phase on synthetic data and stop only where his input is needed, so the code is built and the signature gates the pool and the release. Versions 0.1 were accepted in words (sign_off); versions 0.2 carry the changes the build made since and wait for him.",
+  "rule": "A spec with no signed_by and signed_on is a draft. A model fitted under a draft is stamped 'spec not signed' in its manifest, its tables and its card, and release refuses it. SPEC: 'signed by the owner before any code'; the owner's instruction of 2026-12-24 12:08 was to build every phase on synthetic data and stop only where his input is needed, so the code is built and the signature gates the pool and the release. What the owner has signed, and in which words, is under sign_off. A spec that changes after its signature gets a new version and is a draft again until he signs it (tests/test_control.py holds signed_by to a record that names the version in force).",
   "stamp": "spec not signed"
  },
  "common": {
@@ -19,9 +19,13 @@
   },
   "interval_level": 0.9,
   "round": 6,
+  "coefficient_decimals": 8,
+  "_coefficient_decimals": "Estimates and standard errors of the coefficient tables are written to this many decimals (they are on the log scale). Beyond that the last digits move with the machine's maths library; found at laptop run 8.",
+  "gini_decimals": 6,
+  "_gini_decimals": "A Gini is written to this many decimals. It is worked out from the order of some hundreds of thousands of cells; two cells whose predicted rates agree to eleven digits can change places from one machine to the next, which moves the figure in its tenth digit and means nothing. Found at laptop run 10 (0.2698928534 against 0.2698928537). Proposed.",
   "r_reference": {
    "status": "proposed",
-   "rule": "D-8: each fit is repeated offline in R glm() by a person; the build writes the cells and the coefficients as CSV for it. No R runs in the build."
+   "rule": "D-8: each fit is repeated offline in R glm() by a person; the build writes the fitted cells (Parquet) and the coefficients (CSV) for it. No R runs in the build, and no gate asks for the R result: the reviewer records it by hand."
   },
   "gate_scope": {
    "status": "SPEC (gate table G5 names the model)",
@@ -31,13 +35,63 @@
    "G5.6": [
     "M4"
    ],
-   "rule": "A check written for another model is not part of this model's gate. While that check is not built, gate G5 of M1 or M2 counts as passed when every check of its own passes."
+   "rule": "A check written for another model is not part of this model's gate: built, it answers 'not applicable' for the others; while it is not built, gate G5 of a model counts as passed when every check of its own passes."
+  },
+  "estimator": {
+   "status": "proposed",
+   "max_iterations": 100,
+   "tolerance": 1e-10,
+   "rule": "Iteratively reweighted least squares, at most max_iterations steps, converged when the deviance moves by less than tolerance of itself. A fit that has not settled by then is 'did not converge' and is not used (G4.2 stops).",
+   "polish": {
+    "status": "proposed",
+    "max_steps": 50,
+    "param_tolerance": 1e-13,
+    "rule": "For the reported fit the in-house steps go on after the deviance has settled, until no estimate moves by more than param_tolerance or the moves stop shrinking (at most max_steps more). statsmodels then starts from a solution that stands still, so the figures do not depend on which machine stopped a step earlier."
+   },
+   "agreement": {
+    "status": "proposed",
+    "tolerance": 1e-08,
+    "rule": "statsmodels' estimates and the in-house ones must agree within tolerance on every term. If they do not, the data do not pin the model down: it counts as not fitted and G4.2 stops."
+   },
+   "no_visits": {
+    "status": "proposed",
+    "log_shift": 30.0,
+    "rule": "A level of a factor that has life-years and no visit at all in the cells of a frequency fit has no finite estimate (the best fit is a rate of nil, which no step reaches). Its cells are left out of the frequency fit, which gives every other level the estimate and the fitted visits it would have had, and the level is written as nil: its term is the base less log_shift (a rate about 1e-13 of the base). Such a level is never the base the others are measured against: the base, and the reference level of M2's cost relativities, is the level with the most life-years among those with visits. (Where a design is kept for other cells, as in a bootstrap resample, and its base has no visit there, the constant is lowered by log_shift and the levels with visits raised by it; that draw then says nothing of the factor.) What follows from it: the scale (dispersion) and the standard errors are worked out on the cells left in, so they are larger than a fit that counted the nil cells as perfectly fitted would show; the level's status in M2's relativity table is 'no visits', in the cost rows too, it has no interval and is never merged with a neighbour on a test; a client's members on that level are expected to cost nil in that benefit (M3 and the client prediction read the cost relativity as it is); a resample of the bootstrap in which a level happens to have no visit is not counted for that level; a month of the year with no visit has a season factor of nil and is kept out of the season's centre. Open: a level with few life-years and no visit may be chance, not structure; in M2 the thin-level rule merges it before the fit, in M1 nothing does."
+   },
+   "wandering": {
+    "status": "proposed",
+    "last_step_above": 0.01,
+    "rule": "A fit whose deviance has settled while its last step still moved an estimate by more than last_step_above is not converged. This is how a combination of levels with life-years and no visit shows (no single level is empty, so no_visits does not find it): the estimate walks towards minus infinity by about 1 a step while the deviance stands still. A fit the data do hold moves by far less than this at its last step. It applies to every fit, the refits of the holdouts and the bootstrap included, where statsmodels is not run and the agreement rule cannot speak."
+   }
+  },
+  "non_positive_cost": {
+   "status": "proposed",
+   "rule": "A cell with visits and a payer cost of zero or less cannot enter a Gamma model. The plan does not say what to do with it (leave the cell out, or floor it), so nothing is done: the severity model of that group is not fitted, says so in these words, and G4.2 stops until the owner decides.",
+   "reason": "a cell has visits and a cost of zero or less: the plan does not say how such a cell enters the cost model (owner question)"
+  },
+  "unmapped_factor": {
+   "status": "proposed",
+   "label": "Unmapped",
+   "rule": "SPEC G2.3: a factor with more than 10% of a cedant's exposure (life-years) unmapped is excluded from models. Read as: excluded for that cedant. In the data every model reads, all of that cedant's rows take the label 'Unmapped' on that factor, its mapped values too, so the cedant tells no model anything about the factor (in a fit its rows stand on the cedant's own term) and the factor stays for the other cedants. The share is worked out on the base tables as G2.3 does (limit: thresholds G2.3 flag_max). For a client whose own factor is over the limit, its exposure then counts as outside the model's domain on that factor (G6.4). The pairs of cedant and factor are listed in the model manifest and the prediction manifest (factors_left_out). Open: whether the factor should instead leave the model for every cedant."
+  },
+  "unseen_level": {
+   "status": "proposed",
+   "rule": "A level the fit did not hold takes the base level's value when the model predicts; its life-years are counted and shown (unseen_ly)."
+  },
+  "member_attributes": {
+   "status": "proposed",
+   "rule": "A claim line takes its member's attributes in the month it was incurred; where the member has no exposure row in that month, those of the member's first month in the submission. A line whose cell holds no exposure at all stays out of the fit: its visits and cost are counted per model ('without exposure cell') and added back when G4.3 ties the fitted cells to the base tables. No limit is set on that amount; it is shown on the card."
+  },
+  "tie": {
+   "status": "proposed",
+   "rel_tolerance": 1e-06,
+   "rule": "A figure a gate works out again equals the figure in a table when the two differ by less than rel_tolerance of the larger."
   }
  },
  "M1": {
-  "spec_version": "MS-M1 0.2",
-  "signed_by": "",
-  "signed_on": "",
+  "spec_version": "MS-M1 0.3",
+  "signed_by": "owner",
+  "signed_on": "2026-12-25",
   "name": "Trend and projection",
   "approved_use": "Market trend and projected cost per member per month, as a benchmark. It does not replace the 10% pricing default until M1 has passed G5 and the D-5 conditions hold.",
   "prohibited_use": "Any decision about an individual member. Any client figure that has not passed G6 and G7.",
@@ -97,7 +151,8 @@
     "season_tolerance": 0.03,
     "rule": "Planted annual frequency and severity trend recovered within trend_tolerance_pts points; each month-of-year factor within season_tolerance.",
     "sample_life_years": 2000000,
-    "sample_seed": 20261224
+    "sample_seed": 20261224,
+    "sample_policyholders": 200
    },
    "G4.2": {
     "status": "SPEC",
@@ -130,7 +185,7 @@
     "rule": "Actual / expected per benefit group with Z at or above thresholds G5.2 within its band."
    },
    "G5.3": {
-    "status": "SPEC",
+    "status": "SPEC; the no-trend baseline is proposed",
     "rule": "Out-of-cedant error not worse than the no-trend baseline.",
     "error": "mean absolute gap of actual / expected from 1 over the cedants left out, weighted by life-years"
    },
@@ -141,9 +196,9 @@
   }
  },
  "M2": {
-  "spec_version": "MS-M2 0.2",
-  "signed_by": "",
-  "signed_on": "",
+  "spec_version": "MS-M2 0.5",
+  "signed_by": "owner",
+  "signed_on": "2026-12-25",
   "name": "Multivariate relativities",
   "approved_use": "Market relativities by rating factor, and the expected cost on a client's own mix once M3 and G6 are in place.",
   "prohibited_use": "Any decision about an individual member. A client figure without the credibility step of Stream 6.",
@@ -170,7 +225,7 @@
   },
   "cap": {
    "status": "D-7",
-   "rule": "Per claimant per policy year, all benefits together, excess allocated back pro rata; thresholds large_claim (provisional)."
+   "rule": "Per claimant per policy year, all benefits together, on developed cost (D-7: after development): where a claimant's developed cost of the year is above the level, every line of it is scaled down pro rata, so the claimant stands at the level exactly; thresholds large_claim (provisional). D-7's 'after trend' is not applied inside the models: costs enter in the money of their own year, the time term of each model carries the trend, and the provisional level is not yet indexed by year (D-7: indexed annually once the M5 study sets it). Open: whether the level should be indexed by year already now."
   },
   "unit": {
    "status": "proposed",
@@ -190,14 +245,16 @@
    ],
    "ordered": {
     "age_band": "by its lower age",
-    "network_tier_pooled": "crosswalk tier order",
     "group_size_band": "by its lower size"
    },
    "interaction": [
     "age_band",
     "gender"
    ],
-   "rule": "The member dimensions of the benchmark tables. SPEC allows at most one interaction, age band x gender: version 1 fits none (to add when a pool shows the need)."
+   "rule": "The member dimensions of the benchmark tables. SPEC allows at most one interaction, age band x gender: version 1 fits none (to add when a pool shows the need). Network tiers are not an ordered factor (D-1: a monitoring dimension, not a cost ranking): they are never merged on a test.",
+   "rollup": {
+    "network_tier_pooled": "crosswalk network.rollup"
+   }
   },
   "population": {
    "status": "proposed",
@@ -226,13 +283,22 @@
    "rule": "The level with the most life-years; ties by name."
   },
   "thin_levels": {
-   "status": "SPEC G4.2",
-   "rule": "A level under thresholds G4.2 of exposure is merged with its neighbour before the fit (ordered factors: the adjacent level with less exposure; unordered: into 'Other', which joins the base level if it is still thin)."
+   "status": "SPEC G4.2; the way of merging is proposed",
+   "rule": "A level under thresholds G4.2 of exposure is merged before the fit. Ordered factors: with the adjacent level that has less exposure. Network tiers: a thin tier falls back to its D-1 roll-up (Top / Mid / Basic), that is, all tiers of that roll-up become one level; a roll-up that is still thin is left as it is and G4.2 stops. Other unordered factors, and a network level with no roll-up: into 'Other', which joins the base level if it is still thin.",
+   "kept_apart": {
+    "status": "decided (owner 2026-12-24, 23:41 Dubai: \"Keep newborns separate\")",
+    "levels": {
+     "age_band": [
+      "00-01"
+     ]
+    },
+    "rule": "Newborns (age band 00-01) are their own age band in every benefit group: never merged with a neighbour, not by the thin-level rule and not by the test of the grouping step, and no thin neighbour is merged into them. G4.2 does not hold the band to its share of exposure; a thin newborn band shows a wide interval instead (G4.6 flags it). The 1% rule stands for every other level. Before, on the demonstration pool, newborns (0.9% of life-years) were merged with ages 02-18 and cost 2.5 times the merged band's expectation."
+   }
   },
   "grouping": {
    "status": "proposed",
    "significance": 0.05,
-   "rule": "Ordered factors: in each of the two models, adjacent levels are merged, least different first, while the Wald test of their difference in that model is above the significance level. Unordered factors are not merged automatically: the owner decides at G4.4."
+   "rule": "Ordered factors (age band, group size band): in each of the two models, adjacent levels are merged, least different first, while the Wald test of their difference in that model is above the significance level. Unordered factors and network tiers are not merged on a test: the owner decides at G4.4. A level kept apart (thin_levels kept_apart) is never merged."
   },
   "selection": {
    "status": "proposed",
@@ -250,7 +316,9 @@
    "unit": "policyholder_token",
    "within": "pool_id",
    "seed": 20261224,
-   "rule": "Policyholders are resampled with replacement within each cedant; the 90% interval per relativity is the 5th to 95th percentile."
+   "rule": "Policyholders are resampled with replacement within each cedant; the 90% interval per relativity is the 5th to 95th percentile. A relativity gets an interval only when at least min_valid resamples, and min_valid_share of all resamples, held its level.",
+   "min_valid": 20,
+   "min_valid_share": 0.5
   },
   "baselines": {
    "status": "proposed",
@@ -265,11 +333,12 @@
     "min_life_years": 100000,
     "sample_life_years": 2000000,
     "sample_seed": 20261224,
-    "rule": "On a synthetic sample of sample_life_years (at least min_life_years), every candidate factor fitted at its own levels with no grouping and no selection (the test is of the estimator): each planted relativity recovered within the tolerance where the level holds min_share of exposure or more; a thinner level within the tolerance or within the 90% interval of the model's own standard error. A level merged for thinness is not compared."
+    "rule": "On a synthetic sample of sample_life_years (at least min_life_years), every candidate factor fitted at its own levels with no grouping and no selection (the test is of the estimator): each planted relativity recovered within the tolerance where the level holds min_share of exposure or more; a thinner level within the tolerance or within the 90% interval of the model's own standard error. A level merged for thinness is not compared.",
+    "sample_policyholders": 200
    },
    "G4.2": {
     "status": "SPEC",
-    "rule": "Converged; every level at or above thresholds G4.2 of exposure after grouping."
+    "rule": "Converged; every level at or above thresholds G4.2 of exposure after grouping, except a level the owner keeps apart (thin_levels kept_apart)."
    },
    "G4.3": {
     "status": "SPEC (0.1%); the factor is proposed",
@@ -296,14 +365,28 @@
     "rule": "Actual / expected per factor level with Z at or above thresholds G5.2 within its band."
    },
    "G5.3": {
-    "status": "proposed",
-    "rule": "Mean absolute gap of actual / expected from 1 over the cedants left out, weighted by life-years, not worse than the pool-average baseline."
+    "status": "SPEC (gate table)",
+    "rule": "Mean absolute gap of actual / expected from 1 over the cedants left out, weighted by life-years, not worse than the pool-average baseline. The one-way tables' error on the same totals is shown beside it and is not judged: it turns on each cedant's own level, which no table knows. Whether the model beats the one-way tables out-of-cedant is judged by ranking, in G5.4.",
+    "error": "mean absolute gap of actual / expected from 1 over the cedants left out, weighted by life-years"
    },
    "G5.4": {
-    "status": "proposed",
+    "status": "SPEC; the holdouts, the scaling and min_tenths are proposed",
     "tenths": 10,
-    "rule": "Gini strictly higher than the one-way baseline, and in the double-lift table the model's mean absolute error by tenth strictly lower than the baseline's. Both predictions are first scaled to the holdout's actual total: the table judges the ranking, the level is G5.1's."
+    "min_tenths": 2,
+    "holdouts": {
+     "out_of_time": "the same cedants a year on",
+     "out_of_cedant": "cedants left out of the fit"
+    },
+    "rule": "Judged on both holdouts (SPEC build sequence item 4: beats the one-way tables out-of-time and out-of-cedant), each time with the two methods in the same position. Out-of-time, the same cedants a year on: the model as fitted, cedant term kept (the one-way tables carry the cedants' level through their mix). Out-of-cedant: the model as it is applied, cedant term at its mean, against one-way tables built without that cedant, all cedants left out taken together. On each: Gini strictly higher than the one-way tables', and in the double-lift table the model's mean absolute error by tenth strictly lower. For the double-lift table both predictions are first scaled to the holdout's actual total (out-of-cedant: per cedant): the table judges the ranking, the level is G5.1's and G5.3's. At least min_tenths parts must be scored."
    }
+  },
+  "new_cedant": {
+   "status": "proposed",
+   "rule": "Applied to a cedant the fit did not hold (out-of-cedant holdout, the lift of G5.4, any client), the cedant term is the life-year-weighted mean of the fitted cedants' terms, taken over the cedants that have visits in the benefit. A cedant with life-years and no visit in a benefit (it does not cover the benefit, or its claims are missing) has a term of nil (common.estimator.no_visits); counted in, it would take the mean, and the expectation of any new cedant, to nil. The fit table's notes say how many cedants were left out of the mean. Open: whether such a cedant's life-years belong in the benefit's model at all."
+  },
+  "structure_and_holdout": {
+   "status": "proposed",
+   "rule": "Thin-level merging and grouping are worked out once, on all training data; factor selection is judged on the out-of-time year (SPEC Stream 4 step 5). The holdouts of G5 then estimate the coefficients again without the year or the cedant held out, but keep that structure. So the held-out year and cedant did help choose which levels are merged and which factors stay; they never helped estimate a coefficient they are scored on. Said on the model card."
   }
  },
  "texts": {
@@ -322,12 +405,44 @@
    "M1": [
     "The trend is the past's: it carries no known future change (a new fee schedule, a mandate) unless added as a documented overlay (D-5).",
     "It is measured on full-use runs only.",
-    "Large claims are not capped inside the trend."
+    "Large claims are not capped inside the trend.",
+    "No fit was repeated in R (D-8): that check is made by a person offline and is not part of any gate."
    ],
    "M2": [
     "Relativities are market averages: a client's own level comes from the credibility step, not from this model.",
     "The large-claim cap is provisional (D-7).",
-    "Factors the pool does not hold (occupation, plan design in detail) sit inside the cedant control and the residual."
+    "Factors the pool does not hold (occupation, plan design in detail) sit inside the cedant control and the residual.",
+    "The held-out year and each held-out cedant helped choose which levels are merged and which factors stay; only the coefficients are estimated without them. The validation results are to that extent kinder than on data never seen.",
+    "No fit was repeated in R (D-8): that check is made by a person offline and is not part of any gate."
+   ],
+   "M3": [
+    "K is one figure per market segment, estimated from how much policyholders of the pool differ; it is not a property of one client.",
+    "The cost above the large-claim cap is not included: that is model M5's subject, and where a client prediction carries it, it is the prediction's large-loss load.",
+    "The expected loss ratio is at the expiring rate: no rate change, no change of benefits or membership.",
+    "M1 and M2 are used as fitted on the whole snapshot, so M3's holdouts are kinder than on data never seen.",
+    "No floor or cap is applied to K: D-3 names them and sets no values."
+   ],
+   "M4": [
+    "A month is taken as complete at the last lag of the triangle: a claim reported later is outside the range.",
+    "The chain ladder gives a month with nothing reported yet a reserve of nil, so the latest months of a thin triangle are understated.",
+    "The range holds what the past pattern can show: not a change in how a TPA processes claims, a backlog or a new benefit.",
+    "The pooled triangle stops at the earliest valuation month among its cedants.",
+    "Back-test cuts six months apart share months and the triangles of one cedant share claims: coverage is an indication, not a proof.",
+    "The triangles are of reported amounts with no large-claim cap: one large claim moves a thin triangle's range.",
+    "No fit was repeated in R (D-8): that check is made by a person offline and is not part of any gate."
+   ],
+   "M5": [
+    "Costs are as developed, with no trend and no indexation: a threshold in AED means less each year, so an older year shows fewer claimants above it than it would at today's prices.",
+    "UW years still running are left out, so the tail rests on older years than the other models.",
+    "One tail per market: the segments differ in how often a claimant passes the threshold, not in how far.",
+    "A segment's rate rests on few claimants; its range is wide and no credibility blend narrows it.",
+    "The tail is fitted to what the pool has seen. A cost beyond the largest one seen is an extrapolation, and policy limits are not modelled.",
+    "The threshold rule reads a table, not a plot: the owner's look at the mean-excess table (G4.4) is part of the method.",
+    "No fit was repeated in R (D-8): that check is made by a person offline and is not part of any gate.",
+    "The made-up large claimants of the demonstration and of gate G4.1 carry no trend: what cost inflation does to a fixed threshold shows only in the UW-year levels of gate G5.2.",
+    "Per claimant only: no aggregate stop loss on a group's total cost, and no range for a layer.",
+    "At the minimum of 50 claimant-years the cost above a high retention can be several times too high or too low (on made-up samples of 50 it ran from a fiftieth to five times the true cost); gate G4.6's Flag is the only sign of it.",
+    "Claim lines with no claimant token or no member are in no claimant-year, so the rates can only be low by the large claimants among them (the card gives their share of the cost)."
    ]
   },
   "card": {
@@ -358,7 +473,38 @@
      "grouping",
      "selection",
      "balance",
+     "bootstrap",
+     "new_cedant",
+     "structure_and_holdout"
+    ],
+    "M3": [
+     "unit",
+     "expectation",
+     "experience",
+     "credibility",
+     "complement",
+     "prediction",
+     "watch_list",
      "bootstrap"
+    ],
+    "M4": [
+     "triangles",
+     "pooled",
+     "method",
+     "range",
+     "bootstrap",
+     "backtest"
+    ],
+    "M5": [
+     "target",
+     "years",
+     "threshold",
+     "method",
+     "frequency",
+     "retentions",
+     "range",
+     "bootstrap",
+     "holdout"
     ]
    },
    "m1_trend": "{seg}, {group}: annual trend in cost per member {pmpm} ({lo} to {hi}); visits {freq}, cost per visit {sev}.",
@@ -366,7 +512,25 @@
    "m1_holdout": "{seg}, {group}: on the held-out year {subject}, actual / expected {ae}; expected with no trend {ae0}, with the 10% default {ae1}.",
    "m2_fit": "{seg}, {benefit}: {ly} life-years, {visits} visits; frequency factors: {ff}; severity factors: {sf}; balancing factor {bf}.",
    "m2_holdout": "{seg}, {benefit}: on the held-out year {subject}, actual / expected {ae} (one-way tables {ae1}, pool average {ae2}).",
-   "m2_lift": "{seg}: Gini {gm} against {go} for the one-way tables."
+   "m2_lift": "{seg}, {where}: Gini {gm} against {go} for the one-way tables.",
+   "m2_lift_where": {
+    "out_of_time": "the held-out year",
+    "out_of_cedant": "the cedants left out"
+   },
+   "m3_reads": "Read from {models}. M3 is released only when both are released, and is fitted again when either changes.",
+   "m3_no_premium": "The base tables hold no earned premium: the expected cost is given, the expected loss ratio is left empty.",
+   "m3_fit": "{seg}: K = {k} life-years ({lo} to {hi}) from {n} policyholders; spread between policyholders {spread}; at the median size of {ly} life-years Z = {z}.",
+   "m3_holdout": "{seg}, held-out year {subject}, {n} policyholders: error of the blend {eb}, of the pool expectation alone {ep}, of own experience alone {eo}.",
+   "m3_ooc": "Cedants left out: {n} scored; the blend is not worse than the pool expectation alone in {pool} and than own experience alone in {own}.",
+   "m3_watch": "Watch list: {n} policyholders ({high} High, {medium} Medium, {low} Low credibility); {lr} with an expected loss ratio.",
+   "m4_data": "{cedants} cedant(s) of the snapshot, every current run (no member attribute is read). Reported amounts, no large-claim cap.",
+   "m4_fit": "{name}, as of {month}: reported {reported}, reserve {reserve} (range {lo} to {hi}; Mack {mlo} to {mhi}); {months} months, {open} still open.",
+   "m4_backtest": "Back-test: {inside} of {n} past run-offs fell inside the predicted range ({share}); pooled triangles {pool}, cedant triangles {cedant}.",
+   "m4_triangles": "{fitted} triangle(s) fitted, {left} left out under the spec's minimum.",
+   "m5_data": "{cedants} full-use cedant(s) of {all} in the snapshot. The claimant-years and the life-years of their closed UW years; claim lines linked to a member and counted in experience.",
+   "m5_fit": "{market}: threshold AED {u} ({basis}); {n} claimant-years above it in {ly} life-years, {rate} per 1,000; shape {xi}, scale AED {sigma}; cost above the threshold per life-year AED {cost} ({lo} to {hi}).",
+   "m5_retention": "{market}, above the large-claim cap of AED {r} (provisional, D-7): {rate} claimants per 1,000 life-years, AED {cost} per life-year ({basis}).",
+   "m5_holdout": "{market}, held-out year {year}: {an} claimants above the threshold against {en} expected; cost above it AED {ac} against {ec} expected."
   }
  },
  "sign_off": {
@@ -381,12 +545,37 @@
     "on": "2026-12-24 15:50 Dubai",
     "words": "Proceed as per your recommendations",
     "reading": "Answer to 'Sign off the model specs: accept or change the 21 choices'. Read as: version 0.1 accepted, every choice as proposed."
+   },
+   {
+    "specs": [
+     "MS-M1 0.3",
+     "MS-M2 0.5"
+    ],
+    "by": "owner",
+    "on": "2026-12-25 10:16 Dubai",
+    "words": "Proceed m1 and m2",
+    "reading": "Written in the build thread after he was told that seven specs wait for his signature in the spec document. Read as: his signature on the specs of M1 and M2 as they stand in that document (MS-M1 0.3, MS-M2 0.5), every choice as written; the other five specs are not signed. The rules marked proposed inside the two specs stay marked, and their owner questions stay open for him to change: a change makes a new spec version, which is a draft until he signs it. He was told of this reading in the same hour and can take it back in a word."
+   },
+   {
+    "specs": [
+     "MS-M3 0.2",
+     "MS-M4 0.1",
+     "MS-M5 0.2",
+     "CA 0.3",
+     "MON 0.1"
+    ],
+    "by": "owner",
+    "on": "2026-12-25 13:12 Dubai",
+    "words": "I sign off on everything",
+    "reading": "His answer in the build thread to: 'What is left needs you: sign the other five specs in the spec document (M3 and the client prediction come first for the watch list), give me a steer on the internal Power BI report's layout, and say when to merge PR 14.' Read as: his signature on the five specs that were still drafts, as they stand in that document (MS-M3 0.2, MS-M4 0.1, MS-M5 0.2, CA 0.3, MON 0.1), every choice as written; with the record before it, all seven specs are signed. Not read as: a merge of pull request 14, a layout for the Power BI report, or a decision on what stands outside the specs (he was asked on a card). The rules marked proposed inside the specs stay marked and their owner questions stay open for him to change: a change makes a new spec version, which is a draft until he signs it."
    }
   ],
   "changes_since": {
    "MS-M1 0.2": [
     "G4.3: fitted visits are the Stop; fitted cost is shown only",
-    "estimation: the reported fit by statsmodels; repeat fits (holdouts) by the in-house routine held to statsmodels in the tests"
+    "estimation: the reported fit by statsmodels; repeat fits (holdouts) by the in-house routine held to statsmodels in the tests",
+    "a cell with visits and no positive cost: the cost model is not fitted (owner question)",
+    "review: reviewer is not the fitter and not the inventory owner; Flags of G4 signed by the owner, of G5 by the reviewer"
    ],
    "MS-M2 0.2": [
     "time control: one log-linear term on the calendar year instead of a year factor",
@@ -395,7 +584,13 @@
     "G4.1: sample of 2,000,000 life-years, no grouping or selection, a thin level within the tolerance or its interval",
     "G5.4: both predictions scaled to the holdout total",
     "no interaction in version 1",
-    "estimation: the reported fit by statsmodels; repeat fits (holdouts, bootstrap) by the in-house routine"
+    "estimation: the reported fit by statsmodels; repeat fits (holdouts, bootstrap) by the in-house routine",
+    "network tiers are not an ordered factor: never merged on a test; a thin tier falls back to its D-1 roll-up",
+    "G5.3 shows the one-way tables' error on the cedants left out beside the model's (not judged)",
+    "G5.4 judged on both holdouts: out-of-time as fitted, and out-of-cedant with the cedant term at its mean against one-way tables built without that cedant",
+    "structure (merging, grouping, selection) is fixed before the holdouts: said on the card",
+    "a cell with visits and no positive cost: the cost model is not fitted (owner question)",
+    "review: reviewer is not the fitter and not the inventory owner; Flags of G4 signed by the owner, of G5 by the reviewer"
    ]
   }
  },
@@ -415,12 +610,16 @@
    "fitted": "fitted",
    "released": "released"
   },
-  "rule": "SPEC Stream 5 step 6: version, owner and risk rating; the card adds the next review date. One live row per model and snapshot; a fit made again replaces the row of a version not yet released. A released version is frozen: it changes only by being withdrawn, with a reason, and its files are kept."
+  "rule": "SPEC Stream 5 step 6: version, owner and risk rating; the card adds the next review date. One live row per model and snapshot; a fit made again replaces the row of a version not yet released. A released version is frozen: it changes only by being withdrawn, with a reason, and its files are kept. The gates can be run again on a released version, but nothing is written; a released version cannot be reviewed again."
  },
  "review": {
   "status": "proposed",
   "rerun": true,
-  "rule": "SPEC Stream 5 step 4: the reviewer re-runs the model from the frozen version and checks the gate results. Built as: the review step fits the model again from the same snapshot and refuses to record the review unless every file comes out identical; the reviewer is named, is not the person who fitted, and signs in the role gate G5 names. A file that changes afterwards voids the review."
+  "rule": "SPEC Stream 5 step 4: the reviewer re-runs the model from the frozen version and checks the gate results. Built as: the review step fits the model again from the same snapshot and refuses to record the review unless every file comes out identical; the reviewer is named, is not the person who fitted, and signs in the role gate G5 names. A file that changes afterwards voids the review.",
+  "independence": {
+   "status": "proposed",
+   "rule": "D-9: the reviewer is a GC actuary outside the build. Built as: the reviewer is neither the person who fitted nor the owner named in the inventory; the second fit must be identical; for a release, every signed Flag of G4 is signed by the owner named in the inventory and every signed Flag of G5 by the reviewer of the review file. Names are typed, not proven: the tool compares them and no more."
+  }
  },
  "release": {
   "status": "SPEC, D-9",
@@ -428,11 +627,801 @@
  },
  "demonstration": {
   "status": "proposed",
-  "life_years": 300000,
-  "policyholders": 60,
+  "life_years": 2000000,
+  "policyholders": 200,
   "seed": 20261224,
   "market": "Synthetic",
   "segment": "Sample",
-  "rule": "P4's exit is shown on synthetic data. M2's minimum (D-3: 20,000 life-years, five cedants) is beyond the self-test's small pool, so the models are shown on the planted sample written as base tables (meritai/modeldemo.py): six cedants, every one full-use, every month developed. A pool of that size built through the whole chain is a volume run, made when the owner asks for it."
+  "rule": "The exits of P4 and P5 are shown on synthetic data. M2's minimum (D-3: 20,000 life-years, five cedants) is beyond the self-test's small pool, so the models are shown on the planted sample written as base tables (meritai/modeldemo.py): six cedants, every one full-use, every month developed, policyholders of very different sizes each with its own planted level, and an earned premium. A pool of that size built through the whole chain is a volume run, made when the owner asks for it. It holds as many life-years as the G4.1 sample, so that sampling noise is small: the demonstration is of the method, not of what a pool of a given size can show.",
+  "policyholder_spread": "plant.json heterogeneity.policyholder_sigma",
+  "size_spread": "plant.json members.policy_size_lognormal (its spread)",
+  "premium": "the planted cost of each policyholder's mix / a target loss ratio drawn per policyholder (plant.json premium.loss_ratio_target_range)",
+  "benchmark_columns": {
+   "rule": "So that the benchmark, the client position and the client pack can be shown on the same pool as the models, the demonstration pool also carries the columns the benchmark step reads. They are made up and plant nothing: one TPA, a provider type by benefit group, no diagnosis chapter, a provider drawn from the line number, one provider region, every claim reported in its own month (so every completion factor is 1), and a month-maturity table that says every month is developed.",
+   "tpa": "Demo TPA",
+   "provider_type": {
+    "IP": "Hospital",
+    "Pharmacy": "Pharmacy",
+    "Dental": "Dental Center",
+    "Optical": "Optical Center"
+   },
+   "provider_type_other": "Clinic",
+   "icd_chapter": "Not Available",
+   "providers": 40,
+   "provider_region_group": "Demo region",
+   "factor_basis": "IBNR",
+   "network_rollup_other": "Unmapped",
+   "provider_prefix": "DEMO-",
+   "completion_factor": 1.0,
+   "maturity_reason": "mature"
+  },
+  "reserves": {
+   "status": "proposed",
+   "life_years": 200000,
+   "policyholders": 200,
+   "tpas": {
+    "Demo TPA": "NAS",
+    "Demo TPA 2": "AAFIYA"
+   },
+   "seed_offset": 4,
+   "rule": "M4 is shown on a second, smaller demonstration pool: the same planted sample written as base tables, with a reporting delay planted on its claims (plant.json reporting.report_lag_pmf: the made-up TPAs named in tpas take the pattern beside them; the cedants are dealt to them in turn). The valuation month is the last incurred month, what is reported later is not in the claims table, and the developed amount is left equal to the reported one (M4 reads reported amounts only). The first demonstration pool, on which M1 to M3 are shown, is not changed."
+  },
+  "large": {
+   "status": "proposed",
+   "life_years": 2000000,
+   "policyholders": 200,
+   "seed_offset": 5,
+   "body": {
+    "claimants_per_ly": 0.2,
+    "median_aed": 2000,
+    "sigma": 1.4
+   },
+   "rule": "M5 is shown on a third demonstration pool: the planted sample written as base tables, with claimants added to it. Large claimants: plant.json large_loss (a Poisson number per life-year of each cedant and UW year, a Pareto cost from the planted threshold up to the planted limit). Ordinary claimants: made up here (claimants_per_ly per life-year, a lognormal annual cost with median_aed and sigma, kept below the planted threshold so that the tail above it is exactly the planted one). Each is one claim line with a made-up claimant token, laid on a line of the sample of its cedant and UW year. The sample's own claim lines carry no claimant, as in the first pool. M1 to M4 are not shown on this pool."
+  }
+ },
+ "M3": {
+  "spec_version": "MS-M3 0.2",
+  "signed_by": "owner",
+  "signed_on": "2026-12-25",
+  "name": "Expected loss ratio by policyholder",
+  "approved_use": "The cost and loss ratio to expect at renewal for a group: the pool's expectation on the group's own mix, blended with the group's own developed experience by credibility. The renewal watch list. Inside a client output only after G6 and G7.",
+  "prohibited_use": "Any decision about an individual member. A figure shown to a client outside a pack that passed G6 and G7. Any entry in Merit's PNLR workbook: D-6 allows that only after M3 has passed G5, and by a Merit change request.",
+  "minimum": {
+   "status": "SPEC model ladder; what 'released' means for a draft, and Z = 0 under the minimum, are proposed",
+   "threshold": "model_minimums.M3.uw_years_per_group",
+   "needs": [
+    "M1",
+    "M2"
+   ],
+   "rule": "M1 and M2 fitted on the same snapshot, their files unchanged since. M3 is read from their files and is released only after both are released, with the files it was read from. A policyholder enters the estimate of K with at least uw_years_per_group UW years of mature experience; one with fewer gets Z = 0 (the pool expectation only), whatever its size."
+  },
+  "unit": {
+   "status": "proposed",
+   "rule": "One policyholder (master contract token) of one cedant in one UW year: its mature months. Full-use runs only (D-2)."
+  },
+  "expectation": {
+   "status": "proposed",
+   "rule": "The pool's expectation for a policyholder-year is the sum, over its member-months and over the benefit groups M2 fitted, of: life-years x the benefit's base rate x M2's cost relativity of each factor level (a factor M2 left out counts 1; the cedant term and M2's own time term are not applied) x M1's index of that benefit group for that month (frequency trend, cost-per-visit trend and the month-of-year factor). The base rate of a benefit is the one figure that makes the expectation equal the capped developed cost on the data M3 is fitted on. A benefit group M1 did not fit takes the index of all benefits together. Benefit groups M2 did not fit are outside M3 and are listed.",
+   "m1_fallback": "All"
+  },
+  "experience": {
+   "status": "SPEC Stream 6 step 4; D-7",
+   "rule": "Developed payer cost of the policyholder-year, capped per claimant and policy year exactly as in M2 (thresholds large_claim, provisional)."
+  },
+  "premium": {
+   "status": "proposed",
+   "column": "EarnedPrem_Gross",
+   "rule": "Earned premium, gross basis, over the same developed months as the cost. Where the base tables hold no premium the expected cost is given and the expected loss ratio is left empty; the card says so. A policyholder-year or a window with a member-month that carries no premium gets no premium and no loss ratio."
+  },
+  "credibility": {
+   "status": "SPEC (Buhlmann-Straub), D-3; the estimator's details are proposed",
+   "weight": "life-years",
+   "rule": "X = capped developed cost / pool expectation of a policyholder-year, weight w = its life-years. K = expected process variance / variance of hypothetical means, both by the Buhlmann-Straub estimators over the policyholders with the minimum UW years, all full-use cedants of the market segment together (D-3: client K at policyholder level). Z = w / (w + K), w the policyholder's life-years over the years used. If no variance between policyholders is found (the estimate is zero or less) Z is 0 for everyone and G4.2 stops. A policyholder with fewer than the minimum UW years gets Z = 0.",
+   "k_floor_ly": null,
+   "k_cap_ly": null,
+   "floor_cap": "D-3 names a floor and a cap for K and sets no values. None is applied until the owner sets them (owner question)."
+  },
+  "complement": {
+   "status": "proposed",
+   "rule": "What a policyholder's own ratio is blended with is the pool expectation on its own mix (ratio 1), not its cedant's own level: a cedant-level K is reviewed at 10 cedants or more (D-3). Stream 6 brings the client's level in for a client run."
+  },
+  "prediction": {
+   "status": "proposed",
+   "rule": "Expected capped cost of the next UW year = (Z x own ratio + 1 - Z) x the pool expectation on the policyholder's latest UW year of exposure, moved one year on at M1's trend. Expected loss ratio = that cost / the earned premium of the latest UW year (gross basis): the expiring rate, no rate change. The cost above the large-claim cap is not in it (that is model M5's subject). Only the benefit groups M2 fitted are in the cost while the premium is whole, so the expected loss ratio is low where a group was not fitted (the notes name them). M1's cost trend is fitted on amounts before the cap and is applied here to capped cost.",
+   "interval": "90%, taken as normal around the blended ratio, with variance = the process variance at the size of the policyholder's latest UW year + (1 - Z) x the variance between policyholders. The uncertainty of K itself is shown beside K (G4.6) and is not inside this interval. The lower end is not taken below zero."
+  },
+  "watch_list": {
+   "status": "proposed",
+   "rule": "Every policyholder with its expected loss ratio, highest first, with Z, the D-3 badge (0.7 / 0.3), own ratio, life-years and UW years. The plan names the list and sets no cut-off: none is applied."
+  },
+  "baselines": {
+   "status": "SPEC G5.5",
+   "pool_only": "the pool expectation on the policyholder's mix (Z = 0)",
+   "own_only": "the policyholder's own ratio applied to the pool expectation (Z = 1)"
+  },
+  "holdout": {
+   "status": "proposed",
+   "rule": "Out-of-time: base rates, K and each own ratio from the UW years before the latest; the latest UW year of every policyholder with the minimum UW years before it is predicted three ways (blend, pool only, own only). Out-of-cedant: the same with base rates and K from the other cedants. M1 and M2 are used as fitted, so their figures have seen the held-out year and cedant: said on the card.",
+   "error": "root of the life-year-weighted mean squared gap between actual and predicted cost, each as a ratio to the pool expectation",
+   "scored": "Every policyholder scored on a holdout is written to m3_scored (life-years, actual over expectation, own ratio on the years before, Z): gate G5 works the three errors out again from those rows."
+  },
+  "bootstrap": {
+   "status": "proposed",
+   "resamples": 200,
+   "unit": "policyholder_token",
+   "within": "pool_id",
+   "seed": 20261224,
+   "rule": "Policyholders are resampled with replacement within each cedant; the 90% interval of K is the 5th to 95th percentile of the resamples in which a variance between policyholders was found. No interval is given when fewer than min_valid resamples, or fewer than min_valid_share of them, found one.",
+   "min_valid": 20,
+   "min_valid_share": 0.5
+  },
+  "acceptance": {
+   "G4.1": {
+    "status": "proposed",
+    "sample_life_years": 2000000,
+    "sample_policyholders": 200,
+    "sample_seed": 20261224,
+    "spread_tolerance_pts": 1.5,
+    "rule": "On a synthetic sample with a planted spread between policyholders (plant.json heterogeneity.policyholder_sigma; group sizes spread as members.policy_size_lognormal; the cedants' own effects left out) and the planted relativities and trend given as M1's and M2's answer: the spread found (root of the variance of hypothetical means) within spread_tolerance_pts points of the planted one."
+   },
+   "G4.2": {
+    "status": "proposed",
+    "min_policyholders": 30,
+    "rule": "A variance between policyholders was found (K is finite) from at least min_policyholders policyholders with the minimum UW years."
+   },
+   "G4.3": {
+    "status": "SPEC (0.1%)",
+    "rule": "The pool expectation equals the capped developed cost on the fitting data, per benefit group, within thresholds G4.3; the policyholder-years tie to the base tables; and the tables of M1 and M2 are the ones M3 was read from."
+   },
+   "G4.4": {
+    "status": "SPEC",
+    "rule": "Owner reviews K and what it gives: Z at the sizes of sizes_ly (life-years over the years used). A Flag until signed.",
+    "sizes_ly": [
+     50,
+     200,
+     1000,
+     5000
+    ]
+   },
+   "G4.5": {
+    "status": "proposed",
+    "applies": false,
+    "rule": "Not applicable: M3 has no one-way table."
+   },
+   "G4.6": {
+    "status": "proposed",
+    "reference": "median",
+    "width_max": "thresholds G4.6",
+    "rule": "The 90% bootstrap interval of Z at the median policyholder's size narrower than thresholds G4.6 of Z, else a Flag."
+   },
+   "G5.1": {
+    "status": "SPEC",
+    "rule": "Out-of-time actual / blended expectation on the whole holdout within thresholds G5.1."
+   },
+   "G5.2": {
+    "status": "proposed",
+    "rule": "Actual / blended expectation per group-size band with Z (D-3, on the band's visits) at or above thresholds G5.2 within its band."
+   },
+   "G5.3": {
+    "status": "SPEC",
+    "rule": "Out-of-cedant error of the blend, taken over the policyholders of every cedant left out, not worse than pool only."
+   },
+   "G5.4": {
+    "status": "proposed",
+    "applies": false,
+    "rule": "Not applicable: Stream 5 step 3 measures M3 by the error of the blend against pool only and own only, which is G5.5."
+   },
+   "G5.5": {
+    "status": "SPEC",
+    "rule": "Out-of-time error of the blend strictly lower than pool only and than own only, on the policyholders with the minimum UW years before the held-out year."
+   }
+  }
+ },
+ "client": {
+  "spec_version": "CA 0.3",
+  "signed_by": "owner",
+  "signed_on": "2026-12-25",
+  "name": "Client prediction",
+  "status": "proposed: every rule below is a reading of Stream 6 for the owner; none is signed",
+  "data": {
+   "status": "SPEC Stream 6 step 1; a client outside the pool is not built",
+   "rule": "The client is a cedant whose latest run passed gate G1 and whose base tables passed gate G2 in the snapshot named for it. A restricted-use run (D-2) holds no member-level claims: no prediction is made for it. The client is read from the pool: a client that never joins the pool (Stream 6 step 1 allows it) cannot be predicted yet."
+  },
+  "prior": {
+   "status": "SPEC Stream 6 step 2, G6.2, G6.3; how it is done is proposed",
+   "models": [
+    "M1",
+    "M2",
+    "M3"
+   ],
+   "rule": "The prior is the released M1, M2 and M3 of a snapshot that holds no submission of the client: a snapshot taken without it. For a pool member that is one set of models per client, fitted, reviewed and released on the pool without it."
+  },
+  "window": {
+   "status": "proposed",
+   "months": 12,
+   "rule": "The client's mix is its latest 12 developed months of exposure, which must follow one another. Fewer: no prediction."
+  },
+  "target": {
+   "status": "proposed",
+   "months": 12,
+   "rule": "The target period is 12 months. Unless another start month is typed, it is the 12 months that follow the window. A typed start is not before the window's end. A target period of another length than the window is not built."
+  },
+  "expectation": {
+   "status": "SPEC Stream 6 step 3; proposed: the base rate, the index and the move of the window to the target months",
+   "rule": "Pool expectation = the sum, over the window's member-months each moved to its month of the target period and over the benefit groups of the prior, of life-years x M3's base rate x M2's cost relativities x M1's index at that month. It is a capped cost (large-claim cap, D-7). Only the benefit groups the prior covers are in it."
+  },
+  "experience": {
+   "status": "SPEC Stream 6 step 4; proposed: all developed UW years, no blend of thin development (not built)",
+   "rule": "The client's own ratio = its capped developed cost / the pool expectation over all its developed UW years. The expectation carries M1's index month by month, so both sides stand at the same date. Developed months only: blending a thin client's completion factors with the pool's development benchmark is not built."
+  },
+  "credibility": {
+   "status": "SPEC Stream 6 step 5, D-3; owner 2026-12-24 22:31 Dubai (Q69): the client is one unit against the K found between policyholders, a Z above z_rule.flag_above is a Flag for the client actuary, and a K between cedants is added once the real pool has enough cedants to estimate it",
+   "rule": "Z = w / (w + K): w the client's life-years over those UW years, K the released M3's (D-3: client K at policyholder level). Client adjustment = Z x own ratio + 1 - Z."
+  },
+  "large_loss": {
+   "status": "SPEC Stream 6 step 6 (M5's pool rate on the client's mix); how it is read is proposed",
+   "model": "M5",
+   "table": "m5_retentions",
+   "rule": "Large-loss load (Stream 6 step 6): the cost above the large-claim cap is not the client's own, which is too volatile to blend. It comes from M5 of the prior snapshot, when a version is released there: M5's cost above the cap per life-year for the client's segment (the market's line where M5 has none for the segment), times the life-years of the window. It is the cost above the cap of all benefit groups together (M5's claimant-year), also where the result leaves a benefit group out. It is added as M5 gives it: no trend to the target period (M5's costs are not trended), no client adjustment, and the range of the result is not widened for it. The list of policyholders carries no load. Where no M5 is released on the prior snapshot, or it holds no tail for the client's market, the load is 0, every output says so, and the result is then a capped cost. An M5 that holds a tail for the market and no line at today's cap was fitted at another cap: no prediction is made.",
+   "texts": {
+    "line": "{seg}. Large-loss load {load} = {per_ly} per life-year above the large-claim cap of {cap} (provisional, D-7) ({model}: {basis}) x {ly} life-years of the window.",
+    "none": "{seg}. Large-loss load 0: {model} is not fitted on the prior snapshot, so the cost above the large-claim cap is not in the result.",
+    "not_released": "{seg}. Large-loss load 0: {model} is fitted on the prior snapshot and not released, so the cost above the large-claim cap is not in the result.",
+    "no_tail": "{seg}. Large-loss load 0: {model} holds no tail for this market, so the cost above the large-claim cap is not in the result.",
+    "not_included": "The cost above the large-claim cap is not in the result of every segment: where the large-loss load is 0 (see 'How it is made up') the result is a capped cost.",
+    "other_cap": "{model} on the prior snapshot holds a tail for {market} and no line at today's large-claim cap of {cap}: it was fitted at another cap"
+   },
+   "exposure_table": "m5_exposure"
+  },
+  "premium": {
+   "status": "proposed",
+   "rule": "Projected premium = the window's earned premium (gross) x (1 + rate change). The rate change is typed in the run; 0 is the expiring rate. Where the base tables hold no premium the projected loss ratio is left empty."
+  },
+  "interval": {
+   "status": "proposed",
+   "rule": "90%, taken as normal around the client adjustment, with variance = M3's process variance at the window's life-years + (1 - Z) x M3's variance between policyholders. The uncertainty of the models themselves is not inside it. The lower end is not taken below zero."
+  },
+  "overrides": {
+   "status": "SPEC Stream 6 step 8; proposed: one scenario name per set of inputs; the cap override is not built",
+   "allowed": [
+    "trend",
+    "rate_change"
+   ],
+   "trend": "an annual trend in cost per member, typed in place of M1's, from the window to the target period",
+   "rate_change": "the change of the premium rate against the expiring one",
+   "cap": "not built: the released models are fitted at the provisional cap; another cap needs models fitted at it",
+   "rule": "Overrides are typed into the run, written to the scenario log and printed with the result. They never change a released model. A typed trend, rate change or target period is never run under the name base, and a scenario name stands for one set of inputs: other inputs need another name. A typed as-of date is printed with the overrides.",
+   "as_of": "the date the models' review dates are held against, typed in place of the day of the run"
+  },
+  "policyholders": {
+   "status": "proposed",
+   "rule": "The client's policyholders are listed as in M3's watch list, with the released K. Their complement is the pool expectation on their own mix, not the client's level. In every scenario they stand at M1's trend and the expiring rate."
+  },
+  "z_rule": {
+   "status": "owner 2026-12-24 22:31 Dubai (Q69): kept as built until a K between cedants can be estimated; what a small client is stays open",
+   "flag_above": 0.9,
+   "rule": "A Z above flag_above is a Flag for the client actuary to read against the client's size, until the owner sets what a small client is."
+  },
+  "domain": {
+   "status": "SPEC G6.4; what counts as outside is proposed",
+   "rule": "A member-month of the window is outside the model's domain when, for a factor M2 uses, its level is not in M2's table, or that level's Z on M2's held-out year is under thresholds G6.4 z_low or was not measured."
+  },
+  "disclosure": {
+   "status": "proposed",
+   "class": "loss_cost",
+   "rule": "The output shows the client's own figures and at most two figures about the rest of the market: the pool expectation on the client's mix and, where the large-loss load is in the result, M5's cost above the cap per life-year. The life-years behind each must meet the loss_cost disclosure class (cedants, largest share, life-years), and no other cedant's ID or policyholder appears in any file."
+  },
+  "handoff": {
+   "status": "D-6",
+   "built": false,
+   "rule": "No file for Merit's PNLR is written: D-6 allows it only after M3 passes G5, by a Merit change request."
+  },
+  "not_included": [
+   "experience",
+   "handoff",
+   "benefits"
+  ],
+  "texts": {
+   "title": "Client prediction for {client}",
+   "head": "Scenario {scenario}. Prepared by {by}. Client data: snapshot {csnap}. Prior: the models of snapshot {psnap} (gate G6.3 checks that it holds nothing of {client}). Merit AI {meritai}.",
+   "result": "{seg}: expected capped cost for the 12 months from {start} (the cost above the large-claim cap is not in it): {result} (90% range {lo} to {hi}).",
+   "lr": "Against a projected premium of {premium} (rate change {rate}): expected loss ratio {lr} ({lo} to {hi}).",
+   "no_premium": "The base tables hold no earned premium for the window: no loss ratio is given.",
+   "decomposition": "How it is made up: pool expectation on the client's mix {pool} x client adjustment {adj} + large-loss load {load} = {result}.",
+   "adjustment": "Client adjustment: Z = {z} ({badge}) from {ly} life-years over {years} UW year(s) against K = {k}; the client's own cost is {own} of the pool expectation.",
+   "trend": "From the window ({wfrom} to {wto}) to the target period the expectation moves by {factor} ({basis}).",
+   "trend_m1": "M1's trend and seasons",
+   "trend_override": "a typed trend of {trend} a year in place of M1's",
+   "not_predicted": "{seg}: no prediction. {why}",
+   "models": "Models used: {models}.",
+   "overrides": "Overrides typed into this run: {overrides}.",
+   "no_overrides": "none",
+   "domain": "{share} of the window's life-years sit on levels outside the model's domain.",
+   "sections": [
+    "Result",
+    "How it is made up",
+    "Assumptions",
+    "What is not in it"
+   ],
+   "unsigned": "Spec {spec} of the client run is not signed by the owner: this output is not for use outside the build.",
+   "left_out": "{seg}: in the result: {inside}. Not in the result: {amount} of the client's capped developed cost, {share} of it ({names}).",
+   "left_out_none": "{seg}: every benefit group of the client's claims is in the result ({inside}).",
+   "no_exposure_row": "cost with no exposure row",
+   "stopped": "Gate G6 did not pass ({outcome}): this prediction is not for use. The reasons are in G6.md.",
+   "as_of": "review dates held against a typed date, {date}",
+   "premium_gaps": "Some member-months of the window carry no earned premium: no loss ratio is given.",
+   "review": "Review dates are held against {date}. Large-claim cap: {cap} per claimant and policy year, the cap of the models used.",
+   "cap_override": "Cap override: {text}.",
+   "proposed": "{n} rule(s) of the client run rest on a reading the owner has not yet signed; they are listed in {manifest}.",
+   "result_with_load": "{seg}: expected cost for the 12 months from {start}, the large-loss load for the cost above the large-claim cap included: {result} (90% range {lo} to {hi})."
+  },
+  "review_date": {
+   "status": "proposed",
+   "rule": "A model is current when its next review date is on or after the day of the run. A typed as-of date replaces the day of the run; it is an override and is printed."
+  },
+  "cap": {
+   "status": "SPEC Stream 6 step 4",
+   "rule": "The client's experience is capped at the large-claim cap the models of the prior were fitted at. Where today's cap is not theirs, no prediction is made."
+  },
+  "benefits": {
+   "status": "the rule proposed; its limits decided by the owner 2026-12-24 22:31 Dubai (Q84)",
+   "rule": "The result holds the benefit groups the prior covers: those M2 fitted and M3 has a base rate for. The client's capped developed cost in any other group, and its cost with no exposure row, is not in the result, while the premium is whole: the amount and its share of the client's cost are printed, and the loss ratio is low by about that share. Gate G6.4 raises a Flag for the client actuary when that share is above thresholds G6.4 cost_not_in_result_flag_above and stops above cost_not_in_result_stop_above."
+  }
+ },
+ "M4": {
+  "spec_version": "MS-M4 0.1",
+  "signed_by": "owner",
+  "signed_on": "2026-12-25",
+  "name": "Reserve ranges",
+  "approved_use": "The range around the claims not yet reported at a valuation month, for the pool and for one cedant: how uncertain the reserve is (SPEC: 'How uncertain is the IBNR?'). An internal view for reserving and for a talk with a client's actuary.",
+  "prohibited_use": "Any decision about an individual member or claim. A booked reserve taken from this range without the reserving actuary's own judgement. A figure shown to a client before the model is released and the output it sits in has passed its gates.",
+  "minimum": {
+   "status": "SPEC model ladder (12 cohorts per triangle); what counts as a cohort is proposed",
+   "threshold": "model_minimums.M4.cohorts_per_triangle",
+   "rule": "A triangle is fitted when at least cohorts_per_triangle incurred months hold a reported amount and every link ratio up to the last lag is observed (some month has reached the later lag with an amount before it). A triangle below that is listed as not fitted and gets no range."
+  },
+  "triangles": {
+   "status": "proposed",
+   "rule": "The triangles of the benchmark's development step (bench.json development): reported amount of the claim lines Merit counts in experience, by incurred month and reporting lag 0 to max_lag, per market, TPA and benefit group and for all benefits together; one per cedant and one pooled. Full-use runs only: D-2 keeps a restricted run to level benchmarks, and a reserve range is a model (a triangle reads no member attribute, so whether a restricted run may enter is the owner's question). A month is taken as complete at the last lag, and a line reported later is counted at the last lag once it is reported. A run's valuation month is the one its month-maturity table gives (month + lag). A line incurred after it is left out and counted; one reported after it is counted in the valuation month. A line with no reporting month, or one before its incurred month, is counted at lag 0, as the benchmark step does, and counted in the notes. The amounts are as reported, not cut at the large-claim cap (D-7 caps the cost a model of cost reads; a reserve is held for the whole amount). Two current runs of one cedant under one TPA share the later valuation month."
+  },
+  "pooled": {
+   "status": "proposed",
+   "rule": "The pooled triangle adds the cedants' triangles as of the earliest valuation month among them, because a triangle has one valuation month. What a cedant reported after that month is not in the pooled triangle, and a note says so."
+  },
+  "method": {
+   "status": "SPEC (Mack and over-dispersed Poisson bootstrap; D-8: written in-house)",
+   "rule": "Volume-weighted chain ladder. Mack (1993): the standard error of each month's reserve and of the total, with no assumption on the distribution. Over-dispersed Poisson bootstrap (England and Verrall 1999, 2002): the Pearson residuals of the fit, adjusted for the degrees of freedom, are placed at random on the known cells, the triangle is fitted again, each future cell is forecast and its process error drawn from a Gamma with the forecast as mean and scale x mean as variance. Both are held to the published figures of the Taylor and Ashe triangle in tests/test_m4.py.",
+   "choices": {
+    "status": "proposed",
+    "rule": "Where the published methods leave a choice. A month is taken as complete at the last lag (no tail factor). Bootstrap: the residual of a cell is (actual - fitted) / square root of the absolute fitted amount, so a fitted amount below zero (a link ratio below 1, as recoveries give) keeps its residual; a cell the fit gives nothing (a month with nothing reported) has no residual and adds neither a cell nor a parameter to the scale; a cell the fit meets exactly by construction (a month with one known cell, a lag one month has reached) is not resampled; the process error of a forecast is a Gamma draw on its absolute value that takes its sign. Mack: a link's variance is taken over the months with an amount above zero; the variance of a link with one month follows Mack's rule from the two links before; the range beside the standard error is that of a lognormal."
+   }
+  },
+  "range": {
+   "status": "proposed",
+   "level": 0.9,
+   "rule": "The range of a triangle is the 5th to 95th percentile of the bootstrap's total reserve; it is the range gate G5.6 back-tests. Mack's standard error is shown beside it as the range of a lognormal with the chain-ladder reserve as mean. The two answer the same question from different assumptions and are not blended."
+  },
+  "bootstrap": {
+   "status": "proposed",
+   "resamples": 1000,
+   "seed": 20261224,
+   "min_valid_share": 0.5,
+   "rule": "resamples per triangle. The seed of a triangle comes from this seed and the triangle's own name and month, so that its range does not depend on which other triangles are fitted. A resample whose pseudo triangle has no volume at some lag is left out; no range is given when fewer than min_valid_share of the resamples remain. The number of resamples and the share are readings, not the plan's."
+  },
+  "backtest": {
+   "status": "proposed",
+   "step_months": 6,
+   "as_of_months": 4,
+   "rule": "Out-of-time (Stream 5 step 3: 'the share of past actual run-offs that fell inside the predicted 90% range'): each triangle is cut back to an earlier month, far enough that every month up to the cut has since reached the last lag (valuation month less max_lag, then every step_months further back, as_of_months cuts in all), fitted as of that month by the same rules, and its range is set against what was reported after the cut. Cuts step_months apart share months, so they are not independent tests. Out-of-cedant (Stream 5 step 1): the run-off of each cedant as of the same months, predicted with the link ratios of the other cedants added together, against the same actual. A triangle therefore needs max_lag + (as_of_months - 1) x step_months + the minimum of months, 43 months with the values above, before every cut can be fitted; a cut that cannot be fitted on a pooled triangle of all benefits is a finding of G5.1. Beside each out-of-cedant prediction the table shows, for comparison only, the cedant's own pattern and the other cedants' run-off as one share of their reported amount."
+  },
+  "odd_lines": {
+   "no_valuation": "{n} claim line(s) belong to a run with no month-maturity table: no valuation month, left out of every triangle.",
+   "after_valuation": "{n} claim line(s) were incurred after their run's valuation month: left out of every triangle.",
+   "moved_to_valuation": "{n} claim line(s) carry a reporting month after their run's valuation month: counted in the valuation month.",
+   "restricted": "{n} claim line(s) belong to a restricted-use run: left out of every triangle (D-2).",
+   "lag_taken_as_0": "{n} claim line(s) carry no reporting month, or one before the incurred month: counted in the incurred month (lag 0)."
+  },
+  "acceptance": {
+   "G4.1": {
+    "status": "proposed",
+    "sample_life_years": 200000,
+    "sample_policyholders": 200,
+    "sample_seed": 20261224,
+    "completion_tolerance_pts": 1.0,
+    "rule": "On a synthetic sample with the reporting delays of plant.json (reporting.report_lag_pmf) planted for each TPA in turn: the share of the cost reported by each lag, as the chain ladder finds it, within completion_tolerance_pts points of the planted share."
+   },
+   "G4.2": {
+    "status": "proposed",
+    "rule": "Every fitted triangle holds the minimum of months with an amount (counted again from the triangle cells) and every link ratio observed; where the bootstrap ran, each has a range and the range holds the reserve; the pooled triangle of all benefits together is fitted for every market and TPA."
+   },
+   "G4.3": {
+    "status": "SPEC (0.1%); what 'fitted = actual' means for a triangle is proposed",
+    "rule": "Each cedant triangle adds up to the reported amount of the base tables; a pooled triangle is the sum of its cedants' (not more than it when their valuation months differ); in every fitted triangle the months' reserves add up to its reserve within thresholds G4.3 and reported + reserve is the ultimate."
+   },
+   "G4.4": {
+    "status": "SPEC",
+    "lags": [
+     0,
+     1,
+     3,
+     6
+    ],
+    "rule": "Owner reviews the reporting pattern (share reported by lag) and the reserve with its range. A Flag until signed."
+   },
+   "G4.5": {
+    "status": "proposed",
+    "applies": false,
+    "rule": "Not applicable: M4 has no one-way table."
+   },
+   "G4.6": {
+    "status": "proposed",
+    "applies": false,
+    "rule": "Not applicable: the range is the model's own output, so its width is not held to a limit; whether it is the right width is what gate G5.6 tests."
+   },
+   "G5.1": {
+    "status": "proposed",
+    "rule": "Actual run-off / predicted run-off, added over the back-test months and TPAs, on the pooled triangles of all benefits together of each market, within thresholds G5.1."
+   },
+   "G5.2": {
+    "status": "proposed",
+    "rule": "The same ratio per pooled triangle of one benefit group, over the back-tests whose run-off has a credibility Z (D-3, on its claim lines) at or above thresholds G5.2, within its band. A cut that could not be fitted is left out and counted in the result."
+   },
+   "G5.3": {
+    "status": "proposed",
+    "rule": "Out-of-cedant, all benefits together: the absolute error of the run-off predicted with the other cedants' link ratios, added over cedants and back-test months, not worse than the baseline of no run-off at all (the reported amount taken as final). This is a low bar: SPEC names the pool average as baseline, and for a triangle the prediction from the other cedants is itself the pool average. The result shows two closer comparisons, the cedant's own pattern and the other cedants' run-off as one share of the reported amount; on made-up data the three lie within chance of each other, so neither is made the rule without the owner (a rule of 'not worse' between figures that close would stop a sound model about one time in two)."
+   },
+   "G5.4": {
+    "status": "proposed",
+    "applies": false,
+    "rule": "Not applicable: Stream 5 step 3 measures M4 by the coverage of its range, which is G5.6."
+   },
+   "G5.6": {
+    "status": "SPEC (80% to 97% inside the 90% range); what counts as one back-test is proposed",
+    "min_backtests": 20,
+    "rule": "Share of the out-of-time back-tests with a range (every fitted triangle, pooled and per cedant, each benefit group and all together, every cut) whose actual run-off fell inside the range, within thresholds G5.6. A back-test with nothing expected to run off (a range of nil to nil) is no test of a range and is left out; so is one without a range; both are counted in the result. Fewer than min_backtests cannot be judged: a Flag."
+   }
+  }
+ },
+ "M5": {
+  "spec_version": "MS-M5 0.2",
+  "signed_by": "owner",
+  "signed_on": "2026-12-25",
+  "name": "Large loss and tail",
+  "approved_use": "What sits above a retention, for excess-of-loss and stop-loss pricing (SPEC: 'What sits above a retention, for XoL and stop loss?'): how often a claimant's cost in a policy year passes a threshold, by segment, and how far above it the cost goes. The study the large-claim cap of D-7 is set from, and the pool rate behind the large-loss load of a client prediction. Per claimant only: an aggregate stop loss on a group's total cost is not modelled.",
+  "prohibited_use": "Any decision about an individual member or claim. A price for one named risk taken from the pool's tail without the pricing actuary's own judgement. A figure shown to a client before the model is released and the output it sits in has passed its gates.",
+  "minimum": {
+   "status": "SPEC model ladder (50 claimants above threshold); counting them as claimant-years is proposed",
+   "threshold": "model_minimums.M5.claimants_above_threshold",
+   "rule": "A market's tail is fitted when at least claimants_above_threshold claimant-years lie above the threshold it is fitted from. A market below that is listed as not fitted and gives no rate. SPEC's 50 claimants are read as 50 claimant-years, pooled over the closed UW years and the cedants of the market: one person above the threshold in three UW years counts three times, as the tail is of the annual cost per claimant."
+  },
+  "target": {
+   "status": "SPEC (annual cost per claimant); what a claimant-year is follows D-7; the rest is proposed",
+   "rule": "The cost of one claimant in one UW year of one run (the claimant-year of D-7 and of the cap: bench.json credibility.claimant_year), all benefits together: the developed amount of its claim lines counted in experience, added up. Full-use runs only (a claimant is member-level data), lines linked to a member and carrying a claimant token; the others are counted and left out. A claimant-year sits in the segment that holds most of its cost. The cost is taken as developed, with no trend and no indexation to a common year (the reading of spec common cap: costs enter in the money of their own year; D-7 words its cap 'after development and trend' and 'indexed annually' and names no index). With cost inflation a fixed threshold in AED is passed by more claimants each year, so the rate rises from year to year and a year held out stands above the years before it: the claimants of each closed UW year are held against the market's rates in gate G5.2, which is where it shows. The made-up large claimants of gate G4.1 and of the demonstration carry no trend, so neither can show it."
+  },
+  "years": {
+   "status": "proposed",
+   "term_months": 12,
+   "rule": "A claimant's annual cost is only known once the year has run. A UW year is taken as the calendar year its policies begin in (Merit's UWY). A UW year of a run enters when it is closed: every earned month of it is developed (mature) and the run's valuation date is at or after the end of the last policy term that began in it (the day after the valuation date falls term_months or more after the end of the UW year). A UW year still running is left out of the tail and of the rates, with its life-years; its claimants above the threshold are shown beside the others for information.",
+   "texts": {
+    "none": "no UW year of a full-use run is closed",
+    "open": "UW year(s) {years} are still running or not fully developed: left out of the tail and the rates."
+   }
+  },
+  "threshold": {
+   "status": "SPEC (threshold from the mean-excess plot); the rule that reads the plot is proposed",
+   "candidates_aed": [
+    100000,
+    150000,
+    200000,
+    250000,
+    300000,
+    400000,
+    500000,
+    750000,
+    1000000
+   ],
+   "override_aed": {},
+   "rule": "The mean-excess table gives, at each candidate threshold, the claimant-years above it and their mean cost above it. Above the right threshold that mean rises in a straight line, which is what a generalised Pareto tail gives. The threshold of a market is the lowest candidate that holds the minimum of claimant-years, whose fitted tail is usable, and whose tail gives, at every higher candidate that holds the minimum itself, a mean cost above it inside the sampling range of the actual one (the range at the level of spec range, shared between the candidates tested; it is a normal range on the spread of the costs, which turns a true threshold down about one time in ten or less while the shape is under 0.5 and more often for a heavier tail, up to about six times in ten near a shape of 0.9: the choice then goes to a higher candidate or to the owner, never to a lower one). Where the lowest candidate holds the minimum and no higher one does, it is taken untested and a note says so. A higher candidate that cannot be tested is not taken after lower ones were turned down: the market is then not fitted until the owner sets its threshold. The owner can set the threshold of a market in override_aed ({market: AED}); it is then used as it is and the table still shows what the rule would have said. The table, the threshold and the tail are put before the owner at gate G4.4.",
+   "texts": {
+    "chosen": "the lowest candidate whose tail is in line with the mean excess at {n} higher candidate(s)",
+    "untested": "the lowest candidate; no higher candidate holds the minimum, so the choice is not tested",
+    "override": "set by the owner (spec M5 threshold.override_aed)",
+    "override_thin": "{n} claimant-year(s) above the owner's threshold of AED {u:,.0f}, {need} needed",
+    "override_shape": "the tail fitted from the owner's threshold of AED {u:,.0f} is not usable (shape {xi:.3f})",
+    "thin": "{n} claimant-year(s) above the lowest candidate threshold, {need} needed",
+    "none": "no candidate threshold gives a usable tail in line with the mean excess above it; the owner sets the threshold (spec M5 threshold.override_aed)",
+    "note": "Threshold AED {u:,.0f}: {basis}.",
+    "none_untested": "every lower candidate was turned down and AED {u:,.0f}, the highest one that holds the minimum, has no higher candidate to be tested at; the owner sets the threshold (spec M5 threshold.override_aed)"
+   }
+  },
+  "method": {
+   "status": "SPEC (generalised Pareto). D-8 names scipy for the likelihood: here the likelihood is written in-house and scipy is its minimiser, its root-finder and the tests' reference, which is proposed, as are the bounds on the shape",
+   "shape_min": -0.5,
+   "shape_max": 1.0,
+   "rule": "The costs above the threshold are fitted with a generalised Pareto distribution by maximum likelihood (shape and scale). The likelihood is solved in one dimension with exact sums: a search finds its top, and the fit is then taken at the point next to it where the slope of the likelihood is nil, which is found to the last digits (0.2 of this spec: a search on the likelihood's value alone places the top to about eight digits, and the ninth differed between the laptop and the cloud). So the same claimant-years give the same figures on every machine. The fit is held to scipy's in tests/test_m5.py. A tail is usable when its shape lies between shape_min and shape_max: at a shape of 1 or more the tail has no mean cost, below -0.5 the likelihood theory does not hold. One tail per market, all segments together. A tail with a shape below 0 has an end: the fitted cost above a retention beyond it is nil, and a note says so."
+  },
+  "frequency": {
+   "status": "SPEC (excess frequency per 1,000 LY by segment); the thin-segment rule is proposed",
+   "rule": "Claimant-years above the threshold per 1,000 life-years of the closed UW years, for the market and for each segment. A segment with less than thresholds G4.2 (1%) of the market's life-years takes the market's rate. No credibility blend between a segment and the market: each rate carries its exact Poisson range instead. Where the rates by segment do not predict a cedant left out better than one rate (gate G5.3), the owner can name the market in one_rate_markets: every segment then takes the market's rate.",
+   "one_rate_markets": [],
+   "texts": {
+    "own": "own",
+    "thin": "the market's (thin segment)",
+    "one": "the market's (one rate for the market, the owner's choice)",
+    "note": "Segment {segment} holds {share:.1%} of the market's life-years: it takes the market's rate.",
+    "one_note": "One rate for the whole market (spec M5 frequency.one_rate_markets)."
+   }
+  },
+  "retentions": {
+   "status": "proposed",
+   "retentions_aed": [
+    250000,
+    500000,
+    750000,
+    1000000,
+    1500000,
+    2000000
+   ],
+   "rule": "For each retention of the list and for the large-claim cap of D-7: claimants above it per 1,000 life-years, their mean cost above it, and the cost above it per life-year, for the market and each segment. At or above the threshold these come from the fitted tail and the segment's rate. Below the threshold (never below the lowest candidate) the cost between the retention and the threshold is the market's actual one, spread on the segment's rate, and the cost above the threshold is the fitted one; no range is given there. The cost of a layer is the difference of two lines. The actual count and cost above each retention stand beside the fitted ones. A line carries its own range; no range is given for a layer.",
+   "texts": {
+    "fitted": "fitted tail",
+    "mixed": "actual up to the threshold, fitted above",
+    "below": "{n} retention(s) lie below the threshold of AED {u:,.0f}: between them and the threshold the actual cost is used, and they carry no range.",
+    "beyond": "{n} retention(s) lie beyond AED {end:,.0f}, where the fitted tail ends (a shape below 0): the fitted cost above them is nil."
+   }
+  },
+  "quantiles": {
+   "status": "SPEC (quantile plot); the probabilities and the range are proposed",
+   "probabilities": [
+    0.5,
+    0.75,
+    0.9,
+    0.95,
+    0.99
+   ],
+   "rule": "The cost passed by a share 1 - p of the claimant-years above the threshold: the actual one, the fitted one and the sampling range of the actual one (from the order of the costs, with no assumption on their distribution), at the level of spec range shared between the points. A fitted quantile outside that range is a finding of gate G5.2; a point where the sample is too small to give a range is not judged."
+  },
+  "range": {
+   "status": "proposed",
+   "level": 0.9,
+   "rule": "Every range of the model is the 5th to 95th percentile. Rates: the exact Poisson range. The cost per life-year above a retention: the parametric bootstrap of spec bootstrap."
+  },
+  "bootstrap": {
+   "status": "proposed",
+   "resamples": 1000,
+   "seed": 20261224,
+   "min_valid_share": 0.5,
+   "rule": "resamples per market. In each, the claimants above the threshold are drawn again for every segment (Poisson around the number seen), their costs above the threshold are drawn from the fitted tail, and the tail is fitted again. The seed of a market comes from this seed and the market's name. A resample whose tail is not usable is left out; no range is given when fewer than min_valid_share remain.",
+   "texts": {
+    "few": "no range: only {n} of {of} resamples gave a usable tail"
+   }
+  },
+  "holdout": {
+   "status": "proposed",
+   "rule": "Out-of-time (Stream 5 step 1): the tail and the rates fitted on the closed UW years before the latest one, at the threshold of the whole fit, against the claimants above the threshold and their cost above it in the latest closed year. The range of the year is drawn from the bootstrap of that fit (rates, tail and the chance of the year itself); two figures of the year are judged, so each range is taken at 95% and the two hold together 9 times in 10. Out-of-cedant: each cedant in turn left out of the fit and predicted, over its closed years, from the others on its own mix of segments, beside the others' plain average (their claimants above the threshold per life-year, all segments together). For information, the held-out year's cost above each retention at or above the threshold is also set against two predictions: the fitted tail's, and the burning cost of the years before (their actual cost above the retention per life-year). Gate G5.3 prints both errors and its outcome does not depend on them.",
+   "texts": {
+    "one_year": "not tested: one closed UW year only",
+    "thin": "not tested: {n} claimant-year(s) above the threshold in the years fitted on, {need} needed",
+    "shape": "not tested: the tail of the years fitted on is not usable (shape {xi:.3f})",
+    "tested": "tested"
+   }
+  },
+  "odd_lines": {
+   "status": "proposed",
+   "rule": "A claim line with no claimant token, or linked to no member, is in no claimant-year, while every life-year of the run stays in the rates: a claimant among those lines who passed the threshold is not counted, so the rates can only be low by it. SPEC names no limit for this share (D-2 lets a full-use run carry up to 5% of unmatched claims). It is counted, written on the card and put before the owner in gate G4.4.",
+   "no_token": "{n} claim line(s) of full-use runs carry no claimant token ({share:.1%} of their developed cost): in no claimant-year.",
+   "unlinked": "{n} claim line(s) with a claimant token are linked to no member ({share:.1%} of the developed cost): in no claimant-year.",
+   "review": "{share:.1%} of the developed cost of the full-use runs is on lines in no claimant-year (no claimant token, or no member): the rates can only be low by the large claimants among them"
+  },
+  "acceptance": {
+   "G4.1": {
+    "status": "proposed",
+    "sample_life_years": 50000000,
+    "sample_seed": 20261224,
+    "shape_tolerance": 0.03,
+    "cost_tolerance": 0.05,
+    "retentions_aed": [
+     250000,
+     500000,
+     1000000
+    ],
+    "rule": "On a synthetic sample of claimant-years drawn from plant.json large_loss (a Poisson number of large claimants per life-year, a Pareto cost from the planted threshold) over the made-up ordinary claimants of spec demonstration.large: the threshold found is the planted one, the shape is within shape_tolerance of 1 / the planted alpha, and the cost per life-year above each retention of retentions_aed is within cost_tolerance of the planted one. The planted limit is left off in this sample: a limit is not part of what this spec models, and with it the costs above the threshold are no longer the planted Pareto (the demonstration pool keeps it). The sample is large because a cost above a high retention settles slowly."
+   },
+   "G4.2": {
+    "status": "proposed",
+    "score_tolerance": 1e-06,
+    "rule": "Every fitted market: the likelihood is at its top (its slope in shape and in scale, worked out again from the claimant-years, is nil within score_tolerance per claimant), the shape is usable, the claimant-years above the threshold counted again reach the minimum, the threshold and every line of the mean-excess table are what the rule gives when it is read again on the claimant-years of the cells, or the threshold is the owner's, and every segment that keeps a rate of its own holds thresholds G4.2 of the market's life-years."
+   },
+   "G4.3": {
+    "status": "SPEC (0.1%) on the counts; what 'fitted = actual' means for the cost of a tail is proposed",
+    "rule": "The claimant-years above the threshold and the life-years of the tables are those of the base tables, counted again, and the claimants of each segment those of the cells; every rate times its life-years gives back the claimants it was worked out from, within thresholds G4.3. A fitted tail does not give back the actual cost above the threshold to the dirham (maximum likelihood does not balance, so 0.1% cannot be held on the cost): the fitted mean cost above the threshold must lie inside the sampling range of the actual one (the range of spec range on the spread of the costs, worked out again from the cells), and the gap is reported."
+   },
+   "G4.4": {
+    "status": "SPEC",
+    "rule": "Owner review, always a Flag: the mean-excess table and the threshold it led to, the shape of the tail, the quantiles and the rates by segment and UW year, signed with the table's fingerprint."
+   },
+   "G4.5": {
+    "status": "proposed",
+    "applies": false,
+    "rule": "Not applicable: a tail has one factor (the segment's rate), so there is no one-way table to set against a multivariate one."
+   },
+   "G4.6": {
+    "status": "SPEC (width under 20% of the estimate)",
+    "rule": "A Flag where the 90% range of the cost per life-year above the threshold (the market) or of a segment's own rate is wider than thresholds G4.6 of the estimate. On a tail this is the usual state: the Flag is the owner's reminder of how much the figure can move."
+   },
+   "G5.1": {
+    "status": "SPEC band (0.95 to 1.05, Stop); the Flag inside the year's range is proposed",
+    "rule": "Out-of-time: actual over expected, for the claimants above the threshold and for their cost above it in the held-out year. Both within thresholds G5.1: pass. A figure outside the band and inside the model's range for that year (spec holdout; the check draws the range again from the recorded seeds): a Flag, signed at gate G5 with the figures and the width of the range in view. A year of large claims moves by more than 5% from chance alone, so the band on its own would stop nearly every tail; the Flag keeps SPEC's band visible instead of widening it. Outside the range too: Stop. The range widens as the claimants thin out (on some 60 claimant-years it runs from about 0.6 to 1.5 of the expected count), so on a thin tail the Flag says little and the result prints the range as a ratio. Not tested (one closed year, or too few claimants before it) is a Stop."
+   },
+   "G5.2": {
+    "status": "SPEC (Stream 5 step 3: fitted against empirical excess above several thresholds, quantile plot; credible levels 0.90 to 1.10); what a credible level is on a tail, the UW-year levels and the judging of the quantile plot are proposed",
+    "rule": "Actual over fitted within thresholds G5.2 for every level with a credibility Z at or above its z_min: the mean cost above each candidate at or above the threshold (Z of D-3 on the claimants above it and the spread of their cost above it, not capped, where D-3 words the spread on capped severity), and the claimants above the threshold of each cedant and of each closed UW year against the rates on its mix (Z on the count alone: 271 claimants for full credibility, 68 for a Z of 0.5). The quantile plot (spec quantiles), drawn again from the cells: a fitted quantile outside the range of the actual one is a finding. Where no level reaches z_min and no quantile has a range, nothing was held against the tail: a Flag, not a pass. All of this is measured on the years the tail was fitted on; the year held out is G5.1's."
+   },
+   "G5.3": {
+    "status": "proposed",
+    "rule": "Out-of-cedant, as SPEC words it (no worse than the pool average): the claimants above the threshold of each cedant left out, predicted from the others' rates by segment on its mix, against the others' plain average. The absolute errors added over cedants: the model not worse than the average. With one segment, or one rate for the market, the two are the same figure and the check passes by construction: the tail of a new cedant is then the pool average itself. The cost is left out of this check: on a tail, which of two close predictions lands nearer one year's cost is chance (on made-up pools where the pooled tail is right by construction, a comparison on cost against the cedant's own earlier years went against the model in a third to a half of the pools). For information the result also prints, for the held-out year, the error of the fitted tail and of the burning cost of the years before on the cost above each retention (spec holdout); it does not change the outcome. SPEC Stream 5 step 2 wants every model to beat a baseline: for a tail whose rates are one rate, the model and the pool average are the same figure, so this check cannot fail there, and whether the comparison with the burning cost should decide is the owner's question."
+   },
+   "G5.4": {
+    "status": "proposed",
+    "applies": false,
+    "rule": "Not applicable: the tail ranks no risks, so there is no Gini or double lift. Stream 5 step 3 measures M5 by fitted against empirical excess, which is G5.2."
+   }
+  }
+ },
+ "monitoring": {
+  "spec_version": "MON 0.1",
+  "signed_by": "owner",
+  "signed_on": "2026-12-25",
+  "name": "Monitoring, publication window and recalibration",
+  "status": "SPEC Stream 5 steps 7 and 8, 'Monitoring triggers (after release)' and D-10; how each is read is proposed",
+  "champion": {
+   "status": "proposed",
+   "models": [
+    "M1",
+    "M2",
+    "M3"
+   ],
+   "rule": "The champion is the latest snapshot of the whole pool on which M1, M2 and M3 are all released: the models a client's cost is read from. A model released alone on a snapshot, without the two others, is no champion: nothing is read from it. When a model of the champion is withdrawn, the snapshot is no longer the champion and the one before it is (or none). A snapshot taken without a client (a client's prior) is never the champion and is not monitored: it is fitted for one client run."
+  },
+  "new_data": {
+   "status": "proposed",
+   "rule": "What is tested is what the champion has not seen: the cedant-months of the new snapshot that were not among the developed months it was fitted on (a later month of a cedant it knew, a month of such a cedant that has developed since, and the months of a new cedant after the champion's last fitted month). A new cedant's earlier history is not read as new experience: whether the models hold for a new cedant is gate G5.3's question, which the new-cedant trigger asks to run again. A month the champion was fitted on is not tested again, although a later valuation may have restated it. Full-use runs only, as for the models."
+  },
+  "immature": {
+   "status": "SPEC Stream 2 step 3 (immature months count in monitoring, labelled)",
+   "rule": "Months below the maturity threshold are in every reading, at their developed cost, and each reading shows the share of its life-years that sits in such months."
+  },
+  "expected": {
+   "status": "proposed",
+   "rule": "Expected cost of a cedant-month = its life-years x M2's cost relativities on its mix x M1's index (trend and season, counted from the month M3's base rates were fitted from) x M3's base rate, per benefit group of the champion; actual = the capped developed cost of the same benefit groups. No client adjustment (credibility): monitoring asks whether the pool models still hold."
+  },
+  "ae": {
+   "status": "proposed",
+   "by": "calendar quarter",
+   "z_from": "G5.2",
+   "rule": "Actual / expected by market segment and calendar quarter, on what the champion has not seen. A quarter is judged when all three of its months are among the new months and the credibility Z of its visits is at least the Z of gate G5.2. A part of a quarter (one or two months, at either end of the new months) is shown and not judged: SPEC's trigger counts quarters. The trigger (SPEC: outside 0.90 to 1.10 for two quarters) fires when the two latest judged quarters of a segment are both outside the band, on either side; a quarter that could not be judged between them does not reset the count. One quarter outside is shown as a watch, with no ticket.",
+   "action": "Recalibrate"
+  },
+  "psi": {
+   "status": "proposed",
+   "floor": 0.0001,
+   "rule": "Population stability index of each factor of M2, by market segment: sum over the factor's levels of (new share - fitted share) x ln(new share / fitted share), shares by life-years; fitted = the developed months the champion was fitted on, new = what it has not seen. A share of nil counts as 0.01%, so that a level that appears or disappears is counted and the index stays finite. The trigger fires above the limit (SPEC: 0.25). A segment's mix is judged only where its new experience holds at least one judged quarter: the mix of a handful of life-years moves by more than the limit by chance. A level M2 does not know is counted in the index and listed with its life-years.",
+   "action": "Review; refit if A/E also moves",
+   "also": "A/E of the segment's latest tested quarter is outside its band too: refit.",
+   "not_also": "A/E of the segment's latest tested quarter is inside its band: review."
+  },
+  "trend": {
+   "status": "proposed",
+   "base_months": 12,
+   "min_new_months": 6,
+   "z_from": "G5.2",
+   "rule": "Realised against projected trend, by market segment, for all benefit groups together and for each one: actual / expected on the new months, against actual / expected on the last 12 months the champion was fitted on, as a yearly rate over the time between the two (the expected cost already carries M1's projected trend, so the rate is realised minus projected). Cedants the champion did not know are left out, so that a new cedant's level is not read as trend. Tested with at least 6 new months and a credibility Z of at least gate G5.2's on both sides; fewer months move too much by chance. The trigger fires when the gap of all benefit groups together is more than the limit either way (SPEC: 3 points a year). A single benefit group beyond the limit is shown as a watch, with no ticket: a small group moves by more than that by chance. Beside each gap stands what chance alone gives at the models' interval level, from the spread of the visit costs. What this reading does and does not see: it measures the change between two periods, mid-point to mid-point. A trend that was wrong all along shows in full. A trend that changes on the last fitted month shows at about 40% of its yearly rate after 6 new months and about 55% after 12, so SPEC's 3 points then fires only at about 8 and 5.5 points a year. A change of level after the fit reads as trend too (2.25% over 6 months is 3 points a year): the A/E trigger and this one then both fire.",
+   "action": "Refit M1",
+   "chance": "Chance alone gives +/- {pts} points at the {level} level.",
+   "one_group": "One benefit group: a watch, not a trigger."
+  },
+  "new_cedants": {
+   "status": "proposed",
+   "rule": "Life-years in the new snapshot of cedants the champion was not fitted on, as a share of all its life-years (full-use runs, every month). The trigger fires above the limit (SPEC: 20% in one refresh), for every model released on the champion's snapshot. The ticket says 'before use'; the client prediction does not read tickets (its prior is fitted on its own snapshot).",
+   "action": "Re-run G5.3 before use"
+  },
+  "annual": {
+   "status": "proposed",
+   "rule": "D-10: annual recalibration and trend reset, finished by April. The year's recalibration counts as done when the champion's models were released on or after 1 January of the year of the as-of date. Not done: 'due' until the end of April, and from 1 May a ticket is opened. Where last year's was not done either (the champion was released before 1 January of last year), the ticket is opened at once.",
+   "action": "Recalibrate (annual, D-10)"
+  },
+  "challenger": {
+   "status": "proposed",
+   "rule": "SPEC Stream 5 step 8: a new version runs as a challenger beside the champion for one cycle before it replaces it. The challenger is the latest snapshot of the whole pool, later than the champion's and earlier than the snapshot being monitored, on which M1, M2 and M3 are fitted (a chain fitted on the snapshot being monitored has seen it: its cycle is the next snapshot). A monitoring run on a snapshot that holds cedant-months neither has seen has both predict them, and writes, per market segment, each one's actual / expected and each one's error (the sum over cedant and quarter of |actual - expected|, as a share of the actual cost). A segment's line counts as a cycle when those cedant-months span at least min_months calendar months (one quarter) and the credibility Z of their visits is at least gate G5.2's; a shorter or thinner line is logged and does not count. The log names which was closer; whether the challenger replaces the champion is the owner's decision, made by releasing it.",
+   "release_rule": "A version of M1, M2 or M3 fitted on a snapshot of the whole pool, where an earlier snapshot of the whole pool is a champion (M1, M2 and M3 all released on it), is released only when the champion and challenger log holds a cycle for that pair of snapshots that is (a) of this version's own files: the log keeps a fingerprint of each challenger model's reviewed files, and a model fitted again after its cycle has had none; (b) one monitoring run in which at least one segment's line counts and no line fails for being too short (a segment too thin to judge is not judged, as at gate G5.2); (c) run with this spec signed. Not held: a first version (no champion before it); M4 and M5; a client's prior (a snapshot taken without the client: the same method on the pool less one cedant). When the champion's model was withdrawn there is no champion to run beside, and the new version is not held: a withdrawal is a recorded act with its reason.",
+   "min_months": 3,
+   "texts": {
+    "held": "{model}: an earlier snapshot of the whole pool, {champion}, is the champion. A new version runs as a challenger beside it for one cycle before it replaces it (SPEC Stream 5 step 8).",
+    "no_cycle": "The champion and challenger log holds no cycle for the two snapshots yet: run the monitoring on a later snapshot first.",
+    "refitted": "The log's cycle for the two snapshots is of other files: the model was fitted again since. Run the monitoring on a later snapshot with the version as it stands.",
+    "too_little": "The log's lines for the two snapshots do not make a cycle: a cycle needs at least {months} months that neither has seen, with enough visits to judge at least one segment.",
+    "unsigned": "The cycle was run with the monitoring spec {spec} not signed: a cycle counts for a release once the spec is signed and the monitoring is run again.",
+    "why_thin": "too few visits to judge",
+    "why_short": "fewer months than a cycle needs"
+   }
+  },
+  "tickets": {
+   "status": "proposed",
+   "rule": "SPEC: breaches open a review ticket. One ticket per champion, trigger and subject; a breach that already has an open ticket is added to the log and opens no second one. A ticket is closed by a named person with what was done; nothing closes by itself, and a reading back inside its limit leaves the ticket open."
+  },
+  "publication": {
+   "status": "D-10 (decided); how exposure added is counted, one version per quarter and how publishing is held to the window are proposed",
+   "rule": "At a quarterly publication window a new benchmark version is published only if the new snapshot adds at least 10% to the life-years of the published version's snapshot, or a cedant in both has a later valuation date; otherwise the published version is carried forward for the quarter. A cedant that left the pool also calls for a new version (its data must not stay published). The decision is recorded with the quarter as label. One version per quarter: once the quarter's version is published, a later window in the same quarter carries it forward. Publishing stays launcher 09, behind gate G3, and is held to the window: where a version is already published, another snapshot is published only when the latest window recorded for it says 'new version' against the version now published, and under the window's label. A first version (nothing published) needs no window. Not a reason for a new version: a cedant's corrected submission at the same valuation date that adds less than 10%.",
+   "texts": {
+    "none_published": "no benchmark version is published yet",
+    "same_snapshot": "the published version is of this snapshot: nothing new",
+    "quarter_done": "the version of {quarter} is already published (snapshot {published}): one version per quarter, the next window is next quarter's",
+    "added": "the new snapshot adds {added} to the published version's life-years (at least {limit})",
+    "no_ly": "the published version holds no life-years",
+    "moved": "{n} cedant(s) have a later valuation date ({cedants})",
+    "left": "{n} cedant(s) of the published version are no longer in the pool ({cedants})",
+    "carried": "the new snapshot adds {added} to the published version's life-years (under {limit}) and no cedant has a later valuation date",
+    "new": "{quarter}: a new benchmark version is due from snapshot {snapshot}, labelled {label} ({reason}). Build it and publish it behind gate G3 (launchers 08 and 09).",
+    "forward": "{quarter}: the published version of snapshot {published} is carried forward ({reason}).",
+    "hold_no_window": "A benchmark version is already published (snapshot {published}). D-10: another is published only after the quarter's publication window has been recorded for snapshot {snapshot} (launcher 24).",
+    "hold_carried": "The publication window of {quarter} carried the published version forward ({reason}). D-10: no new version this quarter.",
+    "hold_stale": "The publication window for snapshot {snapshot} was held against another published version ({then}; now {published}): record the window again (launcher 24).",
+    "hold_label": "D-10: versions are labelled by quarter. The window gave the label {label}."
+   }
+  },
+  "m6": {
+   "status": "not built",
+   "rule": "M6, retention response: SPEC's ladder says 'later' and 'rate-change history: not yet held'. Merit's runs carry no rate-change history, so there is nothing to fit."
+  },
+  "texts": {
+   "title": "Monitoring of {champion} on snapshot {snapshot}, as of {as_of}",
+   "nothing_new": "Snapshot {snapshot} holds nothing the champion has not seen: no reading.",
+   "no_champion": "No snapshot of the whole pool has M1, M2 and M3 all released: there is nothing to monitor yet.",
+   "fired": "TRIGGER",
+   "watch": "watch",
+   "ok": "inside",
+   "not_tested": "not tested",
+   "immature": "{share} of these life-years are in months not yet developed to the maturity threshold.",
+   "prohibited": "Monitoring readings are for the model owner and the reviewer. They are not a client output.",
+   "outside": "outside",
+   "due": "due",
+   "part_quarter": "part quarter",
+   "none_fired": "No trigger fired.",
+   "some_not_tested": "{n} reading(s) could not be judged ('not tested' in the table below, each with its reason): no trigger is not the same as all clear.",
+   "not_monitored": "Snapshot(s) of the whole pool taken since the champion's and never monitored: {snapshots}.",
+   "only_history": "this snapshot holds only a new cedant's history up to the champion's last fitted month for this segment: not new experience (see new_data)",
+   "no_models": "the champion holds no fitted M1, M2 and M3 for this segment",
+   "no_new": "this snapshot holds nothing new for this segment of the champion",
+   "no_quarter": "no whole quarter with enough visits to judge",
+   "no_trend_base": "no fitted months of this segment, or no new month of a cedant the champion knew: no trend to read",
+   "trend_thin": "{months} new month(s) of the cedants the champion knew; Z {z0} on the fitted side and {z1} on the new one",
+   "missed_year": "the recalibration of {year} was not done either",
+   "note_benefit": "capped cost of a benefit group the champion does not hold: in no reading",
+   "note_level": "life-years on a level M2 does not know: counted at a relativity of 1",
+   "note_no_exposure": "capped cost of claims with no exposure row: in no reading",
+   "other_cap": "the large-claim cap in force is not the one {models} was fitted at: the readings would not compare (see cap)",
+   "other_base": "the base tables of snapshot {snapshot} are not the ones {model} was fitted on: fit the model again",
+   "challenger_here": "The challenger is fitted on this snapshot and has seen it: its cycle is the monitoring of the next snapshot.",
+   "challenger_nothing": "A challenger is fitted, and this snapshot holds nothing that neither it nor the champion has seen.",
+   "challenger_none": "No challenger is fitted.",
+   "cycle_written": "{rows} line(s) written to the champion and challenger log, {counting} of them count as a cycle",
+   "future": "the as-of date {as_of} is after today ({today}): a run is held against today or an earlier day"
+  },
+  "base": {
+   "status": "as for a model step",
+   "rule": "Monitoring and the publication window read base tables only as a model step does: built through gate G2 with every Flag signed, and each file the one its manifest names. The champion's and the challenger's base tables must be the ones their models were fitted on."
+  },
+  "coverage": {
+   "status": "proposed",
+   "rule": "Nothing is left out quietly. A segment of the champion with no new experience, a segment with a new cedant's history only, a segment without a whole quarter or with too few visits, and a trend without its base each give a line 'not tested' with the reason; the report counts them. The cost of a benefit group the champion does not hold, the life-years on a level M2 does not know and claims with no exposure row are listed with their size (monitor_notes.csv). A run that judged nothing ends with exit code 0 and says how many readings could not be judged. SPEC says 'monitor every new snapshot': a run lists the snapshots of the whole pool between the champion's and its own that were never monitored; nothing forces a run."
+  },
+  "cap": {
+   "status": "proposed",
+   "rule": "The readings compare capped costs, so monitoring runs only while the large-claim cap in force is the one the champion's models were fitted at. After the cap is indexed (D-7: yearly), monitoring of the old champion stops with that message until the models are fitted at the new cap."
+  },
+  "unsigned": {
+   "status": "proposed",
+   "rule": "Monitoring runs with this spec unsigned on any pool and stamps every output 'spec not signed': it changes no model and no client output. What it may not do unsigned is count for a release: see challenger.release_rule (c)."
+  }
  }
 }
