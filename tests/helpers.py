@@ -293,3 +293,16 @@ def rehash_base(base_dir):
     man = json.loads(mf.read_text(encoding="utf-8"))
     man["files"] = {f: export.sha256_file(Path(base_dir) / f) for f in man["files"]}
     mf.write_text(json.dumps(man, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def draft_specs():
+    """Every model spec a draft, in memory only. The suites walk the unsigned road first and sign in memory where a
+    step needs a signed spec, so what they show does not depend on which specs the owner has signed in
+    control/models.json. Returns what the control file holds: {block: (signed_by, signed_on)}."""
+    from meritai import control
+    was = {}
+    for k, v in control.load("models").items():
+        if isinstance(v, dict) and "spec_version" in v:
+            was[k] = (str(v.get("signed_by", "")).strip(), str(v.get("signed_on", "")).strip())
+            v["signed_by"], v["signed_on"] = "", ""
+    return was

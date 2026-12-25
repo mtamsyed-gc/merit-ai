@@ -14,6 +14,8 @@ from meritai.glm import sig
 import meritai.checks  # noqa: F401
 
 MD = control.load("models")
+import helpers as _helpers  # noqa: E402
+SIGNED_IN_FILE = _helpers.draft_specs()     # the suite starts from drafts, whatever the control file holds
 S = MD["client"]
 LL = S["large_loss"]
 OWNER, REVIEWER = control.load("gates")["gates"]["G4"]["signer"], control.load("gates")["gates"]["G5"]["signer"]

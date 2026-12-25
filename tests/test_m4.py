@@ -9,6 +9,8 @@ from helpers import done, ok, sign_flags, tmpdir
 from meritai import control, export, m4, modeldata, modeldemo, models, synth
 
 MD, TH = control.load("models"), control.load("thresholds")
+import helpers as _helpers  # noqa: E402
+SIGNED_IN_FILE = _helpers.draft_specs()     # the suite starts from drafts, whatever the control file holds
 S = MD["M4"]
 OWNER, REVIEWER = control.load("gates")["gates"]["G4"]["signer"], control.load("gates")["gates"]["G5"]["signer"]
 

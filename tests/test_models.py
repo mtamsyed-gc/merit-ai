@@ -14,6 +14,8 @@ from helpers import bench_pool, done, ok, sign_flags, tmpdir
 from meritai import client, control, export, gates, glm, m3, modeldata, modeldemo, models, pool
 
 MD, TH = control.load("models"), control.load("thresholds")
+import helpers as _helpers  # noqa: E402
+SIGNED_IN_FILE = _helpers.draft_specs()     # the suite starts from drafts, whatever the control file holds
 # small and quick: fewer policyholders in the samples, fewer resamples. In memory only; the control files keep theirs.
 for m in models.MODELS:
     MD[m]["acceptance"]["G4.1"]["sample_policyholders"] = 40
@@ -364,14 +366,12 @@ def refused(fn, word):
     return False
 
 
-# the specs as they stand: M1 and M2 signed by the owner on 25 Dec 2026, M3 a draft
-ok(models.signed("M1") and models.signed("M2") and not models.signed("M3") and models.stamp("M1") == MD["M1"]["spec_version"]
-   and models.stamp("M3").endswith("(spec not signed)"),
-   "in the control file the specs of M1 and M2 are signed by the owner and stamped plainly; M3's is a draft and stamped so")
-# a draft (in memory): what an unsigned spec does
-for m in models.MODELS:
-    MD[m]["signed_by"], MD[m]["signed_on"] = "", ""
-ok(not models.signed("M1") and not models.signed("M2"), "a spec with no signature is a draft")
+# the specs as they stand in the control file: signed by the owner on 25 Dec 2026
+ok(all(SIGNED_IN_FILE[m][0] and SIGNED_IN_FILE[m][1] for m in models.BUILT),
+   "in the control file the specs of M1 to M5 are signed by the owner")
+# a draft (in memory, helpers.draft_specs): what an unsigned spec does
+ok(not models.signed("M1") and not models.signed("M2") and models.stamp("M3").endswith("(spec not signed)"),
+   "a spec with no signature is a draft and is stamped so")
 ok(refused(lambda: models.build(P, "M9", fitted_by="A"), "unknown model") and refused(lambda: models.build(P, "M1"), "name")
    and refused(lambda: models.build(P, "M3", fitted_by="A"), "fit M1")
    and refused(lambda: models.build(P, "M1", fitted_by="A", risk_rating="Severe"), "risk rating")

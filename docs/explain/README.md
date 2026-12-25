@@ -12,8 +12,8 @@ say, and the questions a client usually asks.
 | M4 Reserve ranges | [M4.md](M4.md) | MS-M4 0.1 |
 | M5 Large loss and tail | [M5.md](M5.md) | MS-M5 0.2 |
 
-Status: drafts by Claude, 25 December 2026, for the owner to correct. The specs of M1 and M2 are signed by the owner
-(25 December 2026); the others are drafts. No model is released on a real pool, so no figure of these models may be
+Status: drafts by Claude, 25 December 2026, for the owner to correct. The specs of all five models are signed by the
+owner (25 December 2026). No model is released on a real pool, so no figure of these models may be
 shown to a client yet. The wording here is the builder's, not an approved client
 wording. A test holds each page to its model's spec version: when a spec moves, the page is read again.
 

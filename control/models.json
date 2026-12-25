@@ -1,6 +1,6 @@
 {
  "_note": "Model specs (SPEC Stream 4, step 1: one page per model, signed by the owner before the model is fitted on the pool). The owner's copy is the Claude Doc named under 'doc'; this file is what the code reads. Where SPEC decides a value its decision is named; where SPEC is silent the value is a reading of Claude's, marked proposed, written to every model manifest and listed for the owner in HANDOVER (P4). An unsigned spec lets a model be built and tested on synthetic data only: every output says so, and no version is released.",
- "version": "MD-1.12",
+ "version": "MD-1.13",
  "doc": "https://claude.ai/artifact/8FsjG9w7qXYG2YUizFHEYn",
  "unsigned": {
   "status": "proposed",
@@ -555,6 +555,19 @@
     "on": "2026-12-25 10:16 Dubai",
     "words": "Proceed m1 and m2",
     "reading": "Written in the build thread after he was told that seven specs wait for his signature in the spec document. Read as: his signature on the specs of M1 and M2 as they stand in that document (MS-M1 0.3, MS-M2 0.5), every choice as written; the other five specs are not signed. The rules marked proposed inside the two specs stay marked, and their owner questions stay open for him to change: a change makes a new spec version, which is a draft until he signs it. He was told of this reading in the same hour and can take it back in a word."
+   },
+   {
+    "specs": [
+     "MS-M3 0.2",
+     "MS-M4 0.1",
+     "MS-M5 0.2",
+     "CA 0.3",
+     "MON 0.1"
+    ],
+    "by": "owner",
+    "on": "2026-12-25 13:12 Dubai",
+    "words": "I sign off on everything",
+    "reading": "His answer in the build thread to: 'What is left needs you: sign the other five specs in the spec document (M3 and the client prediction come first for the watch list), give me a steer on the internal Power BI report's layout, and say when to merge PR 14.' Read as: his signature on the five specs that were still drafts, as they stand in that document (MS-M3 0.2, MS-M4 0.1, MS-M5 0.2, CA 0.3, MON 0.1), every choice as written; with the record before it, all seven specs are signed. Not read as: a merge of pull request 14, a layout for the Power BI report, or a decision on what stands outside the specs (he was asked on a card). The rules marked proposed inside the specs stay marked and their owner questions stay open for him to change: a change makes a new spec version, which is a draft until he signs it."
    }
   ],
   "changes_since": {
@@ -668,8 +681,8 @@
  },
  "M3": {
   "spec_version": "MS-M3 0.2",
-  "signed_by": "",
-  "signed_on": "",
+  "signed_by": "owner",
+  "signed_on": "2026-12-25",
   "name": "Expected loss ratio by policyholder",
   "approved_use": "The cost and loss ratio to expect at renewal for a group: the pool's expectation on the group's own mix, blended with the group's own developed experience by credibility. The renewal watch list. Inside a client output only after G6 and G7.",
   "prohibited_use": "Any decision about an individual member. A figure shown to a client outside a pack that passed G6 and G7. Any entry in Merit's PNLR workbook: D-6 allows that only after M3 has passed G5, and by a Merit change request.",
@@ -806,8 +819,8 @@
  },
  "client": {
   "spec_version": "CA 0.3",
-  "signed_by": "",
-  "signed_on": "",
+  "signed_by": "owner",
+  "signed_on": "2026-12-25",
   "name": "Client prediction",
   "status": "proposed: every rule below is a reading of Stream 6 for the owner; none is signed",
   "data": {
@@ -957,8 +970,8 @@
  },
  "M4": {
   "spec_version": "MS-M4 0.1",
-  "signed_by": "",
-  "signed_on": "",
+  "signed_by": "owner",
+  "signed_on": "2026-12-25",
   "name": "Reserve ranges",
   "approved_use": "The range around the claims not yet reported at a valuation month, for the pool and for one cedant: how uncertain the reserve is (SPEC: 'How uncertain is the IBNR?'). An internal view for reserving and for a talk with a client's actuary.",
   "prohibited_use": "Any decision about an individual member or claim. A booked reserve taken from this range without the reserving actuary's own judgement. A figure shown to a client before the model is released and the output it sits in has passed its gates.",
@@ -1071,8 +1084,8 @@
  },
  "M5": {
   "spec_version": "MS-M5 0.2",
-  "signed_by": "",
-  "signed_on": "",
+  "signed_by": "owner",
+  "signed_on": "2026-12-25",
   "name": "Large loss and tail",
   "approved_use": "What sits above a retention, for excess-of-loss and stop-loss pricing (SPEC: 'What sits above a retention, for XoL and stop loss?'): how often a claimant's cost in a policy year passes a threshold, by segment, and how far above it the cost goes. The study the large-claim cap of D-7 is set from, and the pool rate behind the large-loss load of a client prediction. Per claimant only: an aggregate stop loss on a group's total cost is not modelled.",
   "prohibited_use": "Any decision about an individual member or claim. A price for one named risk taken from the pool's tail without the pricing actuary's own judgement. A figure shown to a client before the model is released and the output it sits in has passed its gates.",
@@ -1257,8 +1270,8 @@
  },
  "monitoring": {
   "spec_version": "MON 0.1",
-  "signed_by": "",
-  "signed_on": "",
+  "signed_by": "owner",
+  "signed_on": "2026-12-25",
   "name": "Monitoring, publication window and recalibration",
   "status": "SPEC Stream 5 steps 7 and 8, 'Monitoring triggers (after release)' and D-10; how each is read is proposed",
   "champion": {

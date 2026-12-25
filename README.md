@@ -100,7 +100,8 @@ under `dropped`. A text value is kept only when it is on a closed list (`vocabul
 - All three are specified in `control/models.json`. Version 0.1 of the specs is recorded as accepted on the owner's reply of
   24 December; the versions in force (0.3 for M1, 0.5 for M2) carry what the build, its reviews and the laptop runs changed
   and were signed by the owner on 25 December 2026 ("Proceed m1 and m2": `control/models.json`, `sign_off`). The spec
-  of M3 (MS-M3 0.2) is **not signed**: its outputs are stamped "spec not signed" and it is not released. A signed spec
+  of M3 (MS-M3 0.2) and the spec of the client prediction (CA 0.3) were signed the same day ("I sign off on
+  everything"). A spec that is not signed is a draft: its outputs are stamped "spec not signed". A signed spec
   lets a model be fitted on the pool; a release still needs gates G4 and G5 passed, every Flag signed, and the
   independent review.
 
@@ -122,7 +123,7 @@ under `dropped`. A text value is kept only when it is on a closed list (`vocabul
 - **How it is tested.** Each triangle is cut back to four earlier months, fitted as it stood then, and the range it gave
   is set against what was reported since. Gate G5.6 asks that 80% to 97% of those past run-offs fall inside the range.
 - **It reads no other model** and is fitted with launcher `14` (model M4), reviewed and released like the others. Its
-  spec (MS-M4 0.1 in `control/models.json`) is **not signed**: every output is stamped so and nothing is released.
+  spec (MS-M4 0.1 in `control/models.json`) was signed by the owner on 25 December 2026; nothing is released on a real pool.
 - **What enters.** Full-use runs only; reported amounts as they are, not cut at the large-claim cap. A triangle with
   recoveries (a link ratio below 1) is fitted like any other.
 - On made-up data 86.6% to 90.6% of past run-offs fell inside the range, against the 90% it is named for.
@@ -141,7 +142,7 @@ under `dropped`. A text value is kept only when it is on a closed list (`vocabul
   life-years, their mean cost above it and the cost above it per life-year, with 90% ranges; the fitted tail against the
   actual one at several costs; each cedant's claimants against what the others' rates give.
 - **It reads no other model** and is fitted with launcher `14` (model M5), reviewed and released like the others. Its
-  spec (MS-M5 0.2 in `control/models.json`) is **not signed**: every output is stamped so and nothing is released.
+  spec (MS-M5 0.2 in `control/models.json`) was signed by the owner on 25 December 2026; nothing is released on a real pool.
 - **Gates.** A held-out year outside the plan's 5% band and inside the range chance gives the year is a Flag for the
   reviewer to sign, not a pass. The share of cost on claim lines that name no claimant is shown to the owner at G4.4.
 - **Not in it:** trend or indexation of the cost, policy limits, a tail per segment, an aggregate stop loss, a range

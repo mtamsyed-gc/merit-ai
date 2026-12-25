@@ -91,6 +91,6 @@ _loose = [k for k, v in _specs.items() if str(v.get("signed_by", "")).strip() an
 ok(len(_specs) == 7 and not _half and not _loose,
    f"every signed spec has both a signer and a date, and a record of the owner's words that names its version in force "
    f"(half signed {_half}, no record {_loose})")
-ok(sorted(k for k, v in _specs.items() if str(v.get("signed_by", "")).strip()) == ["M1", "M2"],
-   "signed today: the specs of M1 and M2 (owner, 25 Dec 2026); the other five are drafts")
+ok(sorted(k for k, v in _specs.items() if str(v.get("signed_by", "")).strip()) == ["M1", "M2", "M3", "M4", "M5", "client", "monitoring"],
+   "signed today: all seven specs (owner, 25 Dec 2026: M1 and M2 at 10:16, the other five at 13:12)")
 done("test_control")

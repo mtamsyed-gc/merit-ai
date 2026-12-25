@@ -1012,6 +1012,8 @@ ok(g7.outcome == "STOP" and all(x.status != "NOT_BUILT" for x in g7.results) and
 from meritai import export, modeldata, modeldemo, models  # noqa: E402
 
 MD = control.load("models")
+import helpers as _helpers  # noqa: E402
+SIGNED_IN_FILE = _helpers.draft_specs()     # the suite starts from drafts, whatever the control file holds
 for _m in models.MODELS:                                      # quick: in memory only
     MD[_m]["acceptance"]["G4.1"]["sample_policyholders"] = 40
 MD["M2"]["bootstrap"]["resamples"] = 20

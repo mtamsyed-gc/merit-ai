@@ -18,6 +18,8 @@ import meritai.checks  # noqa: F401
 import run as RUN
 
 MD = control.load("models")
+import helpers as _helpers  # noqa: E402
+SIGNED_IN_FILE = _helpers.draft_specs()     # the suite starts from drafts, whatever the control file holds
 S = MD["monitoring"]
 T = S["texts"]
 L = control.load("thresholds")["monitoring"]

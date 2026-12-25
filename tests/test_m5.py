@@ -13,6 +13,8 @@ from meritai import contract as K
 from meritai import bench, control, export, m5, modeldata, modeldemo, models, synth
 
 MD, TH = control.load("models"), control.load("thresholds")
+import helpers as _helpers  # noqa: E402
+SIGNED_IN_FILE = _helpers.draft_specs()     # the suite starts from drafts, whatever the control file holds
 S = MD["M5"]
 LL = synth.load_plant()["large_loss"]
 OWNER, REVIEWER = control.load("gates")["gates"]["G4"]["signer"], control.load("gates")["gates"]["G5"]["signer"]
