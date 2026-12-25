@@ -66,6 +66,12 @@ ok(all((ROOT / a["launcher"].replace("\\", "/")).exists() and f"card-{k}" == a["
 named = " ".join(f["how"] for f in fns) + html + " ".join(a["launcher"] for a in man["actions"].values()) + man["launcher"]
 ok(all(p.name in named for p in (ROOT / "launchers").glob("*.cmd")), "every launcher is on the page")
 ok(all((ROOT / d["doc"]).exists() for d in man["help_docs"]) and (ROOT / man["help_doc"]).exists(), "every guide exists")
+specs = {m: v["spec_version"] for m, v in control.load("models").items() if isinstance(v, dict) and re.fullmatch(r"M\d", m) and v.get("spec_version")}
+notes = {m: (ROOT / "docs" / "explain" / f"{m}.md") for m in specs}
+ok(sorted(specs) == ["M1", "M2", "M3", "M4", "M5"] and all(p.exists() and f"spec {specs[m]} " in p.read_text(encoding="utf-8") for m, p in notes.items())
+   and all(f"docs/explain/{m}.md" in {d["doc"] for d in man["help_docs"]} for m in specs)
+   and all(f"| {specs[m]} |" in (ROOT / "docs" / "explain" / "README.md").read_text(encoding="utf-8") for m in specs),
+   "each built model has its one-page note for a client talk, among the guides, written for the model's spec version in force")
 phases = {f["after"] for f in fns if f["group"] == "predict"}
 ok(phases == {"P3", "P4", "P5", "P6", "P7"} and {c["phase"] for c in control.checks().values()} <= phases | {"P1", "P2"}, "each later phase has its card")
 raw = (ROOT / "launchers" / "06_Merit_AI_page.cmd").read_bytes()

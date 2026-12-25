@@ -180,6 +180,10 @@ client's cost in them; the premium is whole, so the loss ratio is low by that sh
 predicted. With M2's minimum of five cedants, a pool member's prior needs six full-use cedants in the pool. Every rule of the client run is a proposal waiting for the
 owner (`control/models.json`, `client`).
 
+## Explaining a model to a client
+`docs/explain/` holds one page per model (M1 to M5): what it answers, how to read its figure, how sure it is, what it
+does not say and the questions a client asks. Drafts for the owner to correct; no model is released.
+
 ## Monitoring, the publication window and recalibration
 Once M1, M2 and M3 are released on a snapshot of the whole pool, they are the **champion**. Every later snapshot is
 held against them.
