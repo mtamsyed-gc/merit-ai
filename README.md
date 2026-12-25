@@ -14,7 +14,7 @@ client run. Merit AI only reads Merit's outputs; it never changes Merit.
    `SELF-TEST PASSED`.
 3. Double-click `launchers\01_Run_tests.cmd` to run every test. It should end with `ALL PASS`.
 
-4. Double-click `launchers\06_Merit_AI_page.cmd` for the page: the pool, its checks and the steps in one browser window,
+4. Double-click `launchers\06_Merit_AI_page.cmd` for the page: the pool, its seven gates, where the benchmarks, models, client outputs and monitoring stand, and the steps in one browser window,
    laid out as Merit's page. Press Enter at the question to see the demonstration pool (guide: `docs/MERIT_AI_PAGE.md`).
 
 ## What the self-test does, in plain terms

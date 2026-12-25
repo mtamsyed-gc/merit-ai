@@ -5,7 +5,9 @@ reports the commands wrote, and the texts from control/*.json.
 Hooks the kit's server calls:
   state(tool, runner)      GET /api/state     the pool as it is now
   api_control(tool, q)     GET /api/plugin/control   gate register, build phases, open and proposed rules, versions
-  api_gate(tool, q)        GET /api/plugin/gate?gate=G1|G2   the checks of each cedant's latest gate report
+  api_gate(tool, q)        GET /api/plugin/gate?gate=G1..G7  the checks of each subject's latest gate report
+  api_later(tool, q)       GET /api/plugin/later     what the steps after the base tables wrote: benchmarks, models,
+                           client outputs, monitoring (registers and manifests only)
 """
 import csv
 import json
@@ -110,7 +112,103 @@ def state(tool, runner):
         "stages": stages, "last_stop": stopped, "last": {a: {"when": r.get("finished"), "rc": r.get("rc")} for a, r in last.items()},
         "junior": {"steps": [{"card": nxt, "state": "next"}] if nxt else []},       # "Next step" of the functions window
         "checklist": _checklist(tool, register, live, held, snap, man, g2),
+        "later": _later_marks(pl),
     }
+
+
+# ------------------------------------------------------------------- after the base tables: benchmarks to monitoring
+def _order(pl):
+    """Position of each snapshot in the register, so that 'latest' is the register's."""
+    return {s["snapshot_id"]: n for n, s in enumerate(_csv(pl / "register" / "snapshots.csv"))}
+
+
+def _worst(outcomes):
+    """The page's status word of several gate outcomes: the gravest. An outcome that is not there counts as not run."""
+    words = [_outcome(o) for o in outcomes]
+    return next((w for w in ("stop", "flag", "none", "ok") if w in words), "none")
+
+
+def _later_marks(pl):
+    """What changes when a later step has run: the newest file time of each step's register or manifests. The page
+    asks for the detail (api_later) only when one of these moves."""
+    def newest(*globs):
+        t = [p.stat().st_mtime_ns for g in globs for p in pl.glob(g)]
+        return max(t) if t else 0
+    return {"bench": newest("bench/register.csv", "bench/S*/bench_manifest.json", "bench/S*/G3.xlsx",
+                            "register/publication_windows.csv"),
+            "models": newest("models/inventory.csv", "models/S*/M*/model_manifest.json", "models/S*/M*/G[45].xlsx"),
+            "client": newest("client/S*/P*/position_manifest.json", "client/S*/P*/pack/pack_manifest.json",
+                             "client/S*/P*/pack/G7.xlsx", "client/S*/P*/prediction/*/prediction_manifest.json",
+                             "client/S*/P*/prediction/*/G6.xlsx"),
+            "monitoring": newest("monitoring/tickets.csv", "monitoring/S*/monitor_manifest.json",
+                                 "monitoring/champion_challenger_log.csv")}
+
+
+def later(tool):
+    """Benchmarks, models, client outputs and monitoring as their own registers and manifests have them."""
+    pl = tool.client
+    order = _order(pl)
+    at = lambda sid: order.get(sid, -1)
+    rel = lambda p: tool.rel(p) if p.exists() else ""
+
+    bench = []
+    for d in sorted(pl.glob("bench/S*"), key=lambda d: at(d.name)):
+        m = _json(d / "bench_manifest.json")
+        if m:
+            bench.append({"snapshot": d.name, "g3": m.get("g3") or "", "status": _outcome(m.get("g3")),
+                          "folder": tool.rel(d), "report": rel(d / "G3.xlsx"), "meritai_version": m.get("meritai_version", "")})
+    published = _csv(pl / "bench" / "register.csv")
+    windows = _csv(pl / "register" / "publication_windows.csv")
+
+    models = []
+    for r in _csv(pl / "models" / "inventory.csv"):
+        d = pl / "models" / r["snapshot_id"] / r["model"]
+        models.append({**r, "g": _worst([r.get("g4"), r.get("g5")]), "folder": rel(d), "card": rel(d / "model_card.md")})
+
+    clients = []
+    for d in sorted(pl.glob("client/S*/P*"), key=lambda d: (at(d.parent.name), d.name)):
+        pos, pk = _json(d / "position_manifest.json"), _json(d / "pack" / "pack_manifest.json")
+        preds = []
+        for f in sorted(d.glob("prediction/*/prediction_manifest.json")):
+            pm = _json(f) or {}
+            preds.append({"scenario": f.parent.name, "g6": pm.get("g6", ""), "status": _outcome(pm.get("g6")),
+                          "spec": pm.get("spec", ""), "prior_snapshot": pm.get("prior_snapshot", ""),
+                          "folder": tool.rel(f.parent), "report": rel(f.parent / "G6.xlsx")})
+        clients.append({"snapshot": d.parent.name, "pool_id": d.name, "folder": tool.rel(d),
+                        "benchmark_label": (pos or {}).get("benchmark_label", ""),
+                        "pack": None if not pk else {"g7": pk.get("g7", ""), "status": _outcome(pk.get("g7")),
+                                                     "wording": pk.get("wording", ""), "workbook": rel(d / "pack" / str(pk.get("workbook", ""))),
+                                                     "with_prediction": bool(pk.get("prediction")), "report": rel(d / "pack" / "G7.xlsx")},
+                        "predictions": preds})
+
+    runs = []
+    for d in sorted(pl.glob("monitoring/S*"), key=lambda d: at(d.name)):
+        m = _json(d / "monitor_manifest.json")
+        if m:
+            runs.append({"snapshot": d.name, "champion_snapshot": m.get("champion_snapshot", ""), "as_of": m.get("as_of", ""),
+                         "spec": m.get("spec", ""), "fired": (m.get("triggers") or {}).get("fired"),
+                         "not_tested": m.get("not_tested"), "left_out": m.get("left_out"),
+                         "challenger_note": m.get("challenger_note", ""), "folder": tool.rel(d), "report": rel(d / "monitoring.md")})
+    tickets = _csv(pl / "monitoring" / "tickets.csv")
+    cycles = _csv(pl / "monitoring" / "champion_challenger_log.csv")
+
+    live = [r for r in published if not r.get("withdrawn")]
+    is_open = [t for t in tickets if t.get("status") == "open"]
+    stages = {
+        "bench": "none" if not bench else bench[-1]["status"],
+        "models": "none" if not models else _worst([x for r in models if not r.get("withdrawn") for x in (r.get("g4"), r.get("g5"))]),
+        "client": "none" if not clients else _worst([x for c in clients for x in ([c["pack"]["g7"]] if c["pack"] else []) + [p["g6"] for p in c["predictions"]]]),
+        # an open ticket is a Flag; a run with readings it could not judge is not "all clear" (monitoring.coverage)
+        "monitoring": "none" if not runs else "flag" if is_open else "info" if runs[-1]["not_tested"] else "ok",
+    }
+    return {"bench": bench, "published": published, "published_now": live[-1] if live else None, "windows": windows[-12:],
+            "models": models, "clients": clients, "monitoring": {"runs": runs[-12:], "tickets": tickets[-200:],
+                                                                 "open": len(is_open), "cycles": cycles[-50:]},
+            "stages": stages}
+
+
+def api_later(tool, q):
+    return later(tool)
 
 
 def _checklist(tool, register, live, held, snap, man, g2):
@@ -192,8 +290,26 @@ def api_gate(tool, q):
             for pid, outcome in sorted((man["g2"] or {}).items()):
                 out.append({"id": pid, "outcome": outcome, "status": _outcome(outcome), "decision": "", "reason": "",
                             "report": tool.rel(p) if rows else "", "checks": [r for r in rows if r["Subject"] == pid]})
+    elif gate in ("G3", "G4", "G5", "G6", "G7"):
+        L = later(tool)
+        if gate == "G3":            # the latest snapshot with benchmarks
+            found = [(b["snapshot"], b["g3"], pl / b["folder"] / "G3.xlsx") for b in L["bench"][-1:]]
+        elif gate in ("G4", "G5"):  # every model in the inventory that is not withdrawn, latest snapshot first
+            found = [(r["version"], r.get(gate.lower(), ""), pl / "models" / r["snapshot_id"] / r["model"] / f"{gate}.xlsx")
+                     for r in reversed(L["models"]) if not r.get("withdrawn")][:12]
+        elif gate == "G6":
+            found = [(f"{c['pool_id']} · {p['scenario']}", p["g6"], pl / p["folder"] / "G6.xlsx")
+                     for c in reversed(L["clients"]) for p in c["predictions"]][:12]
+        else:
+            found = [(c["pool_id"], c["pack"]["g7"], pl / c["folder"] / "pack" / "G7.xlsx")
+                     for c in reversed(L["clients"]) if c["pack"]][:12]
+        for name, outcome, p in found:
+            rows = _report(p) if p.exists() else []
+            out.append({"id": name, "outcome": outcome, "status": _outcome(outcome), "decision": "",
+                        "reason": "" if rows else "The gate report is not in the pool folder.",
+                        "report": tool.rel(p) if rows else "", "checks": rows})
     else:
-        raise ValueError("gate must be G1 or G2")
+        raise ValueError("gate must be G1 to G7")
     return {"gate": gate, "subjects": out}
 
 

@@ -57,6 +57,18 @@ def copy_run(pack_dir, code="C01"):
     return d / "04_Outputs"
 
 
+def page(pool_dir):
+    """What the Merit AI page is given of a pool after the base tables: (later, gate), read as the page's server reads
+    them (ui/meritai/meritai_plugin.py). gate(g) returns the subjects of gate g."""
+    for p in (ROOT / "ui" / "kit", ROOT / "ui" / "meritai"):
+        if str(p) not in sys.path:
+            sys.path.insert(0, str(p))
+    import serve
+    tool = serve.PageTool(ROOT / "ui" / "meritai" / "manifest.json", Path(pool_dir))
+    pl = tool.plugin()
+    return pl.later(tool), lambda g: pl.api_gate(tool, {"gate": g})["subjects"]
+
+
 # ---------------------------------------------------------------------------------------------- P2 helpers
 BASIS = {"premium_vat": "excluded", "premium_fees": "included", "claims_amount": "payer_share",
          "claims_pre_adjudication": "excluded", "fronted_business": "none"}

@@ -370,4 +370,15 @@ ok(lines == {} and client.load_of(lines, R[0]["market"], R[0]["segment"], 1000.0
 ok(client.load_of({(R[0]["market"], m5.ALL): {"cost_per_ly": "2.5", "basis": "fitted tail"}}, R[0]["market"], "a segment M5 has not seen", 1000.0)
    == (2.5, 2500.0, "fitted tail; the market's line"),
    "a segment M5 has no line for takes the market's line, and says so")
+# ---- what the page is given of this pool's predictions (read from each prediction's manifest and its G6 report)
+from helpers import page  # noqa: E402
+PG, gate = page(POOL)
+mine = [c for c in PG["clients"] if c["pool_id"] == CLI]
+preds = [p for c in mine for p in c["predictions"]]
+own = lambda p: json.loads((POOL / p["folder"] / client.MANIFEST).read_text(encoding="utf-8"))["g6"]
+g6s = gate("G6")
+ok(preds and all(p["g6"] == own(p) for p in preds) and "no_m5" in {p["scenario"] for p in preds}
+   and all(len(s["checks"]) == sum(c["gate"] == "G6" for c in control.checks().values()) for s in g6s if s["checks"])
+   and any(s["checks"] for s in g6s) and all(s["reason"] for s in g6s if not s["checks"]),
+   f"the page lists each prediction with the gate outcome its manifest holds ({len(preds)} scenarios), and gate G6 check by check")
 done("test_load")

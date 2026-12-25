@@ -478,4 +478,25 @@ ok(w6["decision"] == refresh.NEW and w6["label"] == "2027Q3" and w6["published_s
 ok(RUN.main(["window", "--pool", str(POOL), "--decided-by", "Publisher One", "--snapshot", NEXT]) == 0 and len(refresh.windows(POOL)) == 8,
    "run.py window records a window (exit code 0)")
 
+# ---- what the page is given of this pool: models, monitoring, tickets, windows (read from the registers, no rule of its own)
+from helpers import page  # noqa: E402
+PG, gate = page(POOL)
+inv = models.read_inventory(POOL, live=False)
+tk = monitor.tickets(POOL)
+n_of = lambda g: sum(c["gate"] == g for c in control.checks().values())
+ok([(r["model"], r["version"], r["g4"], r["g5"], r["released"]) for r in PG["models"]] == [(r["model"], r["version"], r["g4"], r["g5"], r["released"]) for r in inv]
+   and PG["stages"]["models"] == "ok" and all(r["card"].endswith("model_card.md") for r in PG["models"]),
+   "the page lists the models as the inventory has them, each with its card")
+g4, g5 = gate("G4"), gate("G5")
+ok(g4 and all(len(s["checks"]) == n_of("G4") for s in g4) and all(len(s["checks"]) == n_of("G5") for s in g5)
+   and {s["id"] for s in g4} == {r["version"] for r in inv if not r["withdrawn"]},
+   "gates G4 and G5 on the page: every check of each model's report")
+ok(PG["monitoring"]["open"] == sum(t["status"] == "open" for t in tk) > 0 and PG["stages"]["monitoring"] == "flag"
+   and [t["ticket"] for t in PG["monitoring"]["tickets"]] == [t["ticket"] for t in tk]
+   and PG["monitoring"]["runs"][-1]["snapshot"] == monitor.whole_snapshots(POOL)[-1] and len(PG["monitoring"]["cycles"]) == len(monitor.cycles(POOL)),
+   "monitoring on the page: the latest run, the tickets and the champion and challenger log as written; an open ticket shows as a Flag")
+ok([w["label"] for w in PG["windows"]] == [w["label"] for w in refresh.windows(POOL)][-12:] and PG["published_now"]["label"] == rowp["label"] == "2027Q2"
+   and PG["published_now"]["snapshot_id"] == CLEAN and PG["stages"]["bench"] == "ok",
+   "the publication windows and the version published now (the one of the second quarter: the third's window is recorded, not yet published), as the registers have them")
+
 done("test_monitor")
