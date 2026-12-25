@@ -1,6 +1,6 @@
 {
  "_note": "Model specs (SPEC Stream 4, step 1: one page per model, signed by the owner before the model is fitted on the pool). The owner's copy is the Claude Doc named under 'doc'; this file is what the code reads. Where SPEC decides a value its decision is named; where SPEC is silent the value is a reading of Claude's, marked proposed, written to every model manifest and listed for the owner in HANDOVER (P4). An unsigned spec lets a model be built and tested on synthetic data only: every output says so, and no version is released.",
- "version": "MD-1.10",
+ "version": "MD-1.11",
  "doc": "https://claude.ai/artifact/8FsjG9w7qXYG2YUizFHEYn",
  "unsigned": {
   "status": "proposed",
@@ -1243,6 +1243,162 @@
     "applies": false,
     "rule": "Not applicable: the tail ranks no risks, so there is no Gini or double lift. Stream 5 step 3 measures M5 by fitted against empirical excess, which is G5.2."
    }
+  }
+ },
+ "monitoring": {
+  "spec_version": "MON 0.1",
+  "signed_by": "",
+  "signed_on": "",
+  "name": "Monitoring, publication window and recalibration",
+  "status": "SPEC Stream 5 steps 7 and 8, 'Monitoring triggers (after release)' and D-10; how each is read is proposed",
+  "champion": {
+   "status": "proposed",
+   "models": [
+    "M1",
+    "M2",
+    "M3"
+   ],
+   "rule": "The champion is the latest snapshot of the whole pool on which M1, M2 and M3 are all released: the models a client's cost is read from. A model released alone on a snapshot, without the two others, is no champion: nothing is read from it. When a model of the champion is withdrawn, the snapshot is no longer the champion and the one before it is (or none). A snapshot taken without a client (a client's prior) is never the champion and is not monitored: it is fitted for one client run."
+  },
+  "new_data": {
+   "status": "proposed",
+   "rule": "What is tested is what the champion has not seen: the cedant-months of the new snapshot that were not among the developed months it was fitted on (a later month of a cedant it knew, a month of such a cedant that has developed since, and the months of a new cedant after the champion's last fitted month). A new cedant's earlier history is not read as new experience: whether the models hold for a new cedant is gate G5.3's question, which the new-cedant trigger asks to run again. A month the champion was fitted on is not tested again, although a later valuation may have restated it. Full-use runs only, as for the models."
+  },
+  "immature": {
+   "status": "SPEC Stream 2 step 3 (immature months count in monitoring, labelled)",
+   "rule": "Months below the maturity threshold are in every reading, at their developed cost, and each reading shows the share of its life-years that sits in such months."
+  },
+  "expected": {
+   "status": "proposed",
+   "rule": "Expected cost of a cedant-month = its life-years x M2's cost relativities on its mix x M1's index (trend and season, counted from the month M3's base rates were fitted from) x M3's base rate, per benefit group of the champion; actual = the capped developed cost of the same benefit groups. No client adjustment (credibility): monitoring asks whether the pool models still hold."
+  },
+  "ae": {
+   "status": "proposed",
+   "by": "calendar quarter",
+   "z_from": "G5.2",
+   "rule": "Actual / expected by market segment and calendar quarter, on what the champion has not seen. A quarter is judged when all three of its months are among the new months and the credibility Z of its visits is at least the Z of gate G5.2. A part of a quarter (one or two months, at either end of the new months) is shown and not judged: SPEC's trigger counts quarters. The trigger (SPEC: outside 0.90 to 1.10 for two quarters) fires when the two latest judged quarters of a segment are both outside the band, on either side; a quarter that could not be judged between them does not reset the count. One quarter outside is shown as a watch, with no ticket.",
+   "action": "Recalibrate"
+  },
+  "psi": {
+   "status": "proposed",
+   "floor": 0.0001,
+   "rule": "Population stability index of each factor of M2, by market segment: sum over the factor's levels of (new share - fitted share) x ln(new share / fitted share), shares by life-years; fitted = the developed months the champion was fitted on, new = what it has not seen. A share of nil counts as 0.01%, so that a level that appears or disappears is counted and the index stays finite. The trigger fires above the limit (SPEC: 0.25). A segment's mix is judged only where its new experience holds at least one judged quarter: the mix of a handful of life-years moves by more than the limit by chance. A level M2 does not know is counted in the index and listed with its life-years.",
+   "action": "Review; refit if A/E also moves",
+   "also": "A/E of the segment's latest tested quarter is outside its band too: refit.",
+   "not_also": "A/E of the segment's latest tested quarter is inside its band: review."
+  },
+  "trend": {
+   "status": "proposed",
+   "base_months": 12,
+   "min_new_months": 6,
+   "z_from": "G5.2",
+   "rule": "Realised against projected trend, by market segment, for all benefit groups together and for each one: actual / expected on the new months, against actual / expected on the last 12 months the champion was fitted on, as a yearly rate over the time between the two (the expected cost already carries M1's projected trend, so the rate is realised minus projected). Cedants the champion did not know are left out, so that a new cedant's level is not read as trend. Tested with at least 6 new months and a credibility Z of at least gate G5.2's on both sides; fewer months move too much by chance. The trigger fires when the gap of all benefit groups together is more than the limit either way (SPEC: 3 points a year). A single benefit group beyond the limit is shown as a watch, with no ticket: a small group moves by more than that by chance. Beside each gap stands what chance alone gives at the models' interval level, from the spread of the visit costs. What this reading does and does not see: it measures the change between two periods, mid-point to mid-point. A trend that was wrong all along shows in full. A trend that changes on the last fitted month shows at about 40% of its yearly rate after 6 new months and about 55% after 12, so SPEC's 3 points then fires only at about 8 and 5.5 points a year. A change of level after the fit reads as trend too (2.25% over 6 months is 3 points a year): the A/E trigger and this one then both fire.",
+   "action": "Refit M1",
+   "chance": "Chance alone gives +/- {pts} points at the {level} level.",
+   "one_group": "One benefit group: a watch, not a trigger."
+  },
+  "new_cedants": {
+   "status": "proposed",
+   "rule": "Life-years in the new snapshot of cedants the champion was not fitted on, as a share of all its life-years (full-use runs, every month). The trigger fires above the limit (SPEC: 20% in one refresh), for every model released on the champion's snapshot. The ticket says 'before use'; the client prediction does not read tickets (its prior is fitted on its own snapshot).",
+   "action": "Re-run G5.3 before use"
+  },
+  "annual": {
+   "status": "proposed",
+   "rule": "D-10: annual recalibration and trend reset, finished by April. The year's recalibration counts as done when the champion's models were released on or after 1 January of the year of the as-of date. Not done: 'due' until the end of April, and from 1 May a ticket is opened. Where last year's was not done either (the champion was released before 1 January of last year), the ticket is opened at once.",
+   "action": "Recalibrate (annual, D-10)"
+  },
+  "challenger": {
+   "status": "proposed",
+   "rule": "SPEC Stream 5 step 8: a new version runs as a challenger beside the champion for one cycle before it replaces it. The challenger is the latest snapshot of the whole pool, later than the champion's and earlier than the snapshot being monitored, on which M1, M2 and M3 are fitted (a chain fitted on the snapshot being monitored has seen it: its cycle is the next snapshot). A monitoring run on a snapshot that holds cedant-months neither has seen has both predict them, and writes, per market segment, each one's actual / expected and each one's error (the sum over cedant and quarter of |actual - expected|, as a share of the actual cost). A segment's line counts as a cycle when those cedant-months span at least min_months calendar months (one quarter) and the credibility Z of their visits is at least gate G5.2's; a shorter or thinner line is logged and does not count. The log names which was closer; whether the challenger replaces the champion is the owner's decision, made by releasing it.",
+   "release_rule": "A version of M1, M2 or M3 fitted on a snapshot of the whole pool, where an earlier snapshot of the whole pool is a champion (M1, M2 and M3 all released on it), is released only when the champion and challenger log holds a cycle for that pair of snapshots that is (a) of this version's own files: the log keeps a fingerprint of each challenger model's reviewed files, and a model fitted again after its cycle has had none; (b) one monitoring run in which at least one segment's line counts and no line fails for being too short (a segment too thin to judge is not judged, as at gate G5.2); (c) run with this spec signed. Not held: a first version (no champion before it); M4 and M5; a client's prior (a snapshot taken without the client: the same method on the pool less one cedant). When the champion's model was withdrawn there is no champion to run beside, and the new version is not held: a withdrawal is a recorded act with its reason.",
+   "min_months": 3,
+   "texts": {
+    "held": "{model}: an earlier snapshot of the whole pool, {champion}, is the champion. A new version runs as a challenger beside it for one cycle before it replaces it (SPEC Stream 5 step 8).",
+    "no_cycle": "The champion and challenger log holds no cycle for the two snapshots yet: run the monitoring on a later snapshot first.",
+    "refitted": "The log's cycle for the two snapshots is of other files: the model was fitted again since. Run the monitoring on a later snapshot with the version as it stands.",
+    "too_little": "The log's lines for the two snapshots do not make a cycle: a cycle needs at least {months} months that neither has seen, with enough visits to judge at least one segment.",
+    "unsigned": "The cycle was run with the monitoring spec {spec} not signed: a cycle counts for a release once the spec is signed and the monitoring is run again.",
+    "why_thin": "too few visits to judge",
+    "why_short": "fewer months than a cycle needs"
+   }
+  },
+  "tickets": {
+   "status": "proposed",
+   "rule": "SPEC: breaches open a review ticket. One ticket per champion, trigger and subject; a breach that already has an open ticket is added to the log and opens no second one. A ticket is closed by a named person with what was done; nothing closes by itself, and a reading back inside its limit leaves the ticket open."
+  },
+  "publication": {
+   "status": "D-10 (decided); how exposure added is counted, one version per quarter and how publishing is held to the window are proposed",
+   "rule": "At a quarterly publication window a new benchmark version is published only if the new snapshot adds at least 10% to the life-years of the published version's snapshot, or a cedant in both has a later valuation date; otherwise the published version is carried forward for the quarter. A cedant that left the pool also calls for a new version (its data must not stay published). The decision is recorded with the quarter as label. One version per quarter: once the quarter's version is published, a later window in the same quarter carries it forward. Publishing stays launcher 09, behind gate G3, and is held to the window: where a version is already published, another snapshot is published only when the latest window recorded for it says 'new version' against the version now published, and under the window's label. A first version (nothing published) needs no window. Not a reason for a new version: a cedant's corrected submission at the same valuation date that adds less than 10%.",
+   "texts": {
+    "none_published": "no benchmark version is published yet",
+    "same_snapshot": "the published version is of this snapshot: nothing new",
+    "quarter_done": "the version of {quarter} is already published (snapshot {published}): one version per quarter, the next window is next quarter's",
+    "added": "the new snapshot adds {added} to the published version's life-years (at least {limit})",
+    "no_ly": "the published version holds no life-years",
+    "moved": "{n} cedant(s) have a later valuation date ({cedants})",
+    "left": "{n} cedant(s) of the published version are no longer in the pool ({cedants})",
+    "carried": "the new snapshot adds {added} to the published version's life-years (under {limit}) and no cedant has a later valuation date",
+    "new": "{quarter}: a new benchmark version is due from snapshot {snapshot}, labelled {label} ({reason}). Build it and publish it behind gate G3 (launchers 08 and 09).",
+    "forward": "{quarter}: the published version of snapshot {published} is carried forward ({reason}).",
+    "hold_no_window": "A benchmark version is already published (snapshot {published}). D-10: another is published only after the quarter's publication window has been recorded for snapshot {snapshot} (launcher 24).",
+    "hold_carried": "The publication window of {quarter} carried the published version forward ({reason}). D-10: no new version this quarter.",
+    "hold_stale": "The publication window for snapshot {snapshot} was held against another published version ({then}; now {published}): record the window again (launcher 24).",
+    "hold_label": "D-10: versions are labelled by quarter. The window gave the label {label}."
+   }
+  },
+  "m6": {
+   "status": "not built",
+   "rule": "M6, retention response: SPEC's ladder says 'later' and 'rate-change history: not yet held'. Merit's runs carry no rate-change history, so there is nothing to fit."
+  },
+  "texts": {
+   "title": "Monitoring of {champion} on snapshot {snapshot}, as of {as_of}",
+   "nothing_new": "Snapshot {snapshot} holds nothing the champion has not seen: no reading.",
+   "no_champion": "No snapshot of the whole pool has M1, M2 and M3 all released: there is nothing to monitor yet.",
+   "fired": "TRIGGER",
+   "watch": "watch",
+   "ok": "inside",
+   "not_tested": "not tested",
+   "immature": "{share} of these life-years are in months not yet developed to the maturity threshold.",
+   "prohibited": "Monitoring readings are for the model owner and the reviewer. They are not a client output.",
+   "outside": "outside",
+   "due": "due",
+   "part_quarter": "part quarter",
+   "none_fired": "No trigger fired.",
+   "some_not_tested": "{n} reading(s) could not be judged ('not tested' in the table below, each with its reason): no trigger is not the same as all clear.",
+   "not_monitored": "Snapshot(s) of the whole pool taken since the champion's and never monitored: {snapshots}.",
+   "only_history": "this snapshot holds only a new cedant's history up to the champion's last fitted month for this segment: not new experience (see new_data)",
+   "no_models": "the champion holds no fitted M1, M2 and M3 for this segment",
+   "no_new": "this snapshot holds nothing new for this segment of the champion",
+   "no_quarter": "no whole quarter with enough visits to judge",
+   "no_trend_base": "no fitted months of this segment, or no new month of a cedant the champion knew: no trend to read",
+   "trend_thin": "{months} new month(s) of the cedants the champion knew; Z {z0} on the fitted side and {z1} on the new one",
+   "missed_year": "the recalibration of {year} was not done either",
+   "note_benefit": "capped cost of a benefit group the champion does not hold: in no reading",
+   "note_level": "life-years on a level M2 does not know: counted at a relativity of 1",
+   "note_no_exposure": "capped cost of claims with no exposure row: in no reading",
+   "other_cap": "the large-claim cap in force is not the one {models} was fitted at: the readings would not compare (see cap)",
+   "other_base": "the base tables of snapshot {snapshot} are not the ones {model} was fitted on: fit the model again",
+   "challenger_here": "The challenger is fitted on this snapshot and has seen it: its cycle is the monitoring of the next snapshot.",
+   "challenger_nothing": "A challenger is fitted, and this snapshot holds nothing that neither it nor the champion has seen.",
+   "challenger_none": "No challenger is fitted.",
+   "cycle_written": "{rows} line(s) written to the champion and challenger log, {counting} of them count as a cycle",
+   "future": "the as-of date {as_of} is after today ({today}): a run is held against today or an earlier day"
+  },
+  "base": {
+   "status": "as for a model step",
+   "rule": "Monitoring and the publication window read base tables only as a model step does: built through gate G2 with every Flag signed, and each file the one its manifest names. The champion's and the challenger's base tables must be the ones their models were fitted on."
+  },
+  "coverage": {
+   "status": "proposed",
+   "rule": "Nothing is left out quietly. A segment of the champion with no new experience, a segment with a new cedant's history only, a segment without a whole quarter or with too few visits, and a trend without its base each give a line 'not tested' with the reason; the report counts them. The cost of a benefit group the champion does not hold, the life-years on a level M2 does not know and claims with no exposure row are listed with their size (monitor_notes.csv). A run that judged nothing ends with exit code 0 and says how many readings could not be judged. SPEC says 'monitor every new snapshot': a run lists the snapshots of the whole pool between the champion's and its own that were never monitored; nothing forces a run."
+  },
+  "cap": {
+   "status": "proposed",
+   "rule": "The readings compare capped costs, so monitoring runs only while the large-claim cap in force is the one the champion's models were fitted at. After the cap is indexed (D-7: yearly), monitoring of the old champion stops with that message until the models are fitted at the new cap."
+  },
+  "unsigned": {
+   "status": "proposed",
+   "rule": "Monitoring runs with this spec unsigned on any pool and stamps every output 'spec not signed': it changes no model and no client output. What it may not do unsigned is count for a release: see challenger.release_rule (c)."
   }
  }
 }

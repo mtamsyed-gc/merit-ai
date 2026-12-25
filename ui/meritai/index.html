@@ -38,7 +38,6 @@ table.gate tr.sum > * { font-weight: 600; background: var(--card-2); }
   const themeQ = (location.search.match(/[?&]theme=(dark|light)/) || [])[1];
 
   // what must be there before a function can run (function_map.json, "after"): "" = it can run now
-  const phase = (p) => () => "Not built yet: phase " + p + " of the plan";
   // built, and run from its launchers in their own windows (they ask for names and the sign-off file)
   const launchers = () => "Built: run it with its launchers, which open their own windows";
   Object.assign(MeritMap.READY, {
@@ -47,7 +46,7 @@ table.gate tr.sum > * { font-weight: 600; background: var(--card-2); }
     loaded: (P) => (P.live ? "" : P.pool.demo ? "Run the self-test first" : "Load a run first"),
     snapped: (P) => MeritMap.READY.loaded(P) || (P.snapshot && P.snapshot.current ? "" : "Take the snapshot first"),
     built: (P) => (P.base ? "" : MeritMap.READY.snapped(P) || "Build the base tables first"),
-    P3: launchers, P4: launchers, P5: launchers, P6: launchers, P7: phase("P7"),
+    P3: launchers, P4: launchers, P5: launchers, P6: launchers, P7: launchers,
   });
   const map = await MeritMap.load("/page/function_map.json");
   const why = (aid) => () => (S && S.plugin && map ? MeritMap.needs(aid, S.plugin) : "");

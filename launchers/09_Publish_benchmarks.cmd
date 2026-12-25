@@ -1,6 +1,8 @@
 @echo off
 rem Merit AI: enter the benchmarks of the pool's latest snapshot in the register of published versions.
 rem Only a version that passed gate G3, every Flag signed, can be published. A client pack reads a published version.
+rem Once a version is published, another snapshot is published only after its publication window (launcher 24) said
+rem "new version", and under that quarter's label: the label typed here is then not used.
 pushd "%~dp0.."
 set "POOL="
 set "LABEL="

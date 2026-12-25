@@ -47,6 +47,15 @@ Commands
                                   M2 and M3 on it, M4 on a second, smaller pool with planted reporting delays
                                   (DIR_reserves) and M5 on a third with planted large claimants (DIR_large), sign
                                   every Flag as a made-up person, review each model
+  monitor --pool DIR --run-by NAME [--snapshot ID] [--as-of YYYY-MM-DD]
+                                  monitoring of the released models (the champion) on a later snapshot: actual against
+                                  expected, factor mix, trend, new cedants; writes the readings, opens a review ticket
+                                  for each trigger and keeps the champion and challenger log. Fits nothing
+  ticket-close TICKET --pool DIR --closed-by NAME --resolution TEXT
+                                  close a review ticket of the monitoring, with what was done
+  window --pool DIR --decided-by NAME [--snapshot ID] [--as-of YYYY-MM-DD]
+                                  the quarterly publication window (D-10): new benchmark version, or the published
+                                  one carried forward. Records the decision; publishes nothing
   page [--pool DIR] [--port N] [--no-browser]
                                   open the Merit AI page in the browser on a pool folder (default: the self-test's
                                   demonstration pool); this computer only, stops when the window is closed
@@ -78,6 +87,7 @@ if _missing:
     sys.exit(5)
 
 from meritai import VERSION, base, bench, client, contract, control, discover, export, gates, modeldata, modeldemo, models, pool, synth  # noqa: E402
+from meritai import monitor, refresh  # noqa: E402
 from meritai import pack as client_pack  # noqa: E402
 from meritai.checks.g1 import match_band  # noqa: E402
 
@@ -560,6 +570,68 @@ def cmd_client_predict(a):
     return _outcome(run)
 
 
+def _not_later(as_of):
+    """A launcher's as-of date is today or earlier (a date ahead would let a run pick its quarter). '' when it is fine."""
+    import datetime as dt
+    today = dt.date.today().isoformat()
+    try:
+        late = bool(str(as_of or "").strip()) and dt.date.fromisoformat(str(as_of).strip()).isoformat() > today
+    except ValueError:
+        return ""                                  # not a date: the step itself says so
+    return monitor.spec()["texts"]["future"].format(as_of=str(as_of).strip(), today=today) if late else ""
+
+
+def cmd_monitor(a):
+    try:
+        if _not_later(a.as_of):
+            raise monitor.MonitorError(_not_later(a.as_of))
+        man, out = monitor.run(a.pool, a.snapshot, as_of=a.as_of, run_by=a.run_by, progress=say)
+    except (monitor.MonitorError, models.ModelError, pool.PoolError) as e:
+        say(f"Not monitored: {e}")
+        return 2
+    T = monitor.spec()["texts"]
+    say(f"monitoring of snapshot {man['snapshot_id']} against the champion of snapshot {man['champion_snapshot']}, as of {man['as_of']}")
+    for r in monitor._rows(out / "monitor_triggers.csv"):
+        seg = " / ".join(x for x in (r["market"], r["segment"]) if x)
+        say(f"  {r['status']:10s} {r['trigger']}{' ' + r['subject'] if r['subject'] else ''}{' (' + seg + ')' if seg else ''}: "
+            f"{r['reading'] or '-'} against {r['limit'] or '-'}" + (f". Action: {r['action']}" if r["action"] else "")
+            + (f". {r['note']}" if r["note"] else ""))
+    if man["tickets_opened"]:
+        say(f"review ticket(s) opened: {', '.join(man['tickets_opened'])} ({Path(a.pool) / 'monitoring' / 'tickets.csv'})")
+    say(f"champion and challenger: {man['challenger_note'] or T['cycle_written'].format(**man['cycle'])}")
+    if not man["triggers"]["fired"]:
+        say(T["none_fired"])
+    if man["not_tested"]:
+        say(T["some_not_tested"].format(n=man["not_tested"]))
+    if man["snapshots_not_monitored"]:
+        say(T["not_monitored"].format(snapshots=", ".join(man["snapshots_not_monitored"])))
+    say(f"report: {out / 'monitoring.md'}")
+    say("  " + T["prohibited"])
+    return 3 if man["triggers"]["fired"] else 0
+
+
+def cmd_ticket_close(a):
+    try:
+        row = monitor.close_ticket(a.pool, a.ticket, a.closed_by, a.resolution)
+    except monitor.MonitorError as e:
+        say(f"Not closed: {e}")
+        return 2
+    say(f"closed: {row['ticket']} ({row['trigger']}{' ' + row['subject'] if row['subject'] else ''}) by {row['closed_by']}: {row['resolution']}")
+    return 0
+
+
+def cmd_window(a):
+    try:
+        if _not_later(a.as_of):
+            raise refresh.RefreshError(_not_later(a.as_of))
+        row = refresh.window(a.pool, a.decided_by, as_of=a.as_of, snapshot_id=a.snapshot)
+    except (refresh.RefreshError, pool.PoolError) as e:
+        say(f"Not recorded: {e}")
+        return 2
+    say(refresh.words(row))
+    return 0
+
+
 def cmd_signoff(a):
     try:
         gates.add_signoff(a.signoffs, a.check, a.subject, a.fingerprint, a.signer, a.role, a.reason)
@@ -686,6 +758,21 @@ def main(argv=None):
     s.add_argument("--trend", type=float)
     s.add_argument("--as-of")
     s.add_argument("--signoffs")
+    s = sub.add_parser("monitor")
+    s.add_argument("--pool", required=True)
+    s.add_argument("--run-by", required=True)
+    s.add_argument("--snapshot")
+    s.add_argument("--as-of")
+    s = sub.add_parser("ticket-close")
+    s.add_argument("ticket")
+    s.add_argument("--pool", required=True)
+    s.add_argument("--closed-by", required=True)
+    s.add_argument("--resolution", required=True)
+    s = sub.add_parser("window")
+    s.add_argument("--pool", required=True)
+    s.add_argument("--decided-by", required=True)
+    s.add_argument("--snapshot")
+    s.add_argument("--as-of")
     s = sub.add_parser("page")
     s.add_argument("--pool")
     s.add_argument("--port", type=int, default=None)
@@ -696,7 +783,8 @@ def main(argv=None):
             "base": cmd_base, "signoff": cmd_signoff, "page": cmd_page, "bench": cmd_bench, "publish": cmd_publish, "withdraw": cmd_withdraw,
             "pack": cmd_pack, "review": cmd_review, "model": cmd_model, "model-gate": cmd_model_gate,
             "model-review": cmd_model_review, "model-release": cmd_model_release, "model-withdraw": cmd_model_withdraw,
-            "model-demo": cmd_model_demo, "client-prior": cmd_client_prior, "client-predict": cmd_client_predict}[a.cmd](a)
+            "model-demo": cmd_model_demo, "client-prior": cmd_client_prior, "client-predict": cmd_client_predict,
+            "monitor": cmd_monitor, "ticket-close": cmd_ticket_close, "window": cmd_window}[a.cmd](a)
 
 
 if __name__ == "__main__":

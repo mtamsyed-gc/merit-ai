@@ -97,16 +97,19 @@ def prepare(con, base_dir, man):
 KEYS = ["market", "segment", "pool_id", "uwy", "midx", "policyholder_token"]
 
 
-def frames(con):
+def frames(con, immature=False):
     """(exposure cells, claim cells) of the full-use runs' mature months: one row per market, segment, cedant, UW year,
-    month, policyholder and combination of attributes; claims also per benefit. Sorted, so a fit is repeatable."""
+    month, policyholder and combination of attributes; claims also per benefit. Sorted, so a fit is repeatable.
+    immature=True (monitoring only: SPEC Stream 2 step 3) adds the months below the maturity threshold, with a column
+    'mature' that tells them apart; no model is fitted on such a table."""
     fc = factor_columns()
-    k = ", ".join(KEYS + fc)
-    e = con.execute(f"""SELECT {k}, sum(ly) AS ly FROM mx WHERE full_use AND mature
+    k = ", ".join(KEYS + (["mature"] if immature else []) + fc)
+    rows = "full_use" if immature else "full_use AND mature"
+    e = con.execute(f"""SELECT {k}, sum(ly) AS ly FROM mx WHERE {rows}
                         GROUP BY ALL HAVING sum(ly) > 0 ORDER BY ALL""").fetchdf()
     c = con.execute(f"""SELECT {k}, benefit, sum(cnt) AS cnt, sum(amount) AS amount, sum(capped) AS capped,
                                count(sev) AS sv_n, coalesce(sum(sev), 0) AS sv_1, coalesce(sum(sev * sev), 0) AS sv_2 FROM mc
-                        WHERE full_use AND mature AND linked GROUP BY ALL ORDER BY ALL""").fetchdf()
+                        WHERE {rows} AND linked GROUP BY ALL ORDER BY ALL""").fetchdf()
     for d in (e, c):
         for col in KEYS[:3] + [KEYS[5]] + fc + (["benefit"] if "benefit" in d else []):
             d[col] = d[col].astype("object").where(d[col].notna(), "").astype(str)

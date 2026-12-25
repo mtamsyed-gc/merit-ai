@@ -968,6 +968,11 @@ def publish(pool_dir, snapshot_id=None, label="", published=None):
     for f, h in sorted(bm["base_files"].items()):
         if not (base / f).exists() or export.sha256_file(base / f) != h:
             raise BenchError(f"base table {f} changed since the benchmarks were built")
+    from . import refresh                         # D-10: where a version is published, the quarter's window decides
+    wait, quarter_label = refresh.held(pool_dir, snap["snapshot_id"], label)
+    if wait:
+        raise BenchError(wait)
+    label = quarter_label or label
     row = {"published": published or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
            "snapshot_id": snap["snapshot_id"], "label": " ".join(str(label).split()), "g3": bm["g3"], "meritai_version": VERSION,
            "manifest_sha256": export.sha256_file(mf), "withdrawn": "", "reason": ""}

@@ -959,6 +959,10 @@ def release(pool_dir, model, snapshot_id=None, signoffs=None, released=None):
     stale = reads_changed(pool_dir, mm)
     if stale:
         raise ModelError(f"the files of {', '.join(stale)} are not the ones {model} was read from: fit {model} again")
+    from . import monitor                         # SPEC Stream 5 step 8 (spec monitoring.challenger.release_rule)
+    wait = monitor.held(pool_dir, model, snap)
+    if wait:
+        raise ModelError(wait)
     return _enter(pool_dir, mm, out, released or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
 
 

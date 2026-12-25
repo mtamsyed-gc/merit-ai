@@ -34,9 +34,35 @@ def is_demo(pool_dir):
         return False
 
 
+def _drift(e, c, later, last0):
+    """What a later snapshot plants on the months after last0 (the last month of the first snapshot): 'level' (claim cost
+    x this), 'trend' (claim cost x (1 + this) for each year since last0), 'mix' {column, level, times} (the life-years
+    of one level of one attribute x times, with its premium and its claims, so that the mix moves and no rate does)."""
+    import numpy as np
+    e, c = e.copy(), c.copy()
+    ne, nc = (e["midx"] > last0).to_numpy(), (c["midx"] > last0).to_numpy()
+    f = float(later.get("level", 1.0)) * (1.0 + float(later.get("trend", 0.0))) ** ((c["midx"].to_numpy() - last0) / 12.0)
+    c["amount"] = np.where(nc, c["amount"] * f, c["amount"])
+    mix = later.get("mix")
+    if mix:
+        k = float(mix["times"])
+        he = ne & (e[mix["column"]] == mix["level"]).to_numpy()
+        hc = nc & (c[mix["column"]] == mix["level"]).to_numpy()
+        for col in ("ly", "prem"):
+            e[col] = np.where(he, e[col] * k, e[col])
+        for col in ("cnt", "amount"):
+            c[col] = np.where(hc, c[col] * k, c[col])
+    return e, c
+
+
 def build(pool_dir, life_years=None, seed=None, policyholders=None, created="2026-01-01T00:00:00Z", reserves=False,
-          large=False):
+          large=False, absent=(), later=None):
     """Write the demonstration pool into an empty folder. Returns (snapshot id, planted truth).
+    absent: cedants of the plant that are not in the pool (yet). later = {"months": n, ...}: instead of a new pool, the
+    next snapshot of a demonstration pool already written with the same life_years, seed and policyholders: the same
+    sample design carried n months further (every month drawn again, as a later valuation restates the earlier ones),
+    each cedant's submission replacing its earlier one. Its other keys plant what monitoring must find on the new
+    months (see _drift) and 'immature_months' marks the latest months as not yet developed. For the monitoring tests.
     reserves=True writes the pool M4 is shown on (spec demonstration.reserves): smaller, the cedants dealt to two
     made-up TPAs, a reporting delay planted on the claims, and only what is reported by the last month in the table.
     large=True writes the pool M5 is shown on (spec demonstration.large): claimants added, each one claim line with a
@@ -50,11 +76,26 @@ def build(pool_dir, life_years=None, seed=None, policyholders=None, created="202
     seed = D["seed"] if seed is None else seed
     policyholders = policyholders or (R or G or D)["policyholders"]
     pool_dir = Path(pool_dir)
-    if pool_dir.exists() and any(pool_dir.iterdir()):
+    absent = sorted({str(p) for p in absent})
+    if later:
+        if reserves or large:
+            raise pool.PoolError("a later snapshot is written for the first demonstration pool only")
+        if not is_demo(pool_dir):
+            raise pool.PoolError(f"{pool_dir} is not a demonstration pool: a later snapshot is written into one")
+    elif pool_dir.exists() and any(pool_dir.iterdir()):
         raise pool.PoolError(f"{pool_dir} is not empty: the demonstration pool is written into a new folder")
     pl = modeldata.planted()
-    e, c, truth = modeldata.sample(life_years, seed, policyholders=policyholders, cell_id=True,
+    n0 = 12 * len(modeldata.synth.load_plant()["dates"]["uw_years"])
+    months = n0 + int(later["months"]) if later else None
+    e, c, truth = modeldata.sample(life_years * months / n0 if later else life_years, seed, months=months,
+                                   policyholders=policyholders, cell_id=True,
                                    policyholder_sigma=pl["policyholder_sigma"], size_sigma=pl["size_sigma"], premium=True)
+    if later:
+        e, c = _drift(e, c, later, int(e["midx"].min()) + n0 - 1)
+    if absent:
+        e, c = e[~e["pool_id"].isin(absent)].reset_index(drop=True), c[~c["pool_id"].isin(absent)].reset_index(drop=True)
+    tag = f"-L{int(later['months'])}" if later else ""
+    was = {r["pool_id"]: r["folder"] for r in pool.live(pool_dir)} if later else {}
     pc = modeldata.spec("M3")["premium"]["column"]
     E = bench.cfg()["experience"]
     last = int(e["midx"].max())
@@ -89,26 +130,31 @@ def build(pool_dir, life_years=None, seed=None, policyholders=None, created="202
         c["claimant_token"] = c["claimant_token"].astype("object")
     subs, regs = [], []
     for pid in sorted(e["pool_id"].unique()):
-        sub = f"{pid}-DEMO-{seed}"
+        sub = f"{pid}-DEMO-{seed}{tag}"
         h = hashlib.sha256(f"{NOTE}|{sub}|{life_years}|{policyholders}|{truth['plant_version']}|"
                            f"{pl['policyholder_sigma']}|{pl['size_sigma']}|premium|benchmark columns"
                            f"{'|reserves|' + json.dumps(R['tpas'], sort_keys=True) + '|' + str(R['seed_offset']) if R else ''}"
                            f"{'|large|' + json.dumps({k: v for k, v in G.items() if k not in ('rule', 'status')}, sort_keys=True) if G else ''}"
+                           f"{'|later|' + json.dumps(later, sort_keys=True) if later else ''}"
                            .encode("utf-8")).hexdigest()
         folder = f"{sub}_{h[:8]}"
         subs.append({"submission_id": sub, "folder": folder, "pool_id": pid, "market": D["market"], "valuation_date": val,
                      "hash": h, "files": {}, "gate_outcome": "PASS", "contract_version": NOTE, "path": "", "use": "full"})
         regs.append({"ingest_time": created, "submission_id": sub, "submission_hash": h, "pool_id": pid, "market": D["market"],
                      "valuation_date": val, "contract_version": NOTE, "gate_outcome": "PASS", "decision": "accepted",
-                     "reason_codes": "", "reason": NOTE, "approved_by": BY, "replaces": "", "folder": folder,
+                     "reason_codes": "", "reason": NOTE, "approved_by": BY, "replaces": was.get(pid, ""), "folder": folder,
                      "meritai_version": VERSION, "use": "full"})
     body = {"submissions": subs, "current": {s["pool_id"]: s["folder"] for s in subs}}
     sid = "S" + hashlib.sha256(json.dumps(body, sort_keys=True).encode("utf-8")).hexdigest()[:12]
-    (pool_dir / "register").mkdir(parents=True)
-    (pool_dir / "snapshots").mkdir()
+    (pool_dir / "register").mkdir(parents=True, exist_ok=bool(later))
+    (pool_dir / "snapshots").mkdir(exist_ok=bool(later))
     for name, cols, rows in (("ingest_register.csv", pool.REGISTER_COLS, regs),
                              ("snapshots.csv", pool.SNAP_COLS, [{"created": created, "snapshot_id": sid,
                                                                  "submissions": len(subs), "cedants": len(subs)}])):
+        if later:
+            for r in rows:
+                pool._append(pool_dir / "register" / name, cols, r)
+            continue
         with open(pool_dir / "register" / name, "w", newline="", encoding="utf-8") as f:
             w = csv.DictWriter(f, fieldnames=cols, lineterminator="\n")
             w.writeheader()
@@ -129,7 +175,8 @@ def build(pool_dir, life_years=None, seed=None, policyholders=None, created="202
     rdate = mdate.replace("midx", "(midx + lag)") if R else mdate          # the month a claim is reported in
     tpa = "CASE pool_id " + " ".join(f"WHEN {q(k)} THEN {q(v)}" for k, v in sorted(tpa_of.items())) + " END" if R else q(X["tpa"])
     ref = last if R else last + 1                                           # the month the lag of a month is counted from
-    sub_sql = f"pool_id || '-DEMO-{int(seed)}'"
+    sub_sql = f"pool_id || '-DEMO-{int(seed)}{tag}'"
+    mat = f"(midx <= {last - int(later['immature_months'])})" if later and later.get("immature_months") else "true"
     con = K.connect()
     try:
         con.register("d_e", e)
@@ -137,7 +184,7 @@ def build(pool_dir, life_years=None, seed=None, policyholders=None, created="202
         con.execute(f"""COPY (SELECT pool_id, {sub_sql} AS submission_id, '{D['market']}' AS market, '{D['segment']}' AS segment,
                                      DATE '{val}' AS valuation_date, CAST(uwy AS BIGINT) AS "UWY", {mdate} AS month,
                                      CAST(cell AS BIGINT) AS "LifeID", policyholder_token, {', '.join(fc)},
-                                     ly AS {E['ly']}, prem AS "{pc}", true AS mature,
+                                     ly AS {E['ly']}, prem AS "{pc}", {mat} AS mature,
                                      {tpa} AS "TPA", {rollup} AS network_rollup
                               FROM d_e ORDER BY ALL)
                         TO '{str(base / 'exposure.parquet').replace("'", "''")}' (FORMAT PARQUET, COMPRESSION ZSTD)""")
@@ -145,7 +192,7 @@ def build(pool_dir, life_years=None, seed=None, policyholders=None, created="202
                                      CAST(cell AS BIGINT) AS "LifeID", {'CAST(claimant_token AS VARCHAR)' if G else 'CAST(NULL AS VARCHAR)'} AS claimant_token,
                                      {mdate} AS incurred_month, CAST(1 AS BIGINT) AS in_experience, benefit,
                                      amount AS {E['reported']}, amount AS {E['amount']}, CAST(1 AS BIGINT) AS {E['observed']},
-                                     cnt AS {E['count']}, amount / cnt AS visit_payer_share, true AS mature,
+                                     cnt AS {E['count']}, amount / cnt AS visit_payer_share, {mat} AS mature,
                                      {tpa} AS "TPA", {ptype} AS provider_type, {q(X['icd_chapter'])} AS icd_chapter,
                                      {q(X['provider_prefix'])} || lpad(CAST(CAST(cell AS BIGINT) % {int(X['providers'])} AS VARCHAR), 3, '0') AS provider_id,
                                      {q(X['provider_region_group'])} AS provider_region_group, {rdate} AS reported_month
@@ -153,7 +200,7 @@ def build(pool_dir, life_years=None, seed=None, policyholders=None, created="202
                         TO '{str(base / 'claims.parquet').replace("'", "''")}' (FORMAT PARQUET, COMPRESSION ZSTD)""")
         con.execute(f"""COPY (SELECT DISTINCT {sub_sql} AS submission_id, pool_id, {tpa} AS "TPA", {mdate} AS month,
                                      CAST({ref} - midx AS BIGINT) AS lag, CAST({float(X['completion_factor'])} AS DOUBLE) AS cf, {q(X['factor_basis'])} AS factor_basis,
-                                     false AS assumed, false AS no_factor, false AS unrecognised, true AS mature, {q(X['maturity_reason'])} AS reason
+                                     false AS assumed, false AS no_factor, false AS unrecognised, {mat} AS mature, {q(X['maturity_reason'])} AS reason
                               FROM d_e ORDER BY ALL)
                         TO '{str(base / 'month_maturity.parquet').replace("'", "''")}' (FORMAT PARQUET, COMPRESSION ZSTD)""")
         n = {t: con.execute(f"SELECT count(*) FROM read_parquet('{str(base / (t + '.parquet')).replace(chr(39), chr(39) * 2)}')").fetchall()[0][0]
@@ -166,7 +213,8 @@ def build(pool_dir, life_years=None, seed=None, policyholders=None, created="202
            "control": {k: control.load(k)["version"] for k in ("crosswalk", "gates", "pool", "thresholds", "models")},
            "sample": {"life_years": life_years, "seed": seed, "policyholders": policyholders, "plant_version": truth["plant_version"],
                       "policyholder_sigma": pl["policyholder_sigma"], "size_sigma": pl["size_sigma"], "premium": True,
-                      **({"report_lags": R["tpas"]} if R else {}), **({"claimants": G["body"]} if G else {})},
+                      **({"report_lags": R["tpas"]} if R else {}), **({"claimants": G["body"]} if G else {}),
+                      **({"later": later} if later else {}), **({"absent": absent} if absent else {})},
            "rows": n, "files": {f: export.sha256_file(base / f) for f in ("claims.parquet", "exposure.parquet", "month_maturity.parquet")},
            "benchmark_columns": X["rule"], "proposed_rules_in_use": [], "open_rules": []}
     (base / "base_manifest.json").write_text(json.dumps(man, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")

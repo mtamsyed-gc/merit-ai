@@ -66,7 +66,7 @@ Parquet files; runs stamped IP4-15, IP4-14 or IP4-13, with their CSV files, are 
 | --- | --- | --- |
 | Sign a Flag | `12_Sign_a_flag.cmd` | The step that raised the Flag prints what to type: check, subject, fingerprint. Your name, your role for that gate and a reason. Then run the step again with the sign-off file |
 | Benchmarks and gate G3 | `08_Build_benchmarks.cmd` | The pool folder and the sign-off file. Every cedant must have passed G2 (Flags signed). Writes `<pool>\bench\<snapshot>` |
-| Publish the version | `09_Publish_benchmarks.cmd` | The pool folder and a label such as 2026Q2. Only a version that passed G3 is published. A published version is kept as it is: it cannot be built again |
+| Publish the version | `09_Publish_benchmarks.cmd` | The pool folder and a label such as 2026Q2. Only a version that passed G3 is published. A published version is kept as it is: it cannot be built again. Once one is published, another snapshot is published only after launcher 24 recorded "new version" for it, under the quarter's label |
 | Withdraw a published version | `13_Withdraw_benchmarks.cmd` | The pool folder, the snapshot ID and a reason. Needed before a published version is built again, for example after a rule changed. Its files are kept; packs built on it are built again |
 | Client pack and gate G7 | `10_Client_pack.cmd` | The pool folder, the client's pool ID, your name. Writes the workbook to `<pool>\client\<snapshot>\<pool ID>\pack`. To carry a prediction (launcher 21) as its own sheet, type its scenario name and give the sign-off file of its gate G6: it is taken in only when the spec of the client run is signed and G6 passed, and G6 is run again here and at the review |
 | Second actuary's review | `11_Review_pack.cmd` | The pool folder, the pool ID, the reviewer's name (not the preparer's). The pack is released when G7 passes. Never edit the workbook or the narrative by hand: a file that is not the one the build wrote stops the gate. Review last and send straight after |
@@ -179,6 +179,39 @@ blend of thin development, a file for Merit's PNLR, and any benefit group the mo
 client's cost in them; the premium is whole, so the loss ratio is low by that share). A client must be in the pool to be
 predicted. With M2's minimum of five cedants, a pool member's prior needs six full-use cedants in the pool. Every rule of the client run is a proposal waiting for the
 owner (`control/models.json`, `client`).
+
+## Monitoring, the publication window and recalibration
+Once M1, M2 and M3 are released on a snapshot of the whole pool, they are the **champion**. Every later snapshot is
+held against them.
+
+| Step | Launcher | What it does |
+| --- | --- | --- |
+| Monitor a new snapshot | `22_Monitoring.cmd` | Reads the champion and the new snapshot's base tables; fits nothing |
+| Close a review ticket | `23_Close_review_ticket.cmd` | A named person records what was done |
+| The quarter's publication window | `24_Publication_window.cmd` | New benchmark version, or the published one carried forward (D-10) |
+
+- **What is tested.** Only what the champion has not seen: later months, months that have developed since, new cedants.
+  Months not yet developed are in, and each reading says what share they are.
+- **Four triggers, each with the plan's limit** (`control/thresholds.json`, `monitoring`): actual against expected by
+  segment outside 0.90 to 1.10 for two quarters (whole quarters only); a factor's mix moved by more than 0.25 on the
+  stability index; realised trend more than 3 points a year from projected; cedants the champion did not know above 20%
+  of the life-years. A fifth, from D-10: the year's recalibration not finished by the end of April.
+- **"No trigger" is not "all clear".** A reading that could not be judged is a line "not tested" with its reason, and
+  the report counts them. What the readings leave out (a benefit group the champion does not hold, a level M2 does not
+  know) is listed with its size in `monitor_notes.csv`.
+- **A trigger opens a review ticket** in `<pool>\monitoring\tickets.csv`, with the plan's action. Nothing closes by
+  itself.
+- **Champion and challenger.** M1, M2 and M3 fitted on a later snapshot are the challenger. On the next snapshot both
+  predict what neither has seen, and `champion_challenger_log.csv` keeps each one's actual against expected and error.
+  A challenger is released only after one such cycle (at least three months, enough visits to judge, of its files as
+  they stand, run with the monitoring spec signed); the decision to release it is the owner's.
+- **Publishing is held to the window.** Once a benchmark version is published, launcher 09 publishes another snapshot
+  only after launcher 24 recorded "new version" for it, and under the quarter's label. One version per quarter.
+- **Not built:** the retention model M6 (Merit's runs hold no rate-change history). A model demonstration of monitoring
+  from a launcher (a champion must be released, and no spec is signed): it is shown in `tests/test_monitor.py`.
+
+Every rule of how the triggers are read is a proposal waiting for the owner (`control/models.json`, `monitoring`;
+HANDOVER.md, "P7").
 
 ## Reading a gate report
 
